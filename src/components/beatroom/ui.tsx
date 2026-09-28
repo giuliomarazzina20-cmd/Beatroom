@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
+import { Bookmark, ChevronLeft, Download, Loader2, Play, Pause, Check } from "lucide-react";
 import logo from "@/assets/beatroom-logo.png";
-import type { Beat } from "./data";
-
-export const LOGO = logo;
+import { BEATS, type Beat } from "./data";
+import { useStore } from "./store";
 
 export function Logo({ className = "", style }: { className?: string; style?: CSSProperties }) {
   return <img src={logo} alt="Beat Room" draggable={false} className={className} style={style} />;
@@ -13,73 +13,166 @@ const COVER_STYLES: string[] = [
   "linear-gradient(160deg, var(--surface-2), var(--background) 70%)",
   "linear-gradient(135deg, var(--primary) 0%, oklch(0.3 0.12 26) 60%, var(--background))",
   "repeating-linear-gradient(45deg, var(--surface) 0 8px, var(--surface-2) 8px 16px)",
-  "radial-gradient(circle at 70% 80%, oklch(0.45 0.18 26), var(--background) 60%)",
+  "radial-gradient(circle at 70% 80%, var(--purple), var(--background) 60%)",
   "conic-gradient(from 200deg, var(--background), var(--surface-2), var(--primary), var(--background))",
   "linear-gradient(0deg, var(--background), var(--surface-2))",
   "radial-gradient(circle at 50% 50%, var(--surface-2) 0 20%, var(--primary) 21% 23%, var(--background) 24%)",
+  "linear-gradient(150deg, oklch(0.3 0.12 26), var(--purple) 120%)",
 ];
+
+export const beatIdx = (b: Beat) => Math.max(0, BEATS.findIndex((x) => x.id === b.id));
 
 export function Cover({ index, title, size = 56, rounded = "rounded-xl", big = false }: { index: number; title: string; size?: number | string; rounded?: string; big?: boolean }) {
   return (
-    <div
-      className={`relative shrink-0 overflow-hidden ${rounded} border border-border`}
-      style={{ width: size, height: size, background: COVER_STYLES[index % COVER_STYLES.length] }}
-    >
+    <div className={`relative shrink-0 overflow-hidden ${rounded} border border-border`} style={{ width: size, height: size, background: COVER_STYLES[index % COVER_STYLES.length] }}>
       {index % 3 === 1 && (
         <div className="absolute inset-x-2 bottom-2 flex h-1/3 items-end gap-[2px]">
-          {Array.from({ length: 14 }).map((_, i) => (
-            <span key={i} className="flex-1 rounded-full bg-primary" style={{ height: `${25 + ((i * 37) % 75)}%` }} />
-          ))}
+          {Array.from({ length: 14 }).map((_, i) => <span key={i} className="flex-1 rounded-full bg-primary" style={{ height: `${25 + ((i * 37) % 75)}%` }} />)}
         </div>
       )}
-      <span
-        className={`absolute left-2 top-2 right-2 font-display font-bold uppercase leading-none tracking-tight text-foreground ${big ? "text-lg" : "text-[8px]"}`}
-      >
-        {title}
-      </span>
+      <span className={`absolute left-2 top-2 right-2 font-display font-bold uppercase leading-none tracking-tight text-foreground ${big ? "text-lg" : "text-[8px]"}`}>{title}</span>
     </div>
   );
 }
 
-export function Avatar({ name, size = 44, active = false, className = "" }: { name: string; size?: number; active?: boolean; className?: string }) {
+export function Avatar({ name, size = 44, active = false, className = "", photo }: { name: string; size?: number; active?: boolean; className?: string; photo?: string | null }) {
   const initials = name.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase();
   return (
-    <div
-      className={`grid shrink-0 place-items-center rounded-full bg-surface-2 font-display font-semibold text-foreground ${active ? "ring-2 ring-primary" : "ring-1 ring-border"} ${className}`}
-      style={{ width: size, height: size, fontSize: size * 0.34, background: "linear-gradient(145deg, var(--surface-2), var(--surface))" }}
-    >
-      {initials}
+    <div className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-semibold text-foreground ${active ? "ring-2 ring-primary" : "ring-1 ring-border"} ${className}`}
+      style={{ width: size, height: size, fontSize: size * 0.34, background: "linear-gradient(145deg, var(--surface-2), var(--surface))" }}>
+      {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initials}
     </div>
   );
 }
 
-export function Wave({ playing, bars = 18, className = "", tall = 20 }: { playing: boolean; bars?: number; className?: string; tall?: number }) {
+export function Wave({ playing, bars = 18, className = "", tall = 20, color = "bg-primary" }: { playing: boolean; bars?: number; className?: string; tall?: number; color?: string }) {
   return (
     <div className={`flex items-center gap-[3px] ${className}`} style={{ height: tall }}>
       {Array.from({ length: bars }).map((_, i) => (
-        <span
-          key={i}
-          className={`w-[3px] origin-center rounded-full ${playing ? "bg-primary" : "bg-muted-foreground/50"}`}
-          style={{
-            height: `${35 + ((i * 53) % 65)}%`,
-            animation: playing ? `br-bar ${0.6 + (i % 5) * 0.12}s ease-in-out ${i * 0.05}s infinite` : "none",
-            transform: playing ? undefined : "scaleY(0.5)",
-          }}
-        />
+        <span key={i} className={`w-[3px] origin-center rounded-full ${playing ? color : "bg-muted-foreground/50"}`}
+          style={{ height: `${35 + ((i * 53) % 65)}%`, animation: playing ? `br-bar ${0.6 + (i % 5) * 0.12}s ease-in-out ${i * 0.05}s infinite` : "none", transform: playing ? undefined : "scaleY(0.5)" }} />
       ))}
     </div>
   );
 }
 
-export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function SectionTitle({ children, action, onAction }: { children: ReactNode; action?: string; onAction?: () => void }) {
   return (
     <div className="mb-3 flex items-end justify-between px-5">
       <h2 className="font-display text-xl font-bold tracking-tight">{children}</h2>
-      {action && <span className="text-xs text-muted-foreground">{action}</span>}
+      {action && <button onClick={onAction} className="press text-xs font-semibold text-muted-foreground">{action}</button>}
     </div>
   );
 }
 
-export function BeatCoverIndex(b: Beat, all: Beat[]) {
-  return all.findIndex((x) => x.id === b.id);
+export function Chip({ children, purple }: { children: ReactNode; purple?: boolean }) {
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${purple ? "bg-purple/20 text-purple-light" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
+}
+
+export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
+  return (
+    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto bg-background safe-top animate-fade-up">
+      <div className="flex items-center justify-between px-3 py-2">
+        <button onClick={onBack} aria-label="Indietro" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        {right ?? <span className="w-10" />}
+      </div>
+      {title && <h1 className="px-5 pt-2 font-display text-3xl font-bold tracking-tight">{title}</h1>}
+      {sub && <p className="px-5 pt-1 text-sm text-muted-foreground">{sub}</p>}
+      {children}
+    </div>
+  );
+}
+
+export function Sheet({ onClose, children, title }: { onClose: () => void; children: ReactNode; title?: string }) {
+  return (
+    <div className="absolute inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px]" onClick={onClose}>
+      <div className="no-scrollbar max-h-[88%] w-full overflow-y-auto rounded-t-3xl border-t border-border bg-surface p-5 safe-bottom animate-sheet-up" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-muted-foreground/40" />
+        {title && <h2 className="mb-3 font-display text-2xl font-bold">{title}</h2>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up" onClick={onClose}>
+      <div className="w-full rounded-3xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div>
+  );
+}
+
+export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-purple" : "bg-muted-foreground/40"}`}>
+      <span className={`absolute top-1 h-5 w-5 rounded-full bg-foreground transition-all ${on ? "left-6" : "left-1"}`} />
+    </button>
+  );
+}
+
+export function CheckBox({ on, disabled }: { on: boolean; disabled?: boolean }) {
+  return (
+    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 transition ${on ? "border-purple bg-purple" : "border-muted-foreground/50"} ${disabled ? "opacity-40" : ""}`}>
+      {on && <Check className="h-4 w-4" strokeWidth={3} />}
+    </span>
+  );
+}
+
+export function PlayBtn({ on, onClick, size = 40 }: { on: boolean; onClick: () => void; size?: number }) {
+  return (
+    <button onClick={onClick} aria-label={on ? "Pausa" : "Play"} className={`press grid shrink-0 place-items-center rounded-full ${on ? "bg-primary text-primary-foreground" : "bg-foreground text-background"}`} style={{ width: size, height: size }}>
+      {on ? <Pause className="h-4 w-4" fill="currentColor" /> : <Play className="h-4 w-4 translate-x-px" fill="currentColor" />}
+    </button>
+  );
+}
+
+export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Beat; pill?: boolean; onSelect?: () => void; selected?: boolean; noProducerLink?: boolean }) {
+  const s = useStore();
+  const isCur = s.current?.id === b.id;
+  const on = isCur && s.playing;
+  return (
+    <div className={`flex items-center gap-3 ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
+      <button onClick={onSelect ?? (() => s.play(b))} className="press"><Cover index={beatIdx(b)} title={b.title} size={52} /></button>
+      <div className="min-w-0 flex-1" onClick={onSelect}>
+        <p className={`truncate font-display font-bold ${isCur ? "text-primary" : ""}`}>{b.title}</p>
+        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="flex min-w-0 items-center gap-1.5">
+            <Avatar name={b.producer} size={16} /><span className="truncate underline-offset-2 hover:underline">{b.producer}</span>
+          </button>
+          <Chip purple>{b.bpm} BPM</Chip><span className="hidden min-[380px]:inline">{b.duration}</span>
+        </div>
+      </div>
+      {on && <Wave playing bars={4} tall={16} />}
+      <button className="press p-1" onClick={() => s.download(b)} aria-label="Scarica">
+        {s.downloading === b.id ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : <Download className={`h-5 w-5 ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
+      </button>
+      <button className="press p-1" onClick={() => s.toggleSave(b)} aria-label="Salva">
+        <Bookmark className={`h-5 w-5 ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
+      </button>
+      <PlayBtn on={on} onClick={() => s.play(b)} />
+    </div>
+  );
+}
+
+export function ProgressRing({ size, progress, color, children }: { size: number; progress: number; color: string; children: ReactNode }) {
+  const r = size / 2 - 4, c = 2 * Math.PI * r;
+  return (
+    <div className="relative grid place-items-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="absolute inset-0 -rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--border)" strokeWidth={4} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - progress)} style={{ transition: "stroke-dashoffset 120ms linear" }} />
+      </svg>
+      {children}
+    </div>
+  );
+}
+
+export function Silhouette({ className = "" }: { className?: string }) {
+  return (
+    <div className={`absolute inset-0 overflow-hidden ${className}`} style={{ background: "radial-gradient(ellipse at 50% 30%, var(--surface-2), var(--background) 80%)" }}>
+      <div className="absolute left-1/2 top-[22%] aspect-square w-[34%] -translate-x-1/2 rounded-full bg-muted" />
+      <div className="absolute bottom-0 left-1/2 h-[38%] w-[78%] -translate-x-1/2 rounded-t-[50%] bg-muted" />
+    </div>
+  );
 }
