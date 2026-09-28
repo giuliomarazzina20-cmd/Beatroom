@@ -1,0 +1,53 @@
+import { createContext, useContext } from "react";
+import type { Beat, Session } from "./data";
+
+export type SessionCfg = {
+  mode: "buddy" | "random";
+  beat: Beat;
+  bars: 4 | 8 | 16;
+  turnOn: boolean;
+  invited: string[];
+  participants: string[];
+};
+export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number> };
+
+export type Scr =
+  | { k: "genre"; g: string }
+  | { k: "playlist"; id: string }
+  | { k: "notifs" }
+  | { k: "lives" }
+  | { k: "live"; id: string }
+  | { k: "user"; name: string }
+  | { k: "producer"; name: string }
+  | { k: "edit" }
+  | { k: "follows"; mode: "followers" | "following" }
+  | { k: "session"; s: Session }
+  | { k: "room" }
+  | { k: "buddies" }
+  | { k: "preflight"; cfg: SessionCfg }
+  | { k: "random"; cfg: SessionCfg }
+  | { k: "waiting"; cfg: SessionCfg }
+  | { k: "call"; cfg: SessionCfg }
+  | { k: "end"; sum: Summary };
+
+export type Tab = "home" | "rec" | "search" | "profile";
+export type Me = { name: string; username: string; bio: string; genres: string[]; instagram: string; photo: string | null };
+export type Buddy = { name: string; online: boolean };
+
+export type Store = {
+  tab: Tab; goTab: (t: Tab, profileTab?: number) => void; profileTab: number; setProfileTab: (n: number) => void;
+  push: (s: Scr) => void; pop: () => void; replace: (s: Scr) => void; reset: () => void;
+  current: Beat | null; playing: boolean; play: (b: Beat) => void; setPlaying: (p: boolean) => void; stop: () => void;
+  saved: Set<string>; toggleSave: (b: Beat) => void;
+  downloads: Set<string>; downloading: string | null; download: (b: Beat) => void;
+  savedSessions: Set<string>; toggleSaveSession: (id: string) => void;
+  following: Set<string>; toggleFollow: (n: string) => void;
+  buddies: Buddy[]; addBuddy: (n: string) => void;
+  me: Me; setMe: (m: Me) => void;
+  mySessions: Session[]; addSession: (s: Session) => void;
+  toast: (m: string) => void;
+  openShare: () => void;
+};
+
+export const StoreCtx = createContext<Store | null>(null);
+export const useStore = () => useContext(StoreCtx)!;
