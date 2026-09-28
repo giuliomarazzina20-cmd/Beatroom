@@ -36,7 +36,7 @@ export const PLAYLISTS = [
   { id: "p1", title: "Night Sessions", beats: ["midnightrun", "nightline", "afterhours", "neonalley"] },
   { id: "p2", title: "Old School Pack", beats: ["concretedreams", "brokenspeakers", "backseatflow"] },
   { id: "p3", title: "Chill Freestyle", beats: ["purplesmoke", "latecheckout", "sidewalk"] },
-  { id: "p4", title: "Milano Nights", beats: ["nosignal", "cityecho", "laststrain", "rosso"] },
+  { id: "p4", title: "Milano Nights", beats: ["nosignal", "cityecho", "lasttrain", "rosso"] },
   { id: "p5", title: "Red Room", beats: ["rosso", "redlights", "nomercy"] },
   { id: "p6", title: "Underground", beats: ["underground", "coldstreets", "northside"] },
 ];
