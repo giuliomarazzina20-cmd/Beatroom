@@ -24,9 +24,9 @@ export default function BeatRoomApp() {
   const [saved, setSaved] = useState<Set<string>>(new Set(["nosignal", "rosso"]));
   const [toast, setToast] = useState<string | null>(null);
   const [qr, setQr] = useState(false);
-  const [callBeat, setCallBeat] = useState<Beat>(ROOM_BEATS[0]);
+  const [callBeat, setCallBeat] = useState<Beat>(ROOM_BEATS[0]!);
   const [turnOn, setTurnOn] = useState(true);
-  const toastT = useRef<number>();
+  const toastT = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     const a = window.setTimeout(() => setSplash("move"), 1500);
@@ -93,7 +93,7 @@ export default function BeatRoomApp() {
               onStart={() => { setPlaying(false); setOverlay({ k: "waiting" }); }}
             />
           )}
-          {overlay?.k === "random" && <RandomScreen onDone={() => { setCallBeat(ROOM_BEATS[0]); setOverlay({ k: "call" }); }} onCancel={() => setOverlay({ k: "room" })} />}
+          {overlay?.k === "random" && <RandomScreen onDone={() => { setCallBeat(ROOM_BEATS[0]!); setOverlay({ k: "call" }); }} onCancel={() => setOverlay({ k: "room" })} />}
           {overlay?.k === "waiting" && <WaitingScreen onDone={() => setOverlay({ k: "call" })} />}
           {overlay?.k === "call" && <CallScreen beat={callBeat} turnOn={turnOn} onEnd={(secs) => setOverlay({ k: "end", secs })} />}
           {overlay?.k === "end" && (
@@ -377,7 +377,7 @@ function ProfileScreen({ openQr }: { openQr: () => void }) {
       </div>
       <div className="grid grid-cols-3 gap-1 p-1">
         {Array.from({ length: 9 }).map((_, i) => {
-          const b = BEATS[(i + t * 3) % BEATS.length];
+          const b = BEATS[(i + t * 3) % BEATS.length]!;
           return (
             <div key={i} className="relative aspect-square">
               <Cover index={i + t} title={t === 0 ? `Session #${24 - i}` : b.title} size="100%" rounded="rounded-md" />
@@ -403,7 +403,7 @@ function QrModal({ onClose }: { onClose: () => void }) {
             const r = Math.floor(i / 21), c = i % 21;
             let fill = on;
             if (finder(r, c)) {
-              const [y, x] = r < 7 ? (c < 7 ? [0, 0] : [0, 14]) : [14, 0];
+              const [y, x] = (r < 7 ? (c < 7 ? [0, 0] : [0, 14]) : [14, 0]) as [number, number];
               const dr = r - y, dc = c - x;
               fill = dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4);
             }
