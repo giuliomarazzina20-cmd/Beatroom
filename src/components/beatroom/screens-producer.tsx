@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Bell, Eye, Upload, Monitor, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
-import { BEATS, LIVES, GENRES, NOTIFICATIONS, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, fmt, type Beat } from "./data";
+import { BEATS, LIVES, GENRES, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, fmt, type Beat } from "./data";
 import { useStore } from "./store";
 import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, useIsDesktop, fileToDataUrl, PlayBtn } from "./ui";
 import { SessionCard } from "./screens-social";
@@ -45,13 +45,12 @@ function totals(beats: Beat[], rating: (b: Beat) => { avg: number; count: number
 
 export function ProducerHome() {
   const s = useStore();
-  const unread = NOTIFICATIONS.filter((n) => n.unread).length;
+  const unread = s.unread;
   const mine = s.myBeats;
   const saved = BEATS.filter((b) => s.saved.has(b.id));
   const lives = myBeatLives(mine);
-  const activity = mine.length
-    ? [`@riko17 rated ${mine[0]!.title} 5★`, `${mine[0]!.title} was used in a Beat Room`, `@leobars saved ${(mine[1] ?? mine[0])!.title}`, `${(mine[2] ?? mine[0])!.title} was played 12 times today`]
-    : ["Publish your first beat to see activity here."];
+  const real = s.notifs.filter((n) => n.type === "beat_rating" || n.type === "beat_used" || n.type === "saved_beat").slice(0, 5).map((n) => n.body);
+  const activity = real.length ? real : [mine.length ? "No ratings, saves or uses yet." : "Publish your first beat to see activity here."];
   return (
     <div className="animate-fade-up">
       <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-2 md:px-8 lg:pt-6">
@@ -279,6 +278,8 @@ export function BeatDetail({ id }: { id: string }) {
             <div><p className="font-display text-lg font-bold">{kfmt(st.plays)}</p><p className="text-[11px] text-muted-foreground">Plays</p></div>
             <div><p className="font-display text-lg font-bold">{kfmt(st.saves + (s.saved.has(b.id) && isDbBeat(b) ? 1 : 0))}</p><p className="text-[11px] text-muted-foreground">Saves</p></div>
           </div>
+          {isDbBeat(b) && r.count > 0 && <div className="mt-3 space-y-1 rounded-2xl border border-border bg-surface p-3">{s.beatDist(b).map((d) => (
+            <div key={d.v} className="flex items-center gap-2 text-[11px] tabular-nums"><span className="w-6">{d.v}★</span><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-primary" style={{ width: `${d.total ? (d.n / d.total) * 100 : 0}%` }} /></div><span className="w-9 text-right text-muted-foreground">{d.total ? Math.round((d.n / d.total) * 100) : 0}%</span></div>))}</div>}
           <div className="mt-4 flex items-center gap-3">
             <PlayBtn on={on} onClick={() => s.play(b)} size={52} />
             <button onClick={() => s.toggleSave(b)} className={`press flex-1 rounded-full py-3 font-semibold ${s.saved.has(b.id) ? "bg-surface-2" : "bg-primary text-primary-foreground"}`}>{s.saved.has(b.id) ? "Saved" : "Save beat"}</button>

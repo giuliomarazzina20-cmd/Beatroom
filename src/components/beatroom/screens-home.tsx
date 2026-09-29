@@ -1,6 +1,7 @@
+import { notifTarget, ago } from "./notifications";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
-import { BEATS, PLAYLISTS, GENRES, LIVES, LIVE_COMMENTS, NOTIFICATIONS, beatById, fmt } from "./data";
+import { BEATS, PLAYLISTS, GENRES, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
 import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
 
@@ -8,7 +9,7 @@ const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minu
 
 export function HomeScreen() {
   const s = useStore();
-  const unread = NOTIFICATIONS.filter((n) => n.unread).length;
+  const unread = s.unread;
   const liveCount = LIVES.reduce((a, l) => a + l.participants.length, 0) * 13;
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const online = s.buddies.filter((b) => b.online);
@@ -79,11 +80,12 @@ export function HomeScreen() {
           </div>
           <div className="rounded-3xl border border-border bg-surface p-4">
             <div className="mb-2 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Recent notifications</h2><button onClick={() => s.push({ k: "notifs" })} className="text-xs font-semibold text-muted-foreground hover:text-foreground">All</button></div>
-            {NOTIFICATIONS.slice(0, 4).map((n) => (
-              <div key={n.id} className="flex items-start gap-3 py-2 text-sm">
-                {n.user === "Beat Room" ? <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-foreground"><Logo className="h-7 w-7" /></div> : <Avatar name={n.user} size={32} />}
-                <p className="min-w-0 flex-1"><span className="font-semibold">{n.user}</span> <span className="text-muted-foreground">{n.text}</span><span className="block text-[11px] text-muted-foreground">{n.time}</span></p>
-              </div>
+            {s.notifs.length === 0 && <p className="py-2 text-sm text-muted-foreground">No notifications yet.</p>}
+            {s.notifs.slice(0, 4).map((n) => (
+              <button key={n.id} onClick={() => { const to = notifTarget(n); if (to) s.push(to); }} className="flex w-full items-start gap-3 py-2 text-left text-sm">
+                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-foreground"><Logo className="h-7 w-7" /></div>
+                <p className="min-w-0 flex-1"><span className="font-semibold">{n.title}</span> <span className="text-muted-foreground">{n.body}</span><span className="block text-[11px] text-muted-foreground">{ago(n.created_at)}</span></p>
+              </button>
             ))}
           </div>
           <div className="rounded-3xl border border-border bg-surface p-4">
@@ -128,18 +130,22 @@ export function PlaylistScreen({ id }: { id: string }) {
 
 export function NotificationsScreen() {
   const s = useStore();
-  const [read, setRead] = useState<Set<string>>(new Set(NOTIFICATIONS.filter((n) => !n.unread).map((n) => n.id)));
+  const [seen] = useState(() => new Set(s.notifs.filter((n) => !n.read).map((n) => n.id)));
+  useEffect(() => { if (s.unread) s.markNotifsRead(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const actor = (id: string | null) => s.profiles.find((p) => p.id === id);
   return (
-    <Screen onBack={s.pop} title="Notifications" right={<button onClick={() => { setRead(new Set(NOTIFICATIONS.map((n) => n.id))); s.toast("All marked as read"); }} className="press text-xs font-semibold text-muted-foreground">Mark all as read</button>}>
+    <Screen onBack={s.pop} title="Notifications">
       <div className="px-3 pb-10 pt-3">
-        {NOTIFICATIONS.map((n) => {
-          const isProd = ["nox", "mattybeats"].includes(n.user);
+        {s.notifs.length === 0 && <div className="flex flex-col items-center gap-2 py-16 text-center text-sm text-muted-foreground"><Bell className="h-7 w-7" />No notifications yet.<br />Follows, new beats and ratings will show up here.</div>}
+        {s.notifs.map((n) => {
+          const a = actor(n.actor_id);
+          const to = notifTarget(n);
           return (
-            <button key={n.id} onClick={() => { setRead((r) => new Set(r).add(n.id)); if (n.user !== "Beat Room") s.push(isProd ? { k: "producer", name: n.user } : { k: "user", name: n.user }); }}
-              className={`press flex w-full items-center gap-3 rounded-2xl p-3 text-left ${read.has(n.id) ? "" : "bg-surface"}`}>
-              {n.user === "Beat Room" ? <div className="grid h-11 w-11 place-items-center rounded-full bg-foreground"><Logo className="h-10 w-10" /></div> : <Avatar name={n.user} />}
-              <p className="flex-1 text-sm"><span className="font-semibold">{n.user}</span> <span className="text-muted-foreground">{n.text}</span><span className="block text-xs text-muted-foreground">{n.time}</span></p>
-              {!read.has(n.id) && <span className="h-2.5 w-2.5 rounded-full bg-primary" />}
+            <button key={n.id} onClick={() => { if (to) s.push(to); }}
+              className={`press flex w-full items-center gap-3 rounded-2xl p-3 text-left ${seen.has(n.id) ? "bg-surface" : ""}`}>
+              {a ? <Avatar name={a.display_name} photo={a.avatar_url} /> : <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-foreground"><Logo className="h-10 w-10" /></div>}
+              <p className="min-w-0 flex-1 text-sm"><span className="font-semibold">{n.title}</span><span className="block break-words text-muted-foreground">{n.body}</span><span className="block text-xs text-muted-foreground">{ago(n.created_at)}</span></p>
+              {seen.has(n.id) && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
             </button>
           );
         })}

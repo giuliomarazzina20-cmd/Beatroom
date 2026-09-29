@@ -6,6 +6,7 @@ import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
+import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
 import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
 import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
@@ -45,6 +46,9 @@ export default function BeatRoomApp() {
   const [needsProfile, setNeedsProfile] = useState(false);
   const [modePref, setModeState] = useState<Mode>("freestyler");
   const [, setBeatsVer] = useState(0);
+  const [notifs, setNotifs] = useState<Notif[]>([]);
+  const [dbRatings, setDbRatings] = useState<Map<string, number[]>>(new Map());
+  const playedRef = useRef<Set<string>>(new Set());
 
   // Account session
   useEffect(() => {
@@ -59,6 +63,15 @@ export default function BeatRoomApp() {
   const refreshSocial = useCallback(async (id: string) => {
     const r = await loadSocial();
     registerBeats(r.beats); setBeatsVer((v) => v + 1);
+    const [rt, sv, nt] = await Promise.all([
+      supabase.from("beat_ratings").select("beat_id,rating").limit(10000),
+      supabase.from("saved_beats").select("beat_key").eq("user_id", id),
+      loadNotifications(id),
+    ]);
+    const m = new Map<string, number[]>();
+    for (const x of rt.data ?? []) { const k = "db:" + x.beat_id; m.set(k, [...(m.get(k) ?? []), x.rating]); }
+    setDbRatings(m); setNotifs(nt);
+    if (sv.data) setSaved((cur) => new Set([...[...cur].filter((k) => !isDbBeat({ id: k } as never)), ...sv.data.map((x) => x.beat_key)]));
     setProfiles(r.profiles); setFollows(r.follows);
     const mine = r.profiles.find((p) => p.id === id);
     if (mine) {
@@ -70,9 +83,10 @@ export default function BeatRoomApp() {
     if (uid === undefined) return;
     if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); return; }
     refreshSocial(uid);
+    const unsub = subscribeNotifications(uid, () => { loadNotifications(uid).then(setNotifs); });
     const onFocus = () => refreshSocial(uid);
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => { window.removeEventListener("focus", onFocus); unsub(); };
   }, [uid, refreshSocial]);
 
   // Load local data (localStorage)
@@ -144,10 +158,17 @@ export default function BeatRoomApp() {
     replace: (s) => setStack((x) => [...x.slice(0, -1), s]),
     reset: () => setStack([]),
     current, playing,
-    play: (b) => { if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
+    play: (b) => { if (isDbBeat(b) && uid && !playedRef.current.has(b.id)) { playedRef.current.add(b.id); void supabase.rpc("record_beat_play", { _beat: b.id.slice(3) }); } if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
     setPlaying, stop: () => { setCurrent(null); setPlaying(false); },
     saved,
-    toggleSave: (b) => setSaved((s) => { const n = new Set(s); if (n.has(b.id)) { n.delete(b.id); toast("Removed from library"); } else { n.add(b.id); toast("Beat saved"); } return n; }),
+    toggleSave: (b) => {
+      const was = saved.has(b.id);
+      setSaved((s) => { const n = new Set(s); if (was) n.delete(b.id); else n.add(b.id); return n; });
+      toast(was ? "Removed from library" : "Beat saved");
+      if (uid) void (was ? supabase.from("saved_beats").delete().eq("user_id", uid).eq("beat_key", b.id) : supabase.from("saved_beats").insert({ user_id: uid, beat_key: b.id })).then(({ error }) => {
+        if (error) { toast("Couldn't sync your library"); setSaved((s) => { const n = new Set(s); if (was) n.add(b.id); else n.delete(b.id); return n; }); }
+      });
+    },
     downloads, downloading,
     download: (b) => {
       if (downloads.has(b.id)) { setDownloads((d) => { const n = new Set(d); n.delete(b.id); return n; }); toast("Download removed"); return; }
@@ -193,9 +214,17 @@ export default function BeatRoomApp() {
     recordRatings: ({ sessionId, beat, beatValue, user, userValue }) => {
       const date = new Date().toISOString();
       if (beatValue) setBeatRatings((r) => [...r.filter((x) => x.sessionId !== sessionId), { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }]);
+      if (isDbBeat(beat) && uid) void (async () => {
+        await supabase.rpc("record_beat_use", { _beat: beat.id.slice(3) });
+        if (beatValue) await supabase.from("beat_ratings").insert({ beat_id: beat.id.slice(3), reviewer_id: uid, rating: beatValue, session_id: sessionId });
+        await refreshSocial(uid);
+      })();
       if (user && userValue) setUserRatings((r) => [...r.filter((x) => x.sessionId !== sessionId), { username: user, value: userValue, sessionId, date }]);
     },
-    beatRating: (b) => { const base = isDbBeat(b) ? { avg: 0, count: 0 } : baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: count ? (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count : 0, count }; },
+    notifs, unread: notifs.filter((n) => !n.read).length,
+    markNotifsRead: (id) => { if (!uid) return; setNotifs((l) => l.map((n) => (!id || n.id === id ? { ...n, read: true } : n))); void markRead(uid, id); },
+    beatDist: (b) => { const l = isDbBeat(b) ? dbRatings.get(b.id) ?? [] : []; return [5, 4, 3, 2, 1].map((v) => ({ v, n: l.filter((x) => x === v).length, total: l.length })); },
+    beatRating: (b) => { if (isDbBeat(b)) { const l = dbRatings.get(b.id) ?? []; return { avg: l.length ? l.reduce((a, x) => a + x, 0) / l.length : 0, count: l.length }; } const base = baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: count ? (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count : 0, count }; },
     mode, setMode: (m) => { setModeState(m); setStack([]); setTab("home"); try { localStorage.setItem("br_mode", m); } catch { /* */ } toast(m === "producer" ? "Producer mode" : "Freestyler mode"); },
     myBeats: BEATS.filter((b) => isDbBeat(b) && b.producerId === uid),
     publishBeat: async (d) => {
@@ -215,7 +244,7 @@ export default function BeatRoomApp() {
       }
       setShare(true);
     },
-  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, mode, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));

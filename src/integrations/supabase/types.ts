@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      beat_ratings: {
+        Row: {
+          beat_id: string
+          created_at: string
+          id: string
+          rating: number
+          reviewer_id: string
+          session_id: string | null
+        }
+        Insert: {
+          beat_id: string
+          created_at?: string
+          id?: string
+          rating: number
+          reviewer_id: string
+          session_id?: string | null
+        }
+        Update: {
+          beat_id?: string
+          created_at?: string
+          id?: string
+          rating?: number
+          reviewer_id?: string
+          session_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beat_ratings_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: false
+            referencedRelation: "beats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "beat_ratings_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       beats: {
         Row: {
           bpm: number
@@ -112,6 +154,57 @@ export type Database = {
           },
         ]
       }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          body: string
+          created_at: string
+          entity_id: string | null
+          id: string
+          read: boolean
+          recipient_id: string
+          title: string
+          type: string
+        }
+        Insert: {
+          actor_id?: string | null
+          body?: string
+          created_at?: string
+          entity_id?: string | null
+          id?: string
+          read?: boolean
+          recipient_id: string
+          title: string
+          type: string
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string
+          created_at?: string
+          entity_id?: string | null
+          id?: string
+          read?: boolean
+          recipient_id?: string
+          title?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -151,12 +244,53 @@ export type Database = {
         }
         Relationships: []
       }
+      saved_beats: {
+        Row: {
+          beat_key: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          beat_key: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          beat_key?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_beats_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      notify: {
+        Args: {
+          _actor: string
+          _body: string
+          _entity: string
+          _title: string
+          _to: string
+          _type: string
+        }
+        Returns: undefined
+      }
+      record_beat_play: { Args: { _beat: string }; Returns: undefined }
+      record_beat_use: { Args: { _beat: string }; Returns: undefined }
     }
     Enums: {
       user_role: "freestyler" | "producer" | "both"
