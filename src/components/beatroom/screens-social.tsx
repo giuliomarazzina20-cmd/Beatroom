@@ -1,7 +1,7 @@
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
-import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, fmt, kfmt, durSecs, type Session } from "./data";
+import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { ROLE_LABEL, type Role } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
