@@ -127,7 +127,17 @@ export function Onboarding({ uid, onDone }: { uid: string; onDone: (m: Me) => vo
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const uErr = validUsername(username) ?? (username.length < 3 ? "At least 3 characters" : null);
+  const [avail, setAvail] = useState<null | "checking" | "free" | "taken">(null);
+  useEffect(() => {
+    if (validUsername(username)) { setAvail(null); return; }
+    setAvail("checking");
+    const t = window.setTimeout(async () => {
+      const { data } = await supabase.from("profiles").select("id").ilike("username", username.replace(/[_%]/g, "\\$&")).neq("id", uid).limit(1);
+      setAvail(data?.length ? "taken" : "free");
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [username, uid]);
+  const uErr = validUsername(username) ?? (avail === "taken" ? `@${username} is already taken` : null);
   const nErr = !name.trim() ? "Enter your name" : null;
   const rErr = !role ? "Choose how you use Beat Room" : null;
   const submit = async () => {
@@ -158,7 +168,10 @@ export function Onboarding({ uid, onDone }: { uid: string; onDone: (m: Me) => vo
           <label className="block"><span className={label}>Username</span>
             <div className="relative"><span className="pointer-events-none absolute left-4 top-1/2 mt-0.5 -translate-y-1/2 text-muted-foreground">@</span>
               <input value={username} onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))} autoCapitalize="none" autoCorrect="off" placeholder="your.name" className={`${input} pl-8`} /></div>
-            {tried && uErr ? <span className="mt-1 block text-xs text-primary">{uErr}</span> : <span className="mt-1 block text-xs text-muted-foreground">Letters, numbers, dot and underscore.</span>}</label>
+            {(tried || avail === "taken") && uErr ? <span className="mt-1 block text-xs text-primary">{uErr}</span>
+              : avail === "free" ? <span className="mt-1 block text-xs text-purple-light">@{username} is available</span>
+              : avail === "checking" ? <span className="mt-1 block text-xs text-muted-foreground">Checking…</span>
+              : <span className="mt-1 block text-xs text-muted-foreground">3–24 characters: letters, numbers, dot and underscore.</span>}</label>
           <label className="block"><span className={label}>Bio <span className="normal-case tracking-normal">(optional)</span></span><textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={2} maxLength={140} placeholder="A couple of lines about you" className={`${input} resize-none`} /></label>
           <label className="block"><span className={label}>City <span className="normal-case tracking-normal">(optional)</span></span><input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Milan" className={input} /></label>
           <div>

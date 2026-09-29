@@ -42,7 +42,7 @@ export function Avatar({ name, size = 44, active = false, className = "", photo 
   return (
     <div className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-semibold text-foreground ${active ? "ring-2 ring-primary" : "ring-1 ring-border"} ${className}`}
       style={{ width: size, height: size, fontSize: size * 0.34, background: "linear-gradient(145deg, var(--surface-2), var(--surface))" }}>
-      {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initials}
+      {photo ? <img src={photo} alt="" draggable={false} className="aspect-square h-full w-full object-cover object-center" /> : initials}
     </div>
   );
 }
