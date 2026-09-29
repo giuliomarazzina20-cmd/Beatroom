@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Bell, Eye, Upload, Monitor, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
-import { BEATS, LIVES, GENRES, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, fmt, type Beat } from "./data";
+import { BEATS, LIVES, GENRES, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, type Beat } from "./data";
 import { useStore } from "./store";
 import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, useIsDesktop, fileToDataUrl, PlayBtn } from "./ui";
 import { SessionCard } from "./screens-social";
@@ -95,7 +95,7 @@ export function ProducerHome() {
         <aside className="min-w-0 lg:mt-0">
           <Section title="Recent activity">
             <div className="mx-5 divide-y divide-border rounded-3xl border border-border bg-surface md:mx-8 lg:mx-0">
-              {activity.map((a) => <p key={a} className="px-4 py-3 text-sm">{a}</p>)}
+              {activity.map((a, i) => <button key={a + i} onClick={() => real.length && s.push({ k: "notifs" })} className="block w-full truncate px-4 py-3 text-left text-sm">{a}</button>)}
             </div>
           </Section>
         </aside>
@@ -141,7 +141,7 @@ export function AnalyticsScreen() {
           <button key={b.id} onClick={() => s.push({ k: "beat", id: b.id })} className="press flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left hover:bg-surface-2">
             <Cover index={beatIdx(b)} title={b.title} size={52} />
             <div className="min-w-0 flex-1"><p className="truncate font-display font-bold">{b.title}</p>
-              <p className="truncate text-xs text-muted-foreground">{fmt(st.plays)} plays · {fmt(st.uses)} Beat Room uses · {fmt(st.saves)} saves</p>
+              <p className="truncate text-xs text-muted-foreground">{st.plays.toLocaleString("en-US")} plays · {st.uses.toLocaleString("en-US")} Beat Room uses · {st.saves.toLocaleString("en-US")} saves</p>
               <p className="text-xs"><span className="text-primary">★</span> {r.count ? `${r.avg.toFixed(1)} · ${r.count} ratings` : "No ratings yet"}</p></div>
           </button>); })
           : <p className="text-sm text-muted-foreground">No beats published yet.</p>}
@@ -266,7 +266,7 @@ export function BeatDetail({ id }: { id: string }) {
   return (
     <Screen onBack={s.pop}>
       <div className="mx-auto max-w-4xl px-5 pb-40 md:grid md:grid-cols-[260px_minmax(0,1fr)] md:gap-8">
-        <div className="mx-auto w-full max-w-[260px]"><Cover index={beatIdx(b)} title={b.title} size="100%" rounded="rounded-3xl" big /></div>
+        <div className="mx-auto aspect-square w-full max-w-[260px]"><Cover index={beatIdx(b)} title={b.title} size="100%" rounded="rounded-3xl" big /></div>
         <div className="mt-5 min-w-0 md:mt-0">
           <h1 className="line-clamp-2 break-words font-display text-3xl font-bold">{b.title}</h1>
           <button onClick={() => s.push({ k: "producer", name: b.producer.replace("@", "") })} className="mt-1 text-sm font-semibold text-muted-foreground hover:text-foreground">Prod. {b.producer.replace("@", "")}</button>
