@@ -63,8 +63,8 @@ function Ranking() {
 export function SearchScreen() {
   const desk = useIsDesktop();
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"f" | "p" | "b" | "c">("f");
-  useEffect(() => { if (desk && tab === "c") setTab("f"); }, [desk, tab]);
+  const [tab, setTab] = useState<"u" | "f" | "p" | "b" | "c">("u");
+  useEffect(() => { if (desk && tab === "c") setTab("u"); }, [desk, tab]);
   const f = (x: string) => x.toLowerCase().includes(q.toLowerCase().replace("@", ""));
   const s = useStore();
   const users = USERS.filter((u) => f(u.name));
@@ -73,7 +73,7 @@ export function SearchScreen() {
   const realF = realMatch.filter((p) => p.role !== "producer");
   const realP = realMatch.filter((p) => p.role !== "freestyler");
   const beats = BEATS.filter((b) => f(b.title) || f(b.producer) || f(b.genre));
-  const tabs: ["f" | "p" | "b" | "c", string][] = [["f", "Freestyler"], ["p", "Producer"], ["b", "Beat"]];
+  const tabs: ["u" | "f" | "p" | "b" | "c", string][] = [["u", "Users"], ["f", "Freestylers"], ["p", "Producers"], ["b", "Beats"]];
   if (!desk) tabs.push(["c", "Leaderboard"]);
   return (
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
@@ -86,6 +86,10 @@ export function SearchScreen() {
         <div className="min-w-0">
           <div className="mt-4 lg:max-w-md"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
           <div className="mt-4 pb-6">
+            {tab === "u" && <div className="md:grid md:grid-cols-2 md:gap-x-8">
+              {realMatch.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} producer={p.role === "producer"} />)}
+              {users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · Freestyler`} />)}
+              {prods.map((p) => <UserRow key={p.name} name={p.name} info="Producer" producer />)}</div>}
             {tab === "f" && <div className="md:grid md:grid-cols-2 md:gap-x-8">
               {realF.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}
               {users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · ${u.city}`} />)}</div>}
@@ -93,7 +97,7 @@ export function SearchScreen() {
               {realP.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} producer />)}
               {prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beats · ${kfmt(p.followers)} followers`} producer />)}</div>}
             {tab === "b" && <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
-            {((tab === "f" && !users.length && !realF.length) || (tab === "p" && !prods.length && !realP.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
+            {((tab === "u" && !users.length && !prods.length && !realMatch.length) || (tab === "f" && !users.length && !realF.length) || (tab === "p" && !prods.length && !realP.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
             {tab === "c" && <Ranking />}
           </div>
         </div>
