@@ -352,7 +352,9 @@ export function EndScreen({ sum }: { sum: Summary }) {
   const other = others[0];
   const canAdd = cfg.mode === "random" && other && !s.buddies.some((b) => b.name === other);
   const [added, setAdded] = useState(false);
+  const logged = useRef(false);
   useEffect(() => {
+    if (logged.current) return; logged.current = true;
     s.addSession({ id: `live${Date.now()}`, title: cfg.mode === "random" ? `Random con ${other}` : `Sessione con ${others.join(", ")}`, participants: cfg.participants, beat: cfg.beat.id, secs: sum.secs, date: "Adesso" });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="text-sm text-muted-foreground">{l}</span><span className="text-right font-semibold">{v}</span></div>;
