@@ -50,9 +50,7 @@ export function ProducerHome() {
   const saved = BEATS.filter((b) => s.saved.has(b.id));
   const lives = myBeatLives(mine);
   const real = s.notifs.filter((n) => n.type === "beat_rating" || n.type === "beat_used" || n.type === "saved_beat").slice(0, 5).map((n) => n.body);
-  const activity = real.length ? real : mine.length
-    ? [`@riko17 rated ${mine[0]!.title} 5★`, `${mine[0]!.title} was used in a Beat Room`, `@leobars saved ${(mine[1] ?? mine[0])!.title}`, `${(mine[2] ?? mine[0])!.title} was played 12 times today`]
-    : ["Publish your first beat to see activity here."];
+  const activity = real.length ? real : [mine.length ? "No ratings, saves or uses yet." : "Publish your first beat to see activity here."];
   return (
     <div className="animate-fade-up">
       <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-2 md:px-8 lg:pt-6">
