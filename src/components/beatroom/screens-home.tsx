@@ -175,7 +175,7 @@ export function LivesScreen() {
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => s.push({ k: "live", id: l.id })} className="press flex-1 rounded-full bg-foreground py-2.5 text-sm font-semibold text-background">Watch</button>
-                  {l.open && (
+                  {l.open && s.mode !== "producer" && (
                     <button onClick={() => { setQueued((q) => new Set(q).add(l.id)); s.toast(`In queue: position ${l.waiting.length + 1}`); }} disabled={queued.has(l.id)}
                       className={`press flex-1 rounded-full py-2.5 text-sm font-semibold ${queued.has(l.id) ? "bg-purple/20 text-purple-light" : "bg-primary text-primary-foreground"}`}>
                       {queued.has(l.id) ? "Waiting" : l.participants.length < 4 ? "Join" : "Get in line"}
@@ -257,7 +257,7 @@ export function LiveScreen({ id }: { id: string }) {
           <p className="font-display text-lg font-bold">{l.title}</p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs"><Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip><Chip>{l.viewers + Math.floor(secs / 20)} viewers</Chip></div>
           <div className="mt-3 flex items-center justify-between"><span className="text-sm font-semibold">Waitlist · {waiting.length}</span>
-            {l.open && !queued && <button onClick={() => { setQueued(true); s.toast(`You are in queue: position ${l.waiting.length + 1}`); }} className="press rounded-full bg-primary px-3 py-1.5 text-xs font-semibold">Get in line</button>}</div>
+            {l.open && !queued && s.mode !== "producer" && <button onClick={() => { setQueued(true); s.toast(`You are in queue: position ${l.waiting.length + 1}`); }} className="press rounded-full bg-primary px-3 py-1.5 text-xs font-semibold">Get in line</button>}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">{waiting.map((w, i) => <span key={w} className={`rounded-full bg-surface-2 px-2 py-0.5 text-[11px] ${w === s.me.name ? "text-primary" : "text-muted-foreground"}`}>{i + 1}. {w === s.me.name ? "You" : w}</span>)}</div>
         </div>
         <p className="px-4 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Live chat</p>
@@ -284,7 +284,7 @@ export function LiveScreen({ id }: { id: string }) {
               <span className={`flex-1 font-semibold ${w === s.me.name ? "text-primary" : ""}`}>{w === s.me.name ? "You" : w}</span>
             </div>
           ))}
-          {l.open && !queued && <button onClick={() => { setQueued(true); s.toast(`You are in queue: position ${l.waiting.length + 1}`); }} className="press mt-3 w-full rounded-full bg-primary py-3.5 font-semibold">Get in line</button>}
+          {l.open && !queued && s.mode !== "producer" && <button onClick={() => { setQueued(true); s.toast(`You are in queue: position ${l.waiting.length + 1}`); }} className="press mt-3 w-full rounded-full bg-primary py-3.5 font-semibold">Get in line</button>}
         </Sheet>
       )}
     </div>
