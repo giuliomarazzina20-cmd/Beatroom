@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, AudioLines, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
-import { INITIAL_BUDDIES, MY_SESSIONS, FOLLOWING, baseRating, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
-import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy } from "./store";
+import { INITIAL_BUDDIES, MY_SESSIONS, FOLLOWING, baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
+import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mode } from "./store";
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
+import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
+import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
@@ -41,6 +43,8 @@ export default function BeatRoomApp() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [follows, setFollows] = useState<Follow[]>([]);
   const [needsProfile, setNeedsProfile] = useState(false);
+  const [modePref, setModeState] = useState<Mode>("freestyler");
+  const [, setBeatsVer] = useState(0);
 
   // Account session
   useEffect(() => {
@@ -54,6 +58,7 @@ export default function BeatRoomApp() {
 
   const refreshSocial = useCallback(async (id: string) => {
     const r = await loadSocial();
+    registerBeats(r.beats); setBeatsVer((v) => v + 1);
     setProfiles(r.profiles); setFollows(r.follows);
     const mine = r.profiles.find((p) => p.id === id);
     if (mine) {
@@ -74,6 +79,7 @@ export default function BeatRoomApp() {
   useEffect(() => {
     const get = <T,>(k: string): T | null => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
     setMySessions(get<Session[]>("br_sessions") ?? []);
+    const md = get<Mode>("br_mode"); if (md) setModeState(md);
     const sv = get<string[]>("br_saved_beats"); if (sv) setSaved(new Set(sv));
     const dl = get<string[]>("br_downloads"); if (dl) setDownloads(new Set(dl));
     const ss = get<string[]>("br_saved_sessions"); if (ss) setSavedSessions(new Set(ss));
@@ -89,6 +95,10 @@ export default function BeatRoomApp() {
     put("br_saved_sessions", [...savedSessions]); put("br_following", [...following]); put("br_buddies", buddies);
     put("br_ratings", { beats: beatRatings, users: userRatings });
   }, [hydrated, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
+
+  const role = me?.role ?? "freestyler";
+  const mode: Mode = role === "producer" ? "producer" : role === "both" ? modePref : "freestyler";
+  const P = mode === "producer";
 
   // Real social graph, derived
   const others = useMemo(() => profiles.filter((p) => p.id !== uid), [profiles, uid]);
@@ -205,7 +215,7 @@ export default function BeatRoomApp() {
       }
       setShare(true);
     },
-  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, mode, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
@@ -229,6 +239,9 @@ export default function BeatRoomApp() {
       case "waiting": return <WaitingScreen cfg={s.cfg} />;
       case "call": return <CallScreen cfg={s.cfg} />;
       case "end": return <EndScreen sum={s.sum} />;
+      case "publish": return <PublishScreen />;
+      case "beat": return <BeatDetail id={s.id} />;
+      case "beatlives": return <BeatLivesScreen />;
     }
   };
   const nav = (t: Tab) => store.goTab(t);
@@ -241,8 +254,8 @@ export default function BeatRoomApp() {
             <div className="mb-8 flex items-center gap-2 px-2"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
             <nav className="flex flex-col gap-1">
               <SideBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-              <SideBtn icon={AudioLines} label="Record" active={tab === "rec" && !top} onClick={() => nav("rec")} />
-              <button onClick={() => { if (top?.k !== "room") store.push({ k: "room" }); }}
+              <SideBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
+              <button onClick={() => { if (P) { if (top?.k !== "publish") store.push({ k: "publish" }); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                 className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>Beat Room
               </button>
@@ -257,8 +270,8 @@ export default function BeatRoomApp() {
           {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); if (!mySessions.length) setMySessions(MY_SESSIONS.map((x) => ({ ...x, participants: x.participants.map((p) => (p === "Stefano" ? m.name : p)) }))); }} />}
           {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-x-none pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
-              {tab === "home" && <HomeScreen />}
-              {tab === "rec" && <RecScreen />}
+              {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
+              {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen />)}
               {tab === "search" && <SearchScreen />}
               {tab === "profile" && <ProfileScreen />}
             </div>
@@ -283,9 +296,9 @@ export default function BeatRoomApp() {
             <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
               <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-                <NavBtn icon={AudioLines} label="Record" active={tab === "rec" && !top} onClick={() => nav("rec")} />
+                <NavBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
-                  <button aria-label="Beat Room" onClick={() => { if (top?.k !== "room") store.push({ k: "room" }); }}
+                  <button aria-label="Beat Room" onClick={() => { if (P) { if (top?.k !== "publish") store.push({ k: "publish" }); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                     className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${top?.k === "room" ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
                     <Logo className={`h-[62px] w-[62px] ${top?.k === "room" ? "animate-slow-spin" : ""}`} />
                   </button>
