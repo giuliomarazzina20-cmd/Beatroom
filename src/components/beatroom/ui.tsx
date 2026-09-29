@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Bookmark, ChevronLeft, Download, Loader2, Play, Pause, Check } from "lucide-react";
 import logo from "@/assets/beatroom-logo.png";
 import { BEATS, type Beat } from "./data";
@@ -58,7 +58,7 @@ export function Wave({ playing, bars = 18, className = "", tall = 20, color = "b
 
 export function SectionTitle({ children, action, onAction }: { children: ReactNode; action?: string; onAction?: () => void }) {
   return (
-    <div className="mb-3 flex items-end justify-between px-5">
+    <div className="mb-3 flex items-end justify-between px-5 md:px-8 lg:px-0">
       <h2 className="font-display text-xl font-bold tracking-tight">{children}</h2>
       {action && <button onClick={onAction} className="press text-xs font-semibold text-muted-foreground">{action}</button>}
     </div>
@@ -76,18 +76,26 @@ export function Screen({ title, onBack, children, right, sub }: { title?: string
         <button onClick={onBack} aria-label="Indietro" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
+      <div className="mx-auto w-full max-w-6xl md:px-4">
       {title && <h1 className="px-5 pt-2 font-display text-3xl font-bold tracking-tight">{title}</h1>}
       {sub && <p className="px-5 pt-1 text-sm text-muted-foreground">{sub}</p>}
       {children}
+      </div>
     </div>
   );
 }
 
+export function useIsDesktop() {
+  const [d, setD] = useState(false);
+  useEffect(() => { const m = window.matchMedia("(min-width: 1024px)"); const f = () => setD(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return d;
+}
+
 export function Sheet({ onClose, children, title }: { onClose: () => void; children: ReactNode; title?: string }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px]" onClick={onClose}>
-      <div className="no-scrollbar max-h-[88%] w-full overflow-y-auto rounded-t-3xl border-t border-border bg-surface p-5 safe-bottom animate-sheet-up" onClick={(e) => e.stopPropagation()}>
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-muted-foreground/40" />
+    <div className="absolute inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px] lg:items-center lg:justify-center lg:p-8" onClick={onClose}>
+      <div className="no-scrollbar max-h-[88%] w-full overflow-y-auto rounded-t-3xl border-t border-border bg-surface p-5 safe-bottom animate-sheet-up md:mx-auto md:max-w-xl lg:max-w-lg lg:rounded-3xl lg:border lg:animate-fade-up" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-muted-foreground/40 lg:hidden" />
         {title && <h2 className="mb-3 font-display text-2xl font-bold">{title}</h2>}
         {children}
       </div>
@@ -98,7 +106,7 @@ export function Sheet({ onClose, children, title }: { onClose: () => void; child
 export function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up" onClick={onClose}>
-      <div className="w-full rounded-3xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>{children}</div>
+      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>{children}</div>
     </div>
   );
 }
@@ -132,7 +140,7 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
   const isCur = s.current?.id === b.id;
   const on = isCur && s.playing;
   return (
-    <div className={`flex items-center gap-3 ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
+    <div className={`flex items-center gap-3 ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
       <button onClick={onSelect ?? (() => s.play(b))} className="press"><Cover index={beatIdx(b)} title={b.title} size={52} /></button>
       <div className="min-w-0 flex-1" onClick={onSelect}>
         <p className={`truncate font-display font-bold ${isCur ? "text-primary" : ""}`}>{b.title}</p>
@@ -140,7 +148,7 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
           <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="flex min-w-0 items-center gap-1.5">
             <Avatar name={b.producer} size={16} /><span className="truncate underline-offset-2 hover:underline">{b.producer}</span>
           </button>
-          <Chip purple>{b.bpm} BPM</Chip><span className="hidden min-[380px]:inline">{b.duration}</span>
+          <Chip purple>{b.bpm} BPM</Chip><span className="hidden min-[380px]:inline">{b.duration}</span><span className="hidden truncate xl:inline">· {b.genre}</span>
         </div>
       </div>
       {on && <Wave playing bars={4} tall={16} />}
