@@ -213,3 +213,17 @@
 @utility safe-bottom {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
 }
+
+@keyframes br-splash-logo {
+  0% { opacity: 0; transform: rotate(-200deg) scale(0.7); }
+  60% { opacity: 1; transform: rotate(12deg) scale(1.03); }
+  100% { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+
+@utility animate-splash-logo {
+  animation: br-splash-logo 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (hover: hover) {
+  .press:hover { filter: brightness(1.1); }
+}

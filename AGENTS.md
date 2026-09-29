@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - Beat Room prototype lives in src/components/beatroom/: mock data in data.ts, shared state via store.tsx context, in-app screen stack (no routes) — it is a demo, no backend.
+- Responsive shell: <768 mobile bottom nav, 768–1024 wider single column + bottom nav, ≥1024 left sidebar (hidden on fullscreen screens) and per-screen desktop grids; useIsDesktop in ui.tsx for behavior splits — one product, adapted per screen.

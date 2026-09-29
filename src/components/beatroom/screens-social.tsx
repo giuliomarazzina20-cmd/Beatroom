@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
-import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave } from "./ui";
+import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, useIsDesktop } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
   return (
@@ -29,50 +29,66 @@ function UserRow({ name, info, producer }: { name: string; info: string; produce
   );
 }
 
-export function SearchScreen() {
+function Ranking() {
   const s = useStore();
+  const [rank, setRank] = useState<"f" | "p">("f");
+  return (
+    <>
+      <div className="mb-3 flex gap-2">
+        {([["f", "Freestyler"], ["p", "Producer"]] as const).map(([k, l]) => <button key={k} onClick={() => setRank(k)} className={`press rounded-full border px-4 py-1.5 text-xs font-semibold ${rank === k ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{l}</button>)}
+      </div>
+      {rank === "f" && FREESTYLER_RANKING.map((u, i) => (
+        <button key={u.name} onClick={() => s.push({ k: "user", name: u.name })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
+          <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
+          <Avatar name={u.name} size={38} active={i === 0} />
+          <div className="min-w-0 flex-1"><p className="truncate font-semibold">{u.name}</p><p className="truncate text-[11px] text-muted-foreground">{u.hours} h · {u.sessions} sessioni · {kfmt(u.followers)} follower</p></div>
+          {u.delta > 0 ? <TrendingUp className="h-4 w-4 text-purple-light" /> : u.delta < 0 ? <TrendingDown className="h-4 w-4 text-muted-foreground" /> : <Minus className="h-4 w-4 text-muted-foreground" />}
+        </button>
+      ))}
+      {rank === "p" && PRODUCER_RANKING.map((p, i) => (
+        <button key={p.name} onClick={() => s.push({ k: "producer", name: p.name })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
+          <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
+          <Avatar name={p.name} size={38} active={i === 0} />
+          <div className="min-w-0 flex-1"><p className="truncate font-semibold">@{p.name}</p><p className="truncate text-[11px] text-muted-foreground">{BEATS.filter((b) => b.producer === "@" + p.name).length} beat · {kfmt(p.uses)} utilizzi · {kfmt(p.plays)} ascolti</p></div>
+        </button>
+      ))}
+    </>
+  );
+}
+
+export function SearchScreen() {
+  const desk = useIsDesktop();
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"f" | "p" | "b" | "c">("f");
-  const [rank, setRank] = useState<"f" | "p">("f");
+  useEffect(() => { if (desk && tab === "c") setTab("f"); }, [desk, tab]);
   const f = (x: string) => x.toLowerCase().includes(q.toLowerCase().replace("@", ""));
   const users = USERS.filter((u) => f(u.name));
   const prods = PRODUCERS.filter((p) => f(p.name));
   const beats = BEATS.filter((b) => f(b.title) || f(b.producer) || f(b.genre));
+  const tabs: ["f" | "p" | "b" | "c", string][] = [["f", "Freestyler"], ["p", "Producer"], ["b", "Beat"]];
+  if (!desk) tabs.push(["c", "Classifica"]);
   return (
-    <div className="px-5 animate-fade-up">
+    <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Cerca</h1>
-      <div className="mt-4 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3">
+      <div className="mt-4 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3 lg:py-4">
         <Search className="h-5 w-5 text-muted-foreground" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca utenti, beat o producer" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca utenti, beat o producer" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground lg:text-base" />
       </div>
-      <div className="mt-4"><Tabs tabs={[["f", "Freestyler"], ["p", "Producer"], ["b", "Beat"], ["c", "Classifica"]]} value={tab} onChange={setTab} /></div>
-      <div className="mt-4 space-y-1 pb-6">
-        {tab === "f" && users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · ${u.city}`} />)}
-        {tab === "p" && prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beat · ${kfmt(p.followers)} follower`} producer />)}
-        {tab === "b" && <div className="-mx-5">{beats.map((b) => <BeatRow key={b.id} b={b} />)}</div>}
-        {((tab === "f" && !users.length) || (tab === "p" && !prods.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">Nessun risultato per “{q}”</p>}
-        {tab === "c" && (
-          <>
-            <div className="mb-3 flex gap-2">
-              {([["f", "Freestyler"], ["p", "Producer"]] as const).map(([k, l]) => <button key={k} onClick={() => setRank(k)} className={`press rounded-full border px-4 py-1.5 text-xs font-semibold ${rank === k ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{l}</button>)}
-            </div>
-            {rank === "f" && FREESTYLER_RANKING.filter((u) => f(u.name)).map((u, i) => (
-              <button key={u.name} onClick={() => s.push({ k: "user", name: u.name })} className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
-                <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-2xl text-primary" : i < 3 ? "text-xl" : "text-muted-foreground"}`}>{i + 1}</span>
-                <Avatar name={u.name} size={i < 3 ? 46 : 40} active={i === 0} />
-                <div className="min-w-0 flex-1"><p className={`truncate font-semibold ${i < 3 ? "font-display text-lg" : ""}`}>{u.name}</p><p className="text-[11px] text-muted-foreground">{u.hours} h · {u.sessions} sessioni · {kfmt(u.followers)} follower</p></div>
-                {u.delta > 0 ? <TrendingUp className="h-4 w-4 text-purple-light" /> : u.delta < 0 ? <TrendingDown className="h-4 w-4 text-muted-foreground" /> : <Minus className="h-4 w-4 text-muted-foreground" />}
-              </button>
-            ))}
-            {rank === "p" && PRODUCER_RANKING.filter((p) => f(p.name)).map((p, i) => (
-              <button key={p.name} onClick={() => s.push({ k: "producer", name: p.name })} className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
-                <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-2xl text-primary" : i < 3 ? "text-xl" : "text-muted-foreground"}`}>{i + 1}</span>
-                <Avatar name={p.name} size={i < 3 ? 46 : 40} active={i === 0} />
-                <div className="min-w-0 flex-1"><p className={`truncate font-semibold ${i < 3 ? "font-display text-lg" : ""}`}>@{p.name}</p><p className="text-[11px] text-muted-foreground">{BEATS.filter((b) => b.producer === "@" + p.name).length} beat · {kfmt(p.uses)} utilizzi · {kfmt(p.plays)} ascolti</p></div>
-              </button>
-            ))}
-          </>
-        )}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+        <div className="min-w-0">
+          <div className="mt-4 lg:max-w-md"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
+          <div className="mt-4 pb-6">
+            {tab === "f" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · ${u.city}`} />)}</div>}
+            {tab === "p" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beat · ${kfmt(p.followers)} follower`} producer />)}</div>}
+            {tab === "b" && <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
+            {((tab === "f" && !users.length) || (tab === "p" && !prods.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">Nessun risultato per “{q}”</p>}
+            {tab === "c" && <Ranking />}
+          </div>
+        </div>
+        <aside className="mt-4 hidden self-start rounded-3xl border border-border bg-surface/50 p-4 lg:block">
+          <h2 className="mb-3 font-display text-lg font-bold">Classifica</h2>
+          <Ranking />
+        </aside>
       </div>
     </div>
   );
@@ -89,22 +105,25 @@ export function UserProfile({ name }: { name: string }) {
   const sessions = SAVED_SESSIONS.map((x, i) => ({ ...x, id: `${name}-${i}`, title: `${name} — sessione #${12 - i}`, participants: [name, ...x.participants.slice(1)] }));
   return (
     <Screen onBack={s.pop}>
-      <div className="flex flex-col items-center px-5">
+      <div className="flex flex-col items-center px-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_220px] lg:items-center lg:gap-8">
+        <div className="flex flex-col items-center lg:flex-row lg:items-center lg:gap-5">
         <Avatar name={u.name} size={92} active />
-        <h1 className="mt-3 font-display text-2xl font-bold">{u.name}</h1>
+        <div className="flex flex-col items-center lg:items-start">
+        <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{u.name}</h1>
         <p className="text-sm text-muted-foreground">{u.city}</p>
-        <p className="mt-2 text-center text-sm">{u.bio}</p>
+        <p className="mt-2 text-center text-sm lg:text-left">{u.bio}</p>
         <div className="mt-2 flex gap-1.5">{u.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
-        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3">
+        </div></div>
+        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
           <Stat v={kfmt(u.followers + (s.following.has(name) ? 1 : 0))} l="Follower" /><Stat v={u.following} l="Seguiti" /><Stat v={u.buddies} l="Buddy" /><Stat v={`${u.hours} h`} l="Freestyle" red /><Stat v={u.sessions} l="Sessioni" />
         </div>
-        <div className="mt-4 flex w-full gap-2">
+        <div className="mt-4 flex w-full gap-2 lg:mt-0 lg:flex-col">
           <button onClick={() => s.toggleFollow(name)} className={`press flex-1 rounded-full py-3 font-semibold ${s.following.has(name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(name) ? "Seguito" : "Segui"}</button>
-          <button disabled={isBuddy} onClick={() => s.addBuddy(name)} className={`press flex-1 rounded-full py-3 font-semibold ${isBuddy ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>{isBuddy ? "Buddy ✓" : "Aggiungi Buddy"}</button>
+          <button disabled={isBuddy} onClick={() => s.addBuddy(name)} className={`press flex-1 rounded-full py-3 font-semibold ${isBuddy ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>{isBuddy ? "Buddy ✓ (vi seguite)" : "Aggiungi Buddy"}</button>
         </div>
       </div>
-      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Pubblicazioni</h2>
-      <div className="space-y-2 px-4 pb-40">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
+      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Pubblicazioni</h2>
+      <div className="grid gap-2 px-4 pb-40 lg:grid-cols-2">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
     </Screen>
   );
 }
@@ -115,7 +134,7 @@ export function ProducerProfile({ name }: { name: string }) {
   const beats = BEATS.filter((b) => b.producer === "@" + p.name);
   return (
     <Screen onBack={s.pop}>
-      <div className="flex flex-col items-center px-5">
+      <div className="mx-auto flex max-w-2xl flex-col items-center px-5">
         <Avatar name={p.name} size={92} active />
         <h1 className="mt-3 font-display text-2xl font-bold">@{p.name}</h1>
         <Chip purple>Producer</Chip>
@@ -126,7 +145,7 @@ export function ProducerProfile({ name }: { name: string }) {
         <button onClick={() => s.toggleFollow(p.name)} className={`press mt-4 w-full rounded-full py-3 font-semibold ${s.following.has(p.name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(p.name) ? "Seguito" : "Segui"}</button>
       </div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Beat principali</h2>
-      <div className="space-y-2 px-4">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
+      <div className="grid gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Recenti</h2>
       <div className="space-y-2 px-4 pb-40">{[...beats].reverse().slice(0, 2).map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
     </Screen>
@@ -161,34 +180,37 @@ export function ProfileScreen() {
   const hours = 24 + Math.floor(s.mySessions.reduce((a, x) => a + x.secs, 0) / 3600);
   return (
     <div className="animate-fade-up">
-      <div className="flex justify-end gap-2 px-5 pt-2">
+      <div className="flex justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
         <button onClick={() => s.push({ k: "edit" })} aria-label="Modifica profilo" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
         <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><QrCode className="h-5 w-5" /></button>
       </div>
-      <div className="flex flex-col items-center px-5">
+      <div className="flex flex-col items-center px-5 md:px-8 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_200px] lg:items-center lg:gap-8">
+        <div className="flex flex-col items-center lg:flex-row lg:items-center lg:gap-5">
         <Avatar name={s.me.name} photo={s.me.photo} size={96} active />
-        <h1 className="mt-3 font-display text-2xl font-bold">{s.me.name}</h1>
+        <div className="flex flex-col items-center lg:items-start">
+        <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{s.me.name}</h1>
         <p className="text-muted-foreground">@{s.me.username}</p>
-        <p className="mt-2 text-center text-sm">{s.me.bio}</p>
+        <p className="mt-2 text-center text-sm lg:text-left">{s.me.bio}</p>
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">{s.me.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
-        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3">
+        </div></div>
+        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
           <Stat v={`${hours} h`} l="Freestyle" red /><Stat v={s.mySessions.length + 38} l="Sessioni" />
           <Stat v={128} l="Follower" onClick={() => s.push({ k: "follows", mode: "followers" })} />
           <Stat v={s.following.size} l="Seguiti" onClick={() => s.push({ k: "follows", mode: "following" })} />
-          <Stat v={s.buddies.length} l="Buddy" />
+          <Stat v={s.buddies.length} l="Buddy" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
         </div>
-        <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold">Modifica profilo</button>
+        <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold lg:mt-0 lg:py-3">Modifica profilo</button>
       </div>
-      <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold">
+      <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-10 lg:max-w-lg">
         {["Pubblicazioni", "Salvati", "Download"].map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
       </div>
-      <div className="space-y-2 p-4">
+      <div className="grid gap-2 p-4 md:px-8 lg:grid-cols-2">
         {t === 0 && s.mySessions.map((x) => <SessionCard key={x.id} s={x} />)}
         {t === 1 && (
           <>
-            <p className="px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Sessioni salvate</p>
+            <p className="px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Sessioni salvate</p>
             {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">Nessuna sessione salvata.</p>}
-            <p className="px-1 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Beat preferiti</p>
+            <p className="px-1 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Beat preferiti</p>
             {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Salva un beat con l’icona segnalibro.</p>}
           </>
         )}
@@ -230,12 +252,13 @@ export function QrModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function FollowsScreen({ mode }: { mode: "followers" | "following" }) {
+export function FollowsScreen({ mode }: { mode: "followers" | "following" | "buddies" }) {
   const s = useStore();
-  const list = mode === "followers" ? FOLLOWERS : [...s.following];
+  const list = mode === "followers" ? FOLLOWERS : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name);
+  const sub = mode === "followers" ? "Persone che seguono te." : mode === "following" ? "Persone che segui tu." : "Vi seguite a vicenda: potete invitarvi in Beat Room.";
   return (
-    <Screen onBack={s.pop} title={mode === "followers" ? "Follower" : "Seguiti"}>
-      <div className="px-5 pb-10 pt-3">
+    <Screen onBack={s.pop} title={mode === "followers" ? "Follower" : mode === "following" ? "Seguiti" : "Buddy"} sub={sub}>
+      <div className="px-5 pb-10 pt-3 md:grid md:grid-cols-2 md:gap-x-8">
         {list.map((n) => { const isP = PRODUCERS.some((p) => p.name === n); const u = userByName(n); return <UserRow key={n} name={n} producer={isP} info={isP ? "Producer" : `${u.genres[0]} · ${u.city}`} />; })}
       </div>
     </Screen>
@@ -280,19 +303,21 @@ export function SessionPlayer({ s: x }: { s: Session }) {
   const [t, setT] = useState(0);
   const [on, setOn] = useState(true);
   const [vol, setVol] = useState(80);
+  const desk = useIsDesktop();
   useEffect(() => { s.setPlaying(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!on) return; const i = setInterval(() => setT((v) => (v + 1 >= x.secs ? (setOn(false), x.secs) : v + 1)), 1000); return () => clearInterval(i); }, [on, x.secs]);
   const barRef = useRef<HTMLDivElement>(null);
   const seek = (e: React.MouseEvent) => { const r = barRef.current!.getBoundingClientRect(); setT(Math.round(((e.clientX - r.left) / r.width) * x.secs)); };
   return (
     <Screen onBack={s.pop}>
-      <div className="flex flex-col items-center px-6 pb-40 pt-2">
-        <div className="relative">
-          <Cover index={beatIdx(b) + 3} title={b.title} size={260} rounded="rounded-3xl" big />
+      <div className="flex flex-col items-center px-6 pb-40 pt-2 lg:mx-auto lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:pt-8">
+        <div className="flex flex-col items-center"><div className="relative">
+          <Cover index={beatIdx(b) + 3} title={b.title} size={desk ? 380 : 260} rounded="rounded-3xl" big />
           <div className="absolute inset-x-0 bottom-4 flex justify-center"><Wave playing={on} bars={24} tall={32} /></div>
         </div>
         <h1 className="mt-6 text-center font-display text-2xl font-bold">{x.title}</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">{x.participants.join(", ")}</p>
+        </div><div className="flex w-full flex-col items-center">
         <p className="mt-1 text-xs text-muted-foreground">{b.title} — <button onClick={() => s.push({ k: "producer", name: b.producer })} className="underline">{b.producer}</button> · {x.date}</p>
         <div ref={barRef} onClick={seek} className="relative mt-7 h-6 w-full cursor-pointer">
           <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-surface-2" />
@@ -309,6 +334,7 @@ export function SessionPlayer({ s: x }: { s: Session }) {
         <div className="mt-5 flex w-full gap-2">
           <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Salvata" : "Salva"}</button>
           <button onClick={s.openShare} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Share2 className="h-4 w-4" />Condividi</button>
+        </div>
         </div>
       </div>
     </Screen>
