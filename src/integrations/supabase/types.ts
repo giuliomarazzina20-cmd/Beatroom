@@ -14,6 +14,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      beats: {
+        Row: {
+          bpm: number
+          cover_url: string | null
+          created_at: string
+          description: string
+          duration_secs: number
+          file_name: string
+          genre: string
+          id: string
+          mood: string
+          plays: number
+          producer_id: string
+          saves: number
+          title: string
+          updated_at: string
+          uses: number
+        }
+        Insert: {
+          bpm: number
+          cover_url?: string | null
+          created_at?: string
+          description?: string
+          duration_secs?: number
+          file_name?: string
+          genre: string
+          id?: string
+          mood?: string
+          plays?: number
+          producer_id: string
+          saves?: number
+          title: string
+          updated_at?: string
+          uses?: number
+        }
+        Update: {
+          bpm?: number
+          cover_url?: string | null
+          created_at?: string
+          description?: string
+          duration_secs?: number
+          file_name?: string
+          genre?: string
+          id?: string
+          mood?: string
+          plays?: number
+          producer_id?: string
+          saves?: number
+          title?: string
+          updated_at?: string
+          uses?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beats_producer_id_fkey"
+            columns: ["producer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       follows: {
         Row: {
           created_at: string

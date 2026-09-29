@@ -11,5 +11,5 @@
 
 ## Major update (real accounts) — phases
 - [x] Phase 1: app in English, real accounts (email + Google), onboarding with role, circular avatar picker, real profiles + role badge, real follow/Followers/Following, Buddy = mutual follow, real users in search
-- [ ] Phase 2: Producer mode (nav, home, analytics), mode switch for "both", publish beat (metadata only), beat detail
+- [ ] Phase 2 (done): Producer mode (nav, home, analytics), mode switch for "both", publish beat (metadata only), beat detail
 - [ ] Phase 3: beat ratings in database, in-app notifications (bell, badge, deep links), push-ready structure

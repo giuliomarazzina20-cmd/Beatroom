@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { Beat } from "./data";
 
 export type Role = "freestyler" | "producer" | "both";
 export type Profile = {
@@ -9,12 +10,21 @@ export type Follow = { follower_id: string; following_id: string };
 
 export const ROLE_LABEL: Record<Role, string> = { freestyler: "Freestyler", producer: "Producer", both: "Freestyler + Producer" };
 
-export async function loadSocial(): Promise<{ profiles: Profile[]; follows: Follow[] }> {
-  const [p, f] = await Promise.all([
+export type BeatRow = { id: string; producer_id: string; title: string; cover_url: string | null; bpm: number; genre: string; mood: string; description: string; duration_secs: number; plays: number; uses: number; saves: number; created_at: string };
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export function toBeat(r: BeatRow, profiles: Profile[]): Beat {
+  const u = profiles.find((p) => p.id === r.producer_id)?.username ?? "producer";
+  return { id: "db:" + r.id, title: r.title, producer: "@" + u, bpm: r.bpm, genre: r.genre, mood: r.mood, duration: mmss(r.duration_secs), cover: r.cover_url, producerId: r.producer_id, description: r.description, created: r.created_at, plays: r.plays, uses: r.uses, saves: r.saves };
+}
+
+export async function loadSocial(): Promise<{ profiles: Profile[]; follows: Follow[]; beats: Beat[] }> {
+  const [p, f, b] = await Promise.all([
     supabase.from("profiles").select("id,username,display_name,avatar_url,bio,city,role,genres,instagram").limit(1000),
     supabase.from("follows").select("follower_id,following_id").limit(5000),
+    supabase.from("beats").select("id,producer_id,title,cover_url,bpm,genre,mood,description,duration_secs,plays,uses,saves,created_at").order("created_at", { ascending: false }).limit(500),
   ]);
-  return { profiles: (p.data ?? []) as Profile[], follows: (f.data ?? []) as Follow[] };
+  const profiles = (p.data ?? []) as Profile[];
+  return { profiles, follows: (f.data ?? []) as Follow[], beats: ((b.data ?? []) as BeatRow[]).map((r) => toBeat(r, profiles)) };
 }
 
 export function countsFor(id: string, follows: Follow[]) {

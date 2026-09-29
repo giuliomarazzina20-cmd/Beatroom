@@ -29,8 +29,12 @@ export type Scr =
   | { k: "random"; cfg: SessionCfg }
   | { k: "waiting"; cfg: SessionCfg }
   | { k: "call"; cfg: SessionCfg }
-  | { k: "end"; sum: Summary };
+  | { k: "end"; sum: Summary }
+  | { k: "publish" }
+  | { k: "beat"; id: string }
+  | { k: "beatlives" };
 
+export type Mode = "freestyler" | "producer";
 export type Tab = "home" | "rec" | "search" | "profile";
 export type Me = { name: string; username: string; bio: string; genres: string[]; instagram: string; photo: string | null; city?: string; role?: Role; id?: string };
 export type Buddy = { name: string; online: boolean };
@@ -50,6 +54,9 @@ export type Store = {
   profiles: Profile[];
   real: (username: string) => RealInfo | null;
   myFollowers: string[];
+  mode: Mode; setMode: (m: Mode) => void;
+  myBeats: Beat[];
+  publishBeat: (d: { title: string; cover: string | null; bpm: number; genre: string; mood: string; description: string; durationSecs: number; fileName: string }) => Promise<boolean>;
   mySessions: Session[]; addSession: (s: Session) => void;
   recordRatings: (r: { sessionId: string; beat: Beat; beatValue: number; user?: string | undefined; userValue: number }) => void;
   beatRating: (b: Beat) => { avg: number; count: number };
