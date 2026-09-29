@@ -199,7 +199,7 @@ export function WaitingScreen({ cfg }: { cfg: SessionCfg }) {
     return () => ts.forEach(clearTimeout);
   }, [cfg.invited]);
   const go = () => s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, ...cfg.invited.filter((n) => joined.includes(n))] } });
-  useEffect(() => { if (joined.length === cfg.invited.length && joined.length) { const t = setTimeout(go, 900); return () => clearTimeout(t); } }, [joined.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (joined.length === cfg.invited.length && joined.length) { const t = setTimeout(go, 900); return () => clearTimeout(t); } return undefined; }, [joined.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up">
       <div className="mt-2 flex w-full"><button onClick={s.pop} aria-label="Annulla" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
