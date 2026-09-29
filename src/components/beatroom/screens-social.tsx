@@ -1,3 +1,4 @@
+import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, fmt, kfmt, durSecs, type Session } from "./data";
@@ -248,9 +249,15 @@ export function ProfileScreen() {
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
   const hours = 24 + Math.floor(s.mySessions.reduce((a, x) => a + x.secs, 0) / 3600);
+  const P = s.mode === "producer";
+  const mb = s.myBeats;
+  const pUses = mb.reduce((a, b) => a + beatStats(b).uses, 0);
+  const pr = mb.map(s.beatRating).filter((r) => r.count);
+  const pAvg = pr.reduce((a, r) => a + r.count, 0) ? pr.reduce((a, r) => a + r.avg * r.count, 0) / pr.reduce((a, r) => a + r.count, 0) : 0;
   return (
     <div className="animate-fade-up">
-      <div className="flex justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
+      <div className="flex items-center justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
+        <ModeSwitch className="mr-auto" />
         <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
         <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><QrCode className="h-5 w-5" /></button>
       </div>
@@ -265,19 +272,22 @@ export function ProfileScreen() {
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">{s.me.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
         </div></div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={`${hours} h`} l="Freestyle" red /><Stat v={s.mySessions.length + 38} l="Sessions" />
+          {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={`${hours} h`} l="Freestyle" red /><Stat v={s.mySessions.length + 38} l="Sessions" /></>}
           <Stat v={s.myFollowers.length + FOLLOWERS.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
           <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
-          <Stat v={s.buddies.length} l="Buddy" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
+          {P ? <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" /> : <Stat v={s.buddies.length} l="Buddy" onClick={() => s.push({ k: "follows", mode: "buddies" })} />}
         </div>
         <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold lg:mt-0 lg:py-3">Edit profile</button>
       </div>
       <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-10 lg:max-w-lg">
-        {["Releases", "Saved", "Downloads"].map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
+        {(P ? ["Beats", "Activity", "Saved"] : ["Releases", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
       </div>
       <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2">
-        {t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No releases yet. Save a freestyle as public.</p>)}
-        {t === 1 && (
+        {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
+        {P && t === 1 && (mb.length ? mb.slice(0, 6).map((b, i) => <p key={b.id} className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm">{i % 2 ? `${b.title} was used in a Beat Room` : `You published ${b.title}`}</p>) : <p className="px-1 text-sm text-muted-foreground">No activity yet.</p>)}
+        {P && t === 2 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
+        {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No releases yet. Save a freestyle as public.</p>)}
+        {!P && t === 1 && (
           <>
             {privs.length > 0 && <>
               <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2"><Lock className="h-3 w-3" />Your private freestyles</p>
@@ -290,7 +300,7 @@ export function ProfileScreen() {
             {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>}
           </>
         )}
-        {t === 2 && (dl.length ? dl.map((b) => (
+        {!P && t === 2 && (dl.length ? dl.map((b) => (
           <div key={b.id}>
             <BeatRow b={b} pill />
             <p className="flex items-center gap-1 px-3 pt-1 text-[11px] text-purple-light"><Check className="h-3 w-3" />Available offline</p>
