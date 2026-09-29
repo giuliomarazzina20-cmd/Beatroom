@@ -193,7 +193,8 @@ function MockUserProfile({ name }: { name: string }) {
 
 export function ProducerProfile({ name }: { name: string }) {
   const s = useStore();
-  if (s.real(name)) return <RealProfile name={name} />;
+  const bare = name.replace(/^@/, "");
+  if (s.real(bare)) return <RealProfile name={bare} />;
   return <MockProducerProfile name={name} />;
 }
 
