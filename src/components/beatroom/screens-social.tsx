@@ -123,7 +123,7 @@ export function UserProfile({ name }: { name: string }) {
         </div>
       </div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Pubblicazioni</h2>
-      <div className="grid gap-2 px-4 pb-40 lg:grid-cols-2">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 lg:grid-cols-2">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
     </Screen>
   );
 }
@@ -149,7 +149,7 @@ export function ProducerProfile({ name }: { name: string }) {
         <button onClick={() => s.toggleFollow(p.name)} className={`press mt-4 w-full rounded-full py-3 font-semibold ${s.following.has(p.name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(p.name) ? "Seguito" : "Segui"}</button>
       </div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Beat principali</h2>
-      <div className="grid gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Recenti</h2>
       <div className="space-y-2 px-4 pb-40">{[...beats].reverse().slice(0, 2).map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
     </Screen>
@@ -160,7 +160,7 @@ export function SessionCard({ s: x }: { s: Session }) {
   const s = useStore();
   const b = beatById(x.beat);
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
+    <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
       <button onClick={() => s.push({ k: "session", s: x })} className="press relative"><Cover index={beatIdx(b) + 3} title={b.title} size={56} /><span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
       <button onClick={() => s.push({ k: "session", s: x })} className="min-w-0 flex-1 text-left">
         <p className="truncate font-semibold" title={x.title}>{x.title}</p>
@@ -210,7 +210,7 @@ export function ProfileScreen() {
       <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-10 lg:max-w-lg">
         {["Pubblicazioni", "Salvati", "Download"].map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
       </div>
-      <div className="grid gap-2 p-4 md:px-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2">
         {t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">Nessuna pubblicazione. Salva un freestyle come pubblico.</p>)}
         {t === 1 && (
           <>
