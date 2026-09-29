@@ -145,6 +145,10 @@ function RealProfile({ name }: { name: string }) {
             : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
         </div>
       </div>
+      {p.role !== "freestyler" && (() => { const pb = BEATS.filter((b) => isDbBeat(b) && b.producerId === p.id); return <>
+        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Beats · {pb.length}</h2>
+        {pb.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{pb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
+      </>; })()}
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Posts</h2>
       <p className="px-5 pb-40 text-sm text-muted-foreground">No public freestyles yet.</p>
     </Screen>
