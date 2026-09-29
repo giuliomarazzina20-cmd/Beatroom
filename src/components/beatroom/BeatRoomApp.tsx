@@ -6,7 +6,9 @@ import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
-import { Onboarding } from "./screens-auth";
+import { Onboarding, AuthScreen } from "./screens-auth";
+import { supabase } from "@/integrations/supabase/client";
+import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live"];
@@ -35,11 +37,42 @@ export default function BeatRoomApp() {
   const [share, setShare] = useState(false);
   const toastT = useRef<number | undefined>(undefined);
 
+  const [uid, setUid] = useState<string | null | undefined>(undefined);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [follows, setFollows] = useState<Follow[]>([]);
+  const [needsProfile, setNeedsProfile] = useState(false);
+
+  // Account session
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange((ev, session) => {
+      if (ev === "TOKEN_REFRESHED") return;
+      setUid(session?.user.id ?? null);
+    });
+    supabase.auth.getSession().then(({ data }) => setUid(data.session?.user.id ?? null));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const refreshSocial = useCallback(async (id: string) => {
+    const r = await loadSocial();
+    setProfiles(r.profiles); setFollows(r.follows);
+    const mine = r.profiles.find((p) => p.id === id);
+    if (mine) {
+      setMe({ id, name: mine.display_name, username: mine.username, bio: mine.bio, genres: mine.genres, instagram: mine.instagram, photo: mine.avatar_url, city: mine.city, role: mine.role });
+      setNeedsProfile(false);
+    } else { setMe(null); setNeedsProfile(true); }
+  }, []);
+  useEffect(() => {
+    if (uid === undefined) return;
+    if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); return; }
+    refreshSocial(uid);
+    const onFocus = () => refreshSocial(uid);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [uid, refreshSocial]);
+
   // Load local data (localStorage)
   useEffect(() => {
     const get = <T,>(k: string): T | null => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
-    const p = get<Me>("br_profile");
-    if (p) setMe(p);
     setMySessions(get<Session[]>("br_sessions") ?? []);
     const sv = get<string[]>("br_saved_beats"); if (sv) setSaved(new Set(sv));
     const dl = get<string[]>("br_downloads"); if (dl) setDownloads(new Set(dl));
@@ -52,11 +85,19 @@ export default function BeatRoomApp() {
   useEffect(() => {
     if (!hydrated) return;
     const put = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota */ } };
-    if (me) put("br_profile", me);
     put("br_sessions", mySessions); put("br_saved_beats", [...saved]); put("br_downloads", [...downloads]);
     put("br_saved_sessions", [...savedSessions]); put("br_following", [...following]); put("br_buddies", buddies);
     put("br_ratings", { beats: beatRatings, users: userRatings });
-  }, [hydrated, me, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
+  }, [hydrated, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
+
+  // Real social graph, derived
+  const others = useMemo(() => profiles.filter((p) => p.id !== uid), [profiles, uid]);
+  const byUser = useMemo(() => new Map(others.map((p) => [p.username, p])), [others]);
+  const byId = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  const myCounts = useMemo(() => countsFor(uid ?? "", follows), [uid, follows]);
+  const names = (ids: string[]) => ids.map((i) => byId.get(i)?.username).filter((x): x is string => !!x);
+  const mergedFollowing = useMemo(() => new Set([...following, ...names(myCounts.following)]), [following, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mergedBuddies = useMemo(() => [...names(myCounts.buddies).map((n) => ({ name: n, online: true })), ...buddies], [buddies, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Splash: logo rotates, then flies into the header logo position
   useEffect(() => {
@@ -105,11 +146,40 @@ export default function BeatRoomApp() {
     },
     savedSessions,
     toggleSaveSession: (id) => setSavedSessions((s) => { const n = new Set(s); if (n.has(id)) { n.delete(id); toast("Removed from saved"); } else { n.add(id); toast("Session saved"); } return n; }),
-    following,
-    toggleFollow: (n) => setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Now following ${n}`); } return x; }),
-    buddies,
-    addBuddy: (n) => { setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy added: you follow each other"); },
-    me: me ?? { name: "", username: "", bio: "", genres: [], instagram: "", photo: null }, setMe, mySessions,
+    following: mergedFollowing,
+    toggleFollow: (n) => {
+      const p = byUser.get(n);
+      if (p && uid) {
+        const on = follows.some((f) => f.follower_id === uid && f.following_id === p.id);
+        if (on) {
+          setFollows((f) => f.filter((x) => !(x.follower_id === uid && x.following_id === p.id)));
+          supabase.from("follows").delete().eq("follower_id", uid).eq("following_id", p.id).then(({ error }) => { if (error) { toast("Couldn't unfollow. Try again."); refreshSocial(uid); } });
+        } else {
+          setFollows((f) => [...f, { follower_id: uid, following_id: p.id }]);
+          const mutual = follows.some((f) => f.follower_id === p.id && f.following_id === uid);
+          toast(mutual ? `You and ${n} are now Buddies` : `Now following ${n}`);
+          supabase.from("follows").insert({ follower_id: uid, following_id: p.id }).then(({ error }) => { if (error) { toast("Couldn't follow. Try again."); refreshSocial(uid); } });
+        }
+        return;
+      }
+      setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Now following ${n}`); } return x; });
+    },
+    buddies: mergedBuddies,
+    addBuddy: (n) => {
+      if (byUser.has(n)) { if (!mergedFollowing.has(n)) store.toggleFollow(n); toast("Following — you'll be Buddies when they follow back"); return; }
+      setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy added: you follow each other");
+    },
+    me: me ?? { name: "", username: "", bio: "", genres: [], instagram: "", photo: null },
+    setMe: async (m) => {
+      if (!uid) return false;
+      const { error } = await supabase.from("profiles").update({ display_name: m.name, username: m.username, bio: m.bio, genres: m.genres, instagram: m.instagram, avatar_url: m.photo, city: m.city ?? "", role: m.role ?? "freestyler" }).eq("id", uid);
+      if (error) { toast(error.code === "23505" ? "That username is taken" : "Couldn't save profile"); return false; }
+      setMe({ ...m, id: uid }); refreshSocial(uid); return true;
+    },
+    profiles: others,
+    real: (n) => { const p = byUser.get(n); if (!p) return null; const c = countsFor(p.id, follows); return { profile: p, followers: names(c.followers), following: names(c.following), buddies: names(c.buddies) }; },
+    myFollowers: names(myCounts.followers),
+    mySessions,
     recordRatings: ({ sessionId, beat, beatValue, user, userValue }) => {
       const date = new Date().toISOString();
       if (beatValue) setBeatRatings((r) => [...r.filter((x) => x.sessionId !== sessionId), { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }]);
@@ -117,7 +187,7 @@ export default function BeatRoomApp() {
     },
     beatRating: (b) => { const base = baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
-    logout: () => { ["br_profile", "br_sessions", "br_ratings", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies"].forEach((k) => localStorage.removeItem(k)); window.location.reload(); },
+    logout: async () => { await supabase.auth.signOut(); ["br_profile", "br_sessions", "br_ratings", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies"].forEach((k) => localStorage.removeItem(k)); window.location.reload(); },
     addSession: (s) => setMySessions((x) => (x.some((y) => y.id === s.id) ? x : [s, ...x])),
     toast,
     openShare: async () => {
@@ -127,7 +197,7 @@ export default function BeatRoomApp() {
       }
       setShare(true);
     },
-  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast]);
+  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
@@ -175,7 +245,8 @@ export default function BeatRoomApp() {
           </aside>
         )}
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
-          {hydrated && !me && <Onboarding onDone={(m) => { setMe(m); setMySessions(MY_SESSIONS.map((x) => ({ ...x, participants: x.participants.map((p) => (p === "Stefano" ? m.name : p)) }))); }} />}
+          {hydrated && uid === null && <AuthScreen />}
+          {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); if (!mySessions.length) setMySessions(MY_SESSIONS.map((x) => ({ ...x, participants: x.participants.map((p) => (p === "Stefano" ? m.name : p)) }))); }} />}
           {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-x-none pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && <HomeScreen />}
