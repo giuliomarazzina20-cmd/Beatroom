@@ -207,7 +207,7 @@ export function fileToDataUrl(f: File, max = 320): Promise<string> {
 
 export const validUsername = (u: string) => (!u.trim() ? "Inserisci uno username" : u.length < 3 ? "Minimo 3 caratteri" : u.length > 24 ? "Massimo 24 caratteri" : !/^[A-Za-z0-9._]+$/.test(u) ? "Solo lettere, numeri, punto e underscore" : null);
 
-export function Stars({ value, onChange, size = 34 }: { value: number; onChange?: (v: number) => void; size?: number }) {
+export function Stars({ value, onChange, size = 34 }: { value: number; onChange?: ((v: number) => void) | undefined; size?: number }) {
   return (
     <div className="flex items-center gap-1.5" role="radiogroup">
       {[1, 2, 3, 4, 5].map((n) => (
