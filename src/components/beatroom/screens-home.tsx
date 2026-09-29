@@ -15,7 +15,7 @@ export function HomeScreen() {
   return (
     <div className="animate-fade-up">
       <header className="flex items-center justify-between px-5 pb-5 pt-2 md:px-8 lg:pt-6">
-        <div className="flex items-center gap-2 lg:hidden"><Logo className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
+        <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Home</h1>
         <button aria-label="Notifiche" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface">
           <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}

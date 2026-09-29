@@ -4,8 +4,8 @@ import logo from "@/assets/beatroom-logo.png";
 import { BEATS, type Beat } from "./data";
 import { useStore } from "./store";
 
-export function Logo({ className = "", style }: { className?: string; style?: CSSProperties }) {
-  return <img src={logo} alt="Beat Room" draggable={false} className={className} style={style} />;
+export function Logo({ className = "", style, splashTarget }: { className?: string; style?: CSSProperties; splashTarget?: boolean }) {
+  return <img src={logo} alt="Beat Room" draggable={false} className={className} style={style} data-splash-target={splashTarget ? "" : undefined} />;
 }
 
 const COVER_STYLES: string[] = [
@@ -71,7 +71,7 @@ export function Chip({ children, purple }: { children: ReactNode; purple?: boole
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
   return (
-    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto bg-background safe-top animate-fade-up">
+    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
         <button onClick={onBack} aria-label="Indietro" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
