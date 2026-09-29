@@ -35,7 +35,7 @@ export default function BeatRoomApp() {
   const [share, setShare] = useState(false);
   const toastT = useRef<number | undefined>(undefined);
 
-  // Caricamento dati locali (localStorage)
+  // Load local data (localStorage)
   useEffect(() => {
     const get = <T,>(k: string): T | null => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
     const p = get<Me>("br_profile");
@@ -58,7 +58,7 @@ export default function BeatRoomApp() {
     put("br_ratings", { beats: beatRatings, users: userRatings });
   }, [hydrated, me, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
 
-  // Splash: il logo ruota, poi vola nella posizione del logo dell'header
+  // Splash: logo rotates, then flies into the header logo position
   useEffect(() => {
     if (!hydrated) return;
     const el = logoRef.current, bg = bgRef.current;
@@ -96,19 +96,19 @@ export default function BeatRoomApp() {
     play: (b) => { if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
     setPlaying, stop: () => { setCurrent(null); setPlaying(false); },
     saved,
-    toggleSave: (b) => setSaved((s) => { const n = new Set(s); if (n.has(b.id)) { n.delete(b.id); toast("Rimosso dalla libreria"); } else { n.add(b.id); toast("Beat salvato"); } return n; }),
+    toggleSave: (b) => setSaved((s) => { const n = new Set(s); if (n.has(b.id)) { n.delete(b.id); toast("Removed from library"); } else { n.add(b.id); toast("Beat saved"); } return n; }),
     downloads, downloading,
     download: (b) => {
-      if (downloads.has(b.id)) { setDownloads((d) => { const n = new Set(d); n.delete(b.id); return n; }); toast("Download rimosso"); return; }
+      if (downloads.has(b.id)) { setDownloads((d) => { const n = new Set(d); n.delete(b.id); return n; }); toast("Download removed"); return; }
       setDownloading(b.id);
-      window.setTimeout(() => { setDownloads((d) => new Set(d).add(b.id)); setDownloading(null); toast("Download completato"); }, 1100);
+      window.setTimeout(() => { setDownloads((d) => new Set(d).add(b.id)); setDownloading(null); toast("Download complete"); }, 1100);
     },
     savedSessions,
-    toggleSaveSession: (id) => setSavedSessions((s) => { const n = new Set(s); if (n.has(id)) { n.delete(id); toast("Rimossa dai salvati"); } else { n.add(id); toast("Sessione salvata"); } return n; }),
+    toggleSaveSession: (id) => setSavedSessions((s) => { const n = new Set(s); if (n.has(id)) { n.delete(id); toast("Removed from saved"); } else { n.add(id); toast("Session saved"); } return n; }),
     following,
-    toggleFollow: (n) => setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Ora segui ${n}`); } return x; }),
+    toggleFollow: (n) => setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Now following ${n}`); } return x; }),
     buddies,
-    addBuddy: (n) => { setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy aggiunto: vi seguite a vicenda"); },
+    addBuddy: (n) => { setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy added: you follow each other"); },
     me: me ?? { name: "", username: "", bio: "", genres: [], instagram: "", photo: null }, setMe, mySessions,
     recordRatings: ({ sessionId, beat, beatValue, user, userValue }) => {
       const date = new Date().toISOString();
@@ -123,7 +123,7 @@ export default function BeatRoomApp() {
     openShare: async () => {
       const url = `https://beatroom.app/u/${me?.username}`;
       if (typeof navigator !== "undefined" && navigator.share) {
-        try { await navigator.share({ title: "Beat Room", text: `Fai freestyle con me su Beat Room: @${me?.username}`, url }); return; } catch { /* annullato: fallback */ }
+        try { await navigator.share({ title: "Beat Room", text: `Freestyle with me on Beat Room: @${me?.username}`, url }); return; } catch { /* cancelled: fallback */ }
       }
       setShare(true);
     },
@@ -163,13 +163,13 @@ export default function BeatRoomApp() {
             <div className="mb-8 flex items-center gap-2 px-2"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
             <nav className="flex flex-col gap-1">
               <SideBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-              <SideBtn icon={AudioLines} label="Registra" active={tab === "rec" && !top} onClick={() => nav("rec")} />
+              <SideBtn icon={AudioLines} label="Record" active={tab === "rec" && !top} onClick={() => nav("rec")} />
               <button onClick={() => { if (top?.k !== "room") store.push({ k: "room" }); }}
                 className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>Beat Room
               </button>
-              <SideBtn icon={Search} label="Cerca" active={tab === "search" && !top} onClick={() => nav("search")} />
-              <SideBtn icon={User} label="Profilo" active={tab === "profile" && !top} onClick={() => nav("profile")} />
+              <SideBtn icon={Search} label="Search" active={tab === "search" && !top} onClick={() => nav("search")} />
+              <SideBtn icon={User} label="Profile" active={tab === "profile" && !top} onClick={() => nav("profile")} />
             </nav>
             <p className="mt-auto px-2 font-display text-[11px] font-semibold uppercase tracking-[0.3em] text-muted-foreground">Beat the <span className="text-primary">distance.</span></p>
           </aside>
@@ -196,7 +196,7 @@ export default function BeatRoomApp() {
               </button>
               <Wave playing={playing} bars={10} />
               <PlayBtn on={playing} onClick={() => setPlaying((p) => !p)} size={36} />
-              <button aria-label="Chiudi player" className="press text-muted-foreground" onClick={store.stop}><X className="h-4 w-4" /></button>
+              <button aria-label="Close player" className="press text-muted-foreground" onClick={store.stop}><X className="h-4 w-4" /></button>
             </div>
           )}
 
@@ -204,15 +204,15 @@ export default function BeatRoomApp() {
             <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
               <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-                <NavBtn icon={AudioLines} label="Registra" active={tab === "rec" && !top} onClick={() => nav("rec")} />
+                <NavBtn icon={AudioLines} label="Record" active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
                   <button aria-label="Beat Room" onClick={() => { if (top?.k !== "room") store.push({ k: "room" }); }}
                     className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${top?.k === "room" ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
                     <Logo className={`h-[62px] w-[62px] ${top?.k === "room" ? "animate-slow-spin" : ""}`} />
                   </button>
                 </div>
-                <NavBtn icon={Search} label="Cerca" active={tab === "search" && !top} onClick={() => nav("search")} />
-                <NavBtn icon={User} label="Profilo" active={tab === "profile" && !top} onClick={() => nav("profile")} />
+                <NavBtn icon={Search} label="Search" active={tab === "search" && !top} onClick={() => nav("search")} />
+                <NavBtn icon={User} label="Profile" active={tab === "profile" && !top} onClick={() => nav("profile")} />
               </div>
             </nav>
           )}
@@ -232,11 +232,11 @@ export default function BeatRoomApp() {
         )}
 
         {share && (
-          <Sheet onClose={() => setShare(false)} title="Invita su Beat Room">
+          <Sheet onClose={() => setShare(false)} title="Invite to Beat Room">
             <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-purple-light" /><span className="truncate">beatroom.app/u/{me?.username}</span></div>
             <div className="mt-4 grid grid-cols-3 gap-3">
-              {[{ l: "WhatsApp", I: MessageCircle }, { l: "Messaggi", I: Smartphone }, { l: "Instagram", I: Instagram }, { l: "Telegram", I: Send }, { l: "Mail", I: Mail }, { l: "Copia link", I: Copy }].map(({ l, I }) => (
-                <button key={l} onClick={() => { if (l === "Copia link") navigator.clipboard?.writeText(`https://beatroom.app/u/${me?.username}`).catch(() => {}); setShare(false); toast(l === "Copia link" ? "Link copiato" : `Condiviso su ${l}`); }}
+              {[{ l: "WhatsApp", I: MessageCircle }, { l: "Messages", I: Smartphone }, { l: "Instagram", I: Instagram }, { l: "Telegram", I: Send }, { l: "Mail", I: Mail }, { l: "Copy link", I: Copy }].map(({ l, I }) => (
+                <button key={l} onClick={() => { if (l === "Copy link") navigator.clipboard?.writeText(`https://beatroom.app/u/${me?.username}`).catch(() => {}); setShare(false); toast(l === "Copy link" ? "Link copied" : `Shared to ${l}`); }}
                   className="press flex flex-col items-center gap-2 rounded-2xl bg-surface-2 py-4 text-xs font-semibold"><I className="h-6 w-6" />{l}</button>
               ))}
             </div>

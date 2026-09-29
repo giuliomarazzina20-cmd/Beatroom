@@ -15,7 +15,7 @@ function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]
 function FollowBtn({ name }: { name: string }) {
   const s = useStore();
   const on = s.following.has(name);
-  return <button onClick={(e) => { e.stopPropagation(); s.toggleFollow(name); }} className={`press shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold ${on ? "bg-surface-2" : "bg-primary text-primary-foreground"}`}>{on ? "Seguito" : "Segui"}</button>;
+  return <button onClick={(e) => { e.stopPropagation(); s.toggleFollow(name); }} className={`press shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold ${on ? "bg-surface-2" : "bg-primary text-primary-foreground"}`}>{on ? "Following" : "Follow"}</button>;
 }
 
 function UserRow({ name, info, producer }: { name: string; info: string; producer?: boolean }) {
@@ -41,7 +41,7 @@ function Ranking() {
         <button key={u.name} onClick={() => s.push({ k: "user", name: u.name })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
           <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
           <Avatar name={u.name} size={38} active={i === 0} />
-          <div className="min-w-0 flex-1"><p className="truncate font-semibold">{u.name}</p><p className="truncate text-[11px] text-muted-foreground">{u.hours} h · {u.sessions} sessioni · {kfmt(u.followers)} follower</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate font-semibold">{u.name}</p><p className="truncate text-[11px] text-muted-foreground">{u.hours} h · {u.sessions} sessions · {kfmt(u.followers)} followers</p></div>
           {u.delta > 0 ? <TrendingUp className="h-4 w-4 text-purple-light" /> : u.delta < 0 ? <TrendingDown className="h-4 w-4 text-muted-foreground" /> : <Minus className="h-4 w-4 text-muted-foreground" />}
         </button>
       ))}
@@ -49,7 +49,7 @@ function Ranking() {
         <button key={p.name} onClick={() => s.push({ k: "producer", name: p.name })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
           <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
           <Avatar name={p.name} size={38} active={i === 0} />
-          <div className="min-w-0 flex-1"><p className="truncate font-semibold">@{p.name}</p><p className="truncate text-[11px] text-muted-foreground">{BEATS.filter((b) => b.producer === "@" + p.name).length} beat · {kfmt(p.uses)} utilizzi · {kfmt(p.plays)} ascolti</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate font-semibold">@{p.name}</p><p className="truncate text-[11px] text-muted-foreground">{BEATS.filter((b) => b.producer === "@" + p.name).length} beats · {kfmt(p.uses)} uses · {kfmt(p.plays)} plays</p></div>
         </button>
       ))}
     </>
@@ -66,27 +66,27 @@ export function SearchScreen() {
   const prods = PRODUCERS.filter((p) => f(p.name));
   const beats = BEATS.filter((b) => f(b.title) || f(b.producer) || f(b.genre));
   const tabs: ["f" | "p" | "b" | "c", string][] = [["f", "Freestyler"], ["p", "Producer"], ["b", "Beat"]];
-  if (!desk) tabs.push(["c", "Classifica"]);
+  if (!desk) tabs.push(["c", "Leaderboard"]);
   return (
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
-      <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Cerca</h1>
+      <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Search</h1>
       <div className="mt-4 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3 lg:py-4">
         <Search className="h-5 w-5 text-muted-foreground" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca utenti, beat o producer" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground lg:text-base" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users, beats, or producers" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground lg:text-base" />
       </div>
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
         <div className="min-w-0">
           <div className="mt-4 lg:max-w-md"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
           <div className="mt-4 pb-6">
             {tab === "f" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · ${u.city}`} />)}</div>}
-            {tab === "p" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beat · ${kfmt(p.followers)} follower`} producer />)}</div>}
+            {tab === "p" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beats · ${kfmt(p.followers)} followers`} producer />)}</div>}
             {tab === "b" && <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
-            {((tab === "f" && !users.length) || (tab === "p" && !prods.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">Nessun risultato per “{q}”</p>}
+            {((tab === "f" && !users.length) || (tab === "p" && !prods.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
             {tab === "c" && <Ranking />}
           </div>
         </div>
         <aside className="mt-4 hidden self-start rounded-3xl border border-border bg-surface/50 p-4 lg:block">
-          <h2 className="mb-3 font-display text-lg font-bold">Classifica</h2>
+          <h2 className="mb-3 font-display text-lg font-bold">Leaderboard</h2>
           <Ranking />
         </aside>
       </div>
@@ -102,7 +102,7 @@ export function UserProfile({ name }: { name: string }) {
   const s = useStore();
   const u = userByName(name);
   const isBuddy = s.buddies.some((b) => b.name === name);
-  const sessions = SAVED_SESSIONS.map((x, i) => ({ ...x, id: `${name}-${i}`, title: `${name} — sessione #${12 - i}`, participants: [name, ...x.participants.slice(1)] }));
+  const sessions = SAVED_SESSIONS.map((x, i) => ({ ...x, id: `${name}-${i}`, title: `${name} — session #${12 - i}`, participants: [name, ...x.participants.slice(1)] }));
   return (
     <Screen onBack={s.pop}>
       <div className="flex flex-col items-center px-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_220px] lg:items-center lg:gap-8">
@@ -110,19 +110,19 @@ export function UserProfile({ name }: { name: string }) {
         <Avatar name={u.name} size={92} active />
         <div className="flex flex-col items-center lg:items-start">
         <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{u.name}</h1>
-        <p className="text-sm text-muted-foreground">{u.city} · <span className="text-primary">★</span> <span className="font-semibold text-foreground">{s.userRating(name).avg.toFixed(1)}</span> rating medio</p>
+        <p className="text-sm text-muted-foreground">{u.city} · <span className="text-primary">★</span> <span className="font-semibold text-foreground">{s.userRating(name).avg.toFixed(1)}</span> avg rating</p>
         <p className="mt-2 text-center text-sm lg:text-left">{u.bio}</p>
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">{u.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
         </div></div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={kfmt(u.followers + (s.following.has(name) ? 1 : 0))} l="Follower" /><Stat v={u.following} l="Seguiti" /><Stat v={u.buddies} l="Buddy" /><Stat v={`${u.hours} h`} l="Freestyle" red /><Stat v={u.sessions} l="Sessioni" />
+          <Stat v={kfmt(u.followers + (s.following.has(name) ? 1 : 0))} l="Followers" /><Stat v={u.following} l="Following" /><Stat v={u.buddies} l="Buddy" /><Stat v={`${u.hours} h`} l="Freestyle" red /><Stat v={u.sessions} l="Sessions" />
         </div>
         <div className="mt-4 flex w-full gap-2 lg:mt-0 lg:flex-col">
-          <button onClick={() => s.toggleFollow(name)} className={`press flex-1 rounded-full py-3 font-semibold ${s.following.has(name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(name) ? "Seguito" : "Segui"}</button>
-          <button disabled={isBuddy} onClick={() => s.addBuddy(name)} className={`press flex-1 rounded-full py-3 font-semibold ${isBuddy ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>{isBuddy ? "Buddy ✓ (vi seguite)" : "Aggiungi Buddy"}</button>
+          <button onClick={() => s.toggleFollow(name)} className={`press flex-1 rounded-full py-3 font-semibold ${s.following.has(name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(name) ? "Following" : "Follow"}</button>
+          <button disabled={isBuddy} onClick={() => s.addBuddy(name)} className={`press flex-1 rounded-full py-3 font-semibold ${isBuddy ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>{isBuddy ? "Buddy ✓ (mutual)" : "Add Buddy"}</button>
         </div>
       </div>
-      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Pubblicazioni</h2>
+      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Releases</h2>
       <div className="grid grid-cols-1 gap-2 px-4 pb-40 lg:grid-cols-2">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
     </Screen>
   );
@@ -142,15 +142,15 @@ export function ProducerProfile({ name }: { name: string }) {
         <h1 className="mt-3 font-display text-2xl font-bold">@{p.name}</h1>
         <Chip purple>Producer</Chip>
         <p className="mt-2 text-center text-sm">{p.bio}</p>
-        <p className="mt-2 text-sm text-muted-foreground">Valutazione media beat <span className="font-display font-bold text-foreground"><span className="text-primary">★</span> {avg.toFixed(1)}</span> · {tot} valutazioni</p>
+        <p className="mt-2 text-sm text-muted-foreground">Average beat rating <span className="font-display font-bold text-foreground"><span className="text-primary">★</span> {avg.toFixed(1)}</span> · {tot} ratings</p>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3">
-          <Stat v={kfmt(p.followers + (s.following.has(p.name) ? 1 : 0))} l="Follower" /><Stat v={p.following} l="Seguiti" /><Stat v={beats.length} l="Beat" /><Stat v={kfmt(p.plays)} l="Ascolti" red /><Stat v={kfmt(p.uses)} l="Utilizzi" />
+          <Stat v={kfmt(p.followers + (s.following.has(p.name) ? 1 : 0))} l="Followers" /><Stat v={p.following} l="Following" /><Stat v={beats.length} l="Beats" /><Stat v={kfmt(p.plays)} l="Plays" red /><Stat v={kfmt(p.uses)} l="Uses" />
         </div>
-        <button onClick={() => s.toggleFollow(p.name)} className={`press mt-4 w-full rounded-full py-3 font-semibold ${s.following.has(p.name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(p.name) ? "Seguito" : "Segui"}</button>
+        <button onClick={() => s.toggleFollow(p.name)} className={`press mt-4 w-full rounded-full py-3 font-semibold ${s.following.has(p.name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(p.name) ? "Following" : "Follow"}</button>
       </div>
-      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Beat principali</h2>
+      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Top beats</h2>
       <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
-      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Recenti</h2>
+      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Recent</h2>
       <div className="space-y-2 px-4 pb-40">{[...beats].reverse().slice(0, 2).map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
     </Screen>
   );
@@ -167,8 +167,8 @@ export function SessionCard({ s: x }: { s: Session }) {
         <p className="truncate text-xs text-muted-foreground">{x.visibility === "private" && <Lock className="mr-1 inline h-3 w-3 align-[-1px]" />}{x.participants.join(", ")} · {b.title}</p>
         <p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p>
       </button>
-      <button onClick={() => s.toggleSaveSession(x.id)} aria-label="Salva" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(x.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} /></button>
-      <button onClick={() => s.toast("Opzioni sessione")} aria-label="Menu" className="press p-1 text-muted-foreground"><MoreHorizontal className="h-5 w-5" /></button>
+      <button onClick={() => s.toggleSaveSession(x.id)} aria-label="Save" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(x.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} /></button>
+      <button onClick={() => s.toast("Session options")} aria-label="Menu" className="press p-1 text-muted-foreground"><MoreHorizontal className="h-5 w-5" /></button>
     </div>
   );
 }
@@ -187,7 +187,7 @@ export function ProfileScreen() {
   return (
     <div className="animate-fade-up">
       <div className="flex justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
-        <button onClick={() => s.push({ k: "edit" })} aria-label="Modifica profilo" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
+        <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
         <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><QrCode className="h-5 w-5" /></button>
       </div>
       <div className="flex flex-col items-center px-5 md:px-8 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_200px] lg:items-center lg:gap-8">
@@ -200,37 +200,37 @@ export function ProfileScreen() {
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">{s.me.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
         </div></div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={`${hours} h`} l="Freestyle" red /><Stat v={s.mySessions.length + 38} l="Sessioni" />
-          <Stat v={128} l="Follower" onClick={() => s.push({ k: "follows", mode: "followers" })} />
-          <Stat v={s.following.size} l="Seguiti" onClick={() => s.push({ k: "follows", mode: "following" })} />
+          <Stat v={`${hours} h`} l="Freestyle" red /><Stat v={s.mySessions.length + 38} l="Sessions" />
+          <Stat v={128} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
+          <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
           <Stat v={s.buddies.length} l="Buddy" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
         </div>
-        <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold lg:mt-0 lg:py-3">Modifica profilo</button>
+        <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold lg:mt-0 lg:py-3">Edit profile</button>
       </div>
       <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-10 lg:max-w-lg">
-        {["Pubblicazioni", "Salvati", "Download"].map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
+        {["Releases", "Saved", "Downloads"].map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
       </div>
       <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2">
-        {t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">Nessuna pubblicazione. Salva un freestyle come pubblico.</p>)}
+        {t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No releases yet. Save a freestyle as public.</p>)}
         {t === 1 && (
           <>
             {privs.length > 0 && <>
-              <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2"><Lock className="h-3 w-3" />I tuoi freestyle privati</p>
+              <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2"><Lock className="h-3 w-3" />Your private freestyles</p>
               {privs.map((x) => <SessionCard key={x.id} s={x} />)}
               <div className="h-2 lg:col-span-2" />
             </>}
-            <p className="px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Sessioni salvate</p>
-            {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">Nessuna sessione salvata.</p>}
-            <p className="px-1 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Beat preferiti</p>
-            {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Salva un beat con l’icona segnalibro.</p>}
+            <p className="px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Saved sessions</p>
+            {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No saved sessions.</p>}
+            <p className="px-1 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Favorite beats</p>
+            {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>}
           </>
         )}
         {t === 2 && (dl.length ? dl.map((b) => (
           <div key={b.id}>
             <BeatRow b={b} pill />
-            <p className="flex items-center gap-1 px-3 pt-1 text-[11px] text-purple-light"><Check className="h-3 w-3" />Disponibile offline</p>
+            <p className="flex items-center gap-1 px-3 pt-1 text-[11px] text-purple-light"><Check className="h-3 w-3" />Available offline</p>
           </div>
-        )) : <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground"><WifiOff className="h-6 w-6" />Nessun beat scaricato.<br />Usa l’icona download su un beat.</div>)}
+        )) : <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground"><WifiOff className="h-6 w-6" />No downloaded beats.<br />Use the download icon on a beat.</div>)}
       </div>
       {qr && <QrModal onClose={() => setQr(false)} />}
     </div>
@@ -244,8 +244,8 @@ export function QrModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal onClose={onClose}>
       <div className="text-center">
-        <h2 className="font-display text-2xl font-bold">Il tuo Beat Room</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Fatti aggiungere dai tuoi amici</p>
+        <h2 className="font-display text-2xl font-bold">Your Beat Room</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Get added by your friends</p>
         <div className="relative mx-auto mt-5 grid aspect-square w-52 grid-cols-[repeat(21,1fr)] rounded-2xl bg-foreground p-3">
           {cells.map((on, i) => {
             const r = Math.floor(i / 21), c = i % 21;
@@ -256,8 +256,8 @@ export function QrModal({ onClose }: { onClose: () => void }) {
           <div className="absolute left-1/2 top-1/2 grid h-14 w-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-foreground"><Logo className="h-12 w-12" /></div>
         </div>
         <p className="mt-4 font-display font-bold">@{s.me.username}</p>
-        <button onClick={s.openShare} className="press mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3.5 font-semibold"><Share2 className="h-4 w-4" />Condividi link</button>
-        <button onClick={onClose} className="press mt-2 w-full rounded-full bg-primary py-3.5 font-semibold text-primary-foreground">Chiudi</button>
+        <button onClick={s.openShare} className="press mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3.5 font-semibold"><Share2 className="h-4 w-4" />Share link</button>
+        <button onClick={onClose} className="press mt-2 w-full rounded-full bg-primary py-3.5 font-semibold text-primary-foreground">Close</button>
       </div>
     </Modal>
   );
@@ -266,9 +266,9 @@ export function QrModal({ onClose }: { onClose: () => void }) {
 export function FollowsScreen({ mode }: { mode: "followers" | "following" | "buddies" }) {
   const s = useStore();
   const list = mode === "followers" ? FOLLOWERS : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name);
-  const sub = mode === "followers" ? "Persone che seguono te." : mode === "following" ? "Persone che segui tu." : "Vi seguite a vicenda: potete invitarvi in Beat Room.";
+  const sub = mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
   return (
-    <Screen onBack={s.pop} title={mode === "followers" ? "Follower" : mode === "following" ? "Seguiti" : "Buddy"} sub={sub}>
+    <Screen onBack={s.pop} title={mode === "followers" ? "Followers" : mode === "following" ? "Following" : "Buddy"} sub={sub}>
       <div className="px-5 pb-10 pt-3 md:grid md:grid-cols-2 md:gap-x-8">
         {list.map((n) => { const isP = PRODUCERS.some((p) => p.name === n); const u = userByName(n); return <UserRow key={n} name={n} producer={isP} info={isP ? "Producer" : `${u.genres[0]} · ${u.city}`} />; })}
       </div>
@@ -288,16 +288,16 @@ export function EditProfile() {
     </label>
   );
   return (
-    <Screen onBack={s.pop} title="Modifica profilo" right={<button onClick={() => { const e = validUsername(m.username) ?? (!m.name.trim() ? "Inserisci il nome" : null); if (e) { s.toast(e); return; } s.setMe({ ...m, name: m.name.trim() }); s.toast("Profilo aggiornato"); s.pop(); }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Salva</button>}>
+    <Screen onBack={s.pop} title="Edit profile" right={<button onClick={() => { const e = validUsername(m.username) ?? (!m.name.trim() ? "Enter a name" : null); if (e) { s.toast(e); return; } s.setMe({ ...m, name: m.name.trim() }); s.toast("Profile updated"); s.pop(); }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Save</button>}>
       <div className="space-y-4 px-5 pb-40 pt-4">
         <div className="flex flex-col items-center gap-2">
           <button onClick={() => fileRef.current?.click()} className="press relative"><Avatar name={m.name} photo={m.photo} size={96} active /><span className="absolute bottom-0 right-0 grid h-8 w-8 place-items-center rounded-full bg-foreground text-background"><Camera className="h-4 w-4" /></span></button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) fileToDataUrl(f).then((photo) => setM((x) => ({ ...x, photo }))).catch(() => s.toast("Foto non valida")); }} />
-          <span className="text-xs text-muted-foreground">Cambia foto</span>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) fileToDataUrl(f).then((photo) => setM((x) => ({ ...x, photo }))).catch(() => s.toast("Invalid photo")); }} />
+          <span className="text-xs text-muted-foreground">Change photo</span>
         </div>
-        {field("Nome", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
+        {field("Name", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
         <div>
-          <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Generi preferiti</span>
+          <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Favorite genres</span>
           <div className="mt-2 flex flex-wrap gap-2">
             {GENRES.map((g) => { const on = m.genres.includes(g); return <button key={g} onClick={() => setM({ ...m, genres: on ? m.genres.filter((x) => x !== g) : [...m.genres, g] })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>; })}
           </div>
@@ -343,8 +343,8 @@ export function SessionPlayer({ s: x }: { s: Session }) {
         </div>
         <div className="mt-6 flex w-full items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /></div>
         <div className="mt-5 flex w-full gap-2">
-          <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Salvata" : "Salva"}</button>
-          <button onClick={s.openShare} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Share2 className="h-4 w-4" />Condividi</button>
+          <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Saved" : "Save"}</button>
+          <button onClick={s.openShare} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Share2 className="h-4 w-4" />Share</button>
         </div>
         </div>
       </div>
