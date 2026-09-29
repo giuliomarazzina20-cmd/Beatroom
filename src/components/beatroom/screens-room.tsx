@@ -44,8 +44,9 @@ export function BuddiesScreen() {
   const [turnOn, setTurnOn] = useState(true);
   const online = s.buddies.filter((b) => b.online);
   const list = [...online, ...s.buddies.filter((b) => !b.online)].filter((b) => b.name.toLowerCase().includes(q.toLowerCase()));
-  const toggle = (n: string) => setSel((x) => { const y = new Set(x); if (y.has(n)) y.delete(n); else y.add(n); return y; });
-  const allOn = online.length > 0 && online.every((b) => sel.has(b.name));
+  const MAX = 5;
+  const toggle = (n: string) => setSel((x) => { const y = new Set(x); if (y.has(n)) y.delete(n); else if (y.size >= MAX) { s.toast("Massimo 5 Buddy per stanza"); } else y.add(n); return y; });
+  const allOn = online.length > 0 && (online.every((b) => sel.has(b.name)) || sel.size >= 5);
   const start = () => {
     const invited = [...sel];
     s.push({ k: "preflight", cfg: { mode: "buddy", beat, bars, turnOn, invited, participants: [s.me.name] } });
@@ -69,7 +70,7 @@ export function BuddiesScreen() {
       <div className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 backdrop-blur safe-bottom">
         <p className="pb-2 text-center text-xs text-muted-foreground">{sel.size ? `${sel.size} ${sel.size === 1 ? "persona selezionata" : "persone selezionate"}` : "Seleziona almeno un Buddy online"}</p>
         <div className="flex gap-3">
-          <button onClick={() => setSel(allOn ? new Set() : new Set(online.map((b) => b.name)))} className="press flex-1 rounded-full bg-surface py-3.5 font-semibold">{allOn ? "Deseleziona" : "Seleziona tutti"}</button>
+          <button onClick={() => { if (allOn || sel.size >= MAX) setSel(new Set()); else { setSel(new Set(online.slice(0, MAX).map((b) => b.name))); if (online.length > MAX) s.toast("Selezionati i primi 5: massimo 6 persone per stanza"); } }} className="press flex-1 rounded-full bg-surface py-3.5 font-semibold">{allOn ? "Deseleziona" : "Seleziona tutti"}</button>
           <button disabled={!sel.size} onClick={() => setSheet(true)} className={`press flex-1 rounded-full py-3.5 font-semibold transition ${sel.size ? "bg-primary text-primary-foreground" : "bg-surface-2 text-muted-foreground"}`}>Invita{sel.size ? ` (${sel.size})` : ""}</button>
         </div>
       </div>
