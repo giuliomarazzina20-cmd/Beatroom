@@ -22,7 +22,9 @@ const COVER_STYLES: string[] = [
 
 export const beatIdx = (b: Beat) => Math.max(0, BEATS.findIndex((x) => x.id === b.id));
 
-export function Cover({ index, title, size = 56, rounded = "rounded-xl", big = false }: { index: number; title: string; size?: number | string; rounded?: string; big?: boolean }) {
+export function Cover({ index, title, size = 56, rounded = "rounded-xl", big = false, src }: { index: number; title: string; size?: number | string; rounded?: string; big?: boolean; src?: string | null }) {
+  const img = src ?? (BEATS[index]?.title === title ? BEATS[index]?.cover : null);
+  if (img) return <div className={`relative shrink-0 overflow-hidden ${rounded} border border-border bg-surface`} style={{ width: size, height: size }}><img src={img} alt="" className="h-full w-full object-cover object-center" /></div>;
   return (
     <div className={`relative shrink-0 overflow-hidden ${rounded} border border-border`} style={{ width: size, height: size, background: COVER_STYLES[index % COVER_STYLES.length] }}>
       {index % 3 === 1 && (
@@ -147,7 +149,7 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
         {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
       </button>
       <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect ?? (() => s.play(b))}>
-        <p className={`truncate font-display text-[15px] font-bold leading-tight ${isCur ? "text-primary" : ""}`}>{b.title}</p>
+        <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`block max-w-full truncate text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
         <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="mt-0.5 block max-w-full truncate text-left text-xs font-semibold text-foreground/85 underline-offset-2 enabled:hover:underline">
           Prod. {b.producer.replace("@", "")}
         </button>
