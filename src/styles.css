@@ -32,13 +32,15 @@
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-purple: var(--purple);
+  --color-purple-light: var(--purple-light);
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
   --radius: 1.125rem;
-  --background: oklch(0.09 0 0);
+  --background: #080808;
   --foreground: oklch(1 0 0);
   --card: oklch(0.16 0 0);
   --card-foreground: oklch(1 0 0);
@@ -59,6 +61,8 @@
   --ring: oklch(0.625 0.233 26.5);
   --surface: oklch(0.155 0 0);
   --surface-2: oklch(0.215 0 0);
+  --purple: #7c3aed;
+  --purple-light: #a78bfa;
 }
 
 @layer base {
@@ -69,7 +73,7 @@
 
   html,
   body {
-    background-color: #000;
+    background-color: #080808;
     color: var(--color-foreground);
     font-family: var(--font-sans);
     overscroll-behavior: none;
@@ -195,4 +199,17 @@
 
 @utility animate-slow-spin {
   animation: br-slow-spin 6s linear infinite;
+}
+
+@keyframes br-float {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-140px) scale(1.4); }
+}
+
+@utility safe-top {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+@utility safe-bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
 }

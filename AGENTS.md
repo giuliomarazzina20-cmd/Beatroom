@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Beat Room prototype lives in src/components/beatroom/: mock data in data.ts, shared state via store.tsx context, in-app screen stack (no routes) — it is a demo, no backend.
