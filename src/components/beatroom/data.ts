@@ -1,6 +1,27 @@
 export type Beat = {
   id: string; title: string; producer: string; bpm: number; genre: string; mood: string; duration: string;
+  /** Only for beats published by real accounts (id starts with "db:") */
+  cover?: string | null; producerId?: string; description?: string; created?: string; plays?: number; uses?: number; saves?: number;
 };
+
+export const isDbBeat = (b: Beat) => b.id.startsWith("db:");
+/** Replace the published (database) beats inside BEATS, newest first */
+export function registerBeats(list: Beat[]) {
+  for (let i = BEATS.length - 1; i >= 0; i--) if (isDbBeat(BEATS[i]!)) BEATS.splice(i, 1);
+  BEATS.unshift(...list);
+}
+const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+/** Plays / Beat Room uses / saves: real counters for published beats, stable mock numbers otherwise */
+export function beatStats(b: Beat) {
+  if (isDbBeat(b)) return { plays: b.plays ?? 0, uses: b.uses ?? 0, saves: b.saves ?? 0 };
+  const h = hash(b.id);
+  return { plays: 400 + (h % 3200), uses: 40 + (h % 260), saves: 20 + ((h >> 3) % 180) };
+}
+/** Last 7 days uses, mock trend */
+export function weekTrend(seed: string, total: number) {
+  const h = hash(seed);
+  return Array.from({ length: 7 }, (_, i) => Math.max(0, Math.round((total / 7) * (0.55 + (((h >> i) & 7) / 7) * 0.9))));
+}
 
 const B = (title: string, producer: string, bpm: number, genre: string, mood: string, duration: string): Beat => ({
   id: title.toLowerCase().replace(/[^a-z0-9]/g, ""), title: title.toUpperCase(), producer, bpm, genre, mood, duration,
@@ -29,7 +50,7 @@ export const BEATS: Beat[] = [
   B("Northside", "@niko.prod", 94, "Drill", "Dark", "2:50"),
 ];
 
-export const beatById = (id: string) => BEATS.find((b) => b.id === id)!;
+export const beatById = (id: string) => BEATS.find((b) => b.id === id) ?? BEATS[0]!;
 export const ROOM_BEATS = BEATS.slice(0, 8);
 
 export const PLAYLISTS = [
