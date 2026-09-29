@@ -73,7 +73,7 @@ export function Screen({ title, onBack, children, right, sub }: { title?: string
   return (
     <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
-        <button onClick={onBack} aria-label="Indietro" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
       <div className="mx-auto w-full max-w-6xl md:px-4">
@@ -129,7 +129,7 @@ export function CheckBox({ on, disabled }: { on: boolean; disabled?: boolean }) 
 
 export function PlayBtn({ on, onClick, size = 40 }: { on: boolean; onClick: () => void; size?: number }) {
   return (
-    <button onClick={onClick} aria-label={on ? "Pausa" : "Play"} className={`press grid shrink-0 place-items-center rounded-full ${on ? "bg-primary text-primary-foreground" : "bg-foreground text-background"}`} style={{ width: size, height: size }}>
+    <button onClick={onClick} aria-label={on ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full ${on ? "bg-primary text-primary-foreground" : "bg-foreground text-background"}`} style={{ width: size, height: size }}>
       {on ? <Pause className="h-4 w-4" fill="currentColor" /> : <Play className="h-4 w-4 translate-x-px" fill="currentColor" />}
     </button>
   );
@@ -155,10 +155,10 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <div className="flex items-center">
-          <button className="press p-1" onClick={() => s.toggleSave(b)} aria-label="Salva">
+          <button className="press p-1" onClick={() => s.toggleSave(b)} aria-label="Save">
             <Bookmark className={`h-[18px] w-[18px] ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
           </button>
-          <button className="press p-1" onClick={() => s.download(b)} aria-label="Scarica">
+          <button className="press p-1" onClick={() => s.download(b)} aria-label="Download">
             {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
           </button>
         </div>
@@ -191,7 +191,7 @@ export function Silhouette({ className = "" }: { className?: string }) {
   );
 }
 
-/** Ridimensiona la foto e la converte in data URL, così resta salvata in locale */
+/** Resizes the photo and converts it to a data URL, so it stays saved locally */
 export function fileToDataUrl(f: File, max = 320): Promise<string> {
   return new Promise((res, rej) => {
     const img = new Image();
@@ -205,13 +205,13 @@ export function fileToDataUrl(f: File, max = 320): Promise<string> {
   });
 }
 
-export const validUsername = (u: string) => (!u.trim() ? "Inserisci uno username" : u.length < 3 ? "Minimo 3 caratteri" : u.length > 24 ? "Massimo 24 caratteri" : !/^[A-Za-z0-9._]+$/.test(u) ? "Solo lettere, numeri, punto e underscore" : null);
+export const validUsername = (u: string) => (!u.trim() ? "Enter a username" : u.length < 3 ? "At least 3 characters" : u.length > 24 ? "Maximum 24 characters" : !/^[A-Za-z0-9._]+$/.test(u) ? "Only letters, numbers, dots and underscores" : null);
 
 export function Stars({ value, onChange, size = 34 }: { value: number; onChange?: ((v: number) => void) | undefined; size?: number }) {
   return (
     <div className="flex items-center gap-1.5" role="radiogroup">
       {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} stelle`} disabled={!onChange} onClick={() => onChange?.(value === n ? 0 : n)} className="press">
+        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} stars`} disabled={!onChange} onClick={() => onChange?.(value === n ? 0 : n)} className="press">
           <svg width={size} height={size} viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill={n <= value ? "var(--primary)" : "none"} stroke={n <= value ? "var(--primary)" : "var(--muted-foreground)"} strokeWidth={1.6} strokeLinejoin="round" /></svg>
         </button>
       ))}

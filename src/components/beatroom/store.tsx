@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Beat, Session } from "./data";
+import type { Profile, Role } from "./social";
 
 export type SessionCfg = {
   mode: "buddy" | "random";
@@ -31,8 +32,9 @@ export type Scr =
   | { k: "end"; sum: Summary };
 
 export type Tab = "home" | "rec" | "search" | "profile";
-export type Me = { name: string; username: string; bio: string; genres: string[]; instagram: string; photo: string | null };
+export type Me = { name: string; username: string; bio: string; genres: string[]; instagram: string; photo: string | null; city?: string; role?: Role; id?: string };
 export type Buddy = { name: string; online: boolean };
+export type RealInfo = { profile: Profile; followers: string[]; following: string[]; buddies: string[] };
 
 export type Store = {
   tab: Tab; goTab: (t: Tab, profileTab?: number) => void; profileTab: number; setProfileTab: (n: number) => void;
@@ -43,7 +45,11 @@ export type Store = {
   savedSessions: Set<string>; toggleSaveSession: (id: string) => void;
   following: Set<string>; toggleFollow: (n: string) => void;
   buddies: Buddy[]; addBuddy: (n: string) => void;
-  me: Me; setMe: (m: Me) => void;
+  me: Me; setMe: (m: Me) => Promise<boolean>;
+  /** Real accounts (excluding me) */
+  profiles: Profile[];
+  real: (username: string) => RealInfo | null;
+  myFollowers: string[];
   mySessions: Session[]; addSession: (s: Session) => void;
   recordRatings: (r: { sessionId: string; beat: Beat; beatValue: number; user?: string | undefined; userValue: number }) => void;
   beatRating: (b: Beat) => { avg: number; count: number };

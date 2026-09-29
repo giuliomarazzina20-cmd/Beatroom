@@ -8,3 +8,8 @@
 - [x] Brief 2: permessi mic/cam, avviso cuffie
 - [x] Brief 2: più beat, profili producer/freestyler, profilo personale + modifica, follower/seguiti, tab salvati/download, player sessione
 - [x] Brief 2: Registra con setup, Cerca con tab Beat e classifiche, QR + condividi link
+
+## Major update (real accounts) — phases
+- [x] Phase 1: app in English, real accounts (email + Google), onboarding with role, circular avatar picker, real profiles + role badge, real follow/Followers/Following, Buddy = mutual follow, real users in search
+- [ ] Phase 2: Producer mode (nav, home, analytics), mode switch for "both", publish beat (metadata only), beat detail
+- [ ] Phase 3: beat ratings in database, in-app notifications (bell, badge, deep links), push-ready structure

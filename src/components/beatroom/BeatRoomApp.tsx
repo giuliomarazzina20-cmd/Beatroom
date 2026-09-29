@@ -6,7 +6,9 @@ import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
-import { Onboarding } from "./screens-auth";
+import { Onboarding, AuthScreen } from "./screens-auth";
+import { supabase } from "@/integrations/supabase/client";
+import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live"];
@@ -35,11 +37,42 @@ export default function BeatRoomApp() {
   const [share, setShare] = useState(false);
   const toastT = useRef<number | undefined>(undefined);
 
-  // Caricamento dati locali (localStorage)
+  const [uid, setUid] = useState<string | null | undefined>(undefined);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [follows, setFollows] = useState<Follow[]>([]);
+  const [needsProfile, setNeedsProfile] = useState(false);
+
+  // Account session
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange((ev, session) => {
+      if (ev === "TOKEN_REFRESHED") return;
+      setUid(session?.user.id ?? null);
+    });
+    supabase.auth.getSession().then(({ data }) => setUid(data.session?.user.id ?? null));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const refreshSocial = useCallback(async (id: string) => {
+    const r = await loadSocial();
+    setProfiles(r.profiles); setFollows(r.follows);
+    const mine = r.profiles.find((p) => p.id === id);
+    if (mine) {
+      setMe({ id, name: mine.display_name, username: mine.username, bio: mine.bio, genres: mine.genres, instagram: mine.instagram, photo: mine.avatar_url, city: mine.city, role: mine.role });
+      setNeedsProfile(false);
+    } else { setMe(null); setNeedsProfile(true); }
+  }, []);
+  useEffect(() => {
+    if (uid === undefined) return;
+    if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); return; }
+    refreshSocial(uid);
+    const onFocus = () => refreshSocial(uid);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [uid, refreshSocial]);
+
+  // Load local data (localStorage)
   useEffect(() => {
     const get = <T,>(k: string): T | null => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
-    const p = get<Me>("br_profile");
-    if (p) setMe(p);
     setMySessions(get<Session[]>("br_sessions") ?? []);
     const sv = get<string[]>("br_saved_beats"); if (sv) setSaved(new Set(sv));
     const dl = get<string[]>("br_downloads"); if (dl) setDownloads(new Set(dl));
@@ -52,13 +85,21 @@ export default function BeatRoomApp() {
   useEffect(() => {
     if (!hydrated) return;
     const put = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota */ } };
-    if (me) put("br_profile", me);
     put("br_sessions", mySessions); put("br_saved_beats", [...saved]); put("br_downloads", [...downloads]);
     put("br_saved_sessions", [...savedSessions]); put("br_following", [...following]); put("br_buddies", buddies);
     put("br_ratings", { beats: beatRatings, users: userRatings });
-  }, [hydrated, me, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
+  }, [hydrated, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
 
-  // Splash: il logo ruota, poi vola nella posizione del logo dell'header
+  // Real social graph, derived
+  const others = useMemo(() => profiles.filter((p) => p.id !== uid), [profiles, uid]);
+  const byUser = useMemo(() => new Map(others.map((p) => [p.username, p])), [others]);
+  const byId = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  const myCounts = useMemo(() => countsFor(uid ?? "", follows), [uid, follows]);
+  const names = (ids: string[]) => ids.map((i) => byId.get(i)?.username).filter((x): x is string => !!x);
+  const mergedFollowing = useMemo(() => new Set([...following, ...names(myCounts.following)]), [following, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mergedBuddies = useMemo(() => [...names(myCounts.buddies).map((n) => ({ name: n, online: true })), ...buddies], [buddies, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Splash: logo rotates, then flies into the header logo position
   useEffect(() => {
     if (!hydrated) return;
     const el = logoRef.current, bg = bgRef.current;
@@ -96,20 +137,49 @@ export default function BeatRoomApp() {
     play: (b) => { if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
     setPlaying, stop: () => { setCurrent(null); setPlaying(false); },
     saved,
-    toggleSave: (b) => setSaved((s) => { const n = new Set(s); if (n.has(b.id)) { n.delete(b.id); toast("Rimosso dalla libreria"); } else { n.add(b.id); toast("Beat salvato"); } return n; }),
+    toggleSave: (b) => setSaved((s) => { const n = new Set(s); if (n.has(b.id)) { n.delete(b.id); toast("Removed from library"); } else { n.add(b.id); toast("Beat saved"); } return n; }),
     downloads, downloading,
     download: (b) => {
-      if (downloads.has(b.id)) { setDownloads((d) => { const n = new Set(d); n.delete(b.id); return n; }); toast("Download rimosso"); return; }
+      if (downloads.has(b.id)) { setDownloads((d) => { const n = new Set(d); n.delete(b.id); return n; }); toast("Download removed"); return; }
       setDownloading(b.id);
-      window.setTimeout(() => { setDownloads((d) => new Set(d).add(b.id)); setDownloading(null); toast("Download completato"); }, 1100);
+      window.setTimeout(() => { setDownloads((d) => new Set(d).add(b.id)); setDownloading(null); toast("Download complete"); }, 1100);
     },
     savedSessions,
-    toggleSaveSession: (id) => setSavedSessions((s) => { const n = new Set(s); if (n.has(id)) { n.delete(id); toast("Rimossa dai salvati"); } else { n.add(id); toast("Sessione salvata"); } return n; }),
-    following,
-    toggleFollow: (n) => setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Ora segui ${n}`); } return x; }),
-    buddies,
-    addBuddy: (n) => { setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy aggiunto: vi seguite a vicenda"); },
-    me: me ?? { name: "", username: "", bio: "", genres: [], instagram: "", photo: null }, setMe, mySessions,
+    toggleSaveSession: (id) => setSavedSessions((s) => { const n = new Set(s); if (n.has(id)) { n.delete(id); toast("Removed from saved"); } else { n.add(id); toast("Session saved"); } return n; }),
+    following: mergedFollowing,
+    toggleFollow: (n) => {
+      const p = byUser.get(n);
+      if (p && uid) {
+        const on = follows.some((f) => f.follower_id === uid && f.following_id === p.id);
+        if (on) {
+          setFollows((f) => f.filter((x) => !(x.follower_id === uid && x.following_id === p.id)));
+          supabase.from("follows").delete().eq("follower_id", uid).eq("following_id", p.id).then(({ error }) => { if (error) { toast("Couldn't unfollow. Try again."); refreshSocial(uid); } });
+        } else {
+          setFollows((f) => [...f, { follower_id: uid, following_id: p.id }]);
+          const mutual = follows.some((f) => f.follower_id === p.id && f.following_id === uid);
+          toast(mutual ? `You and ${n} are now Buddies` : `Now following ${n}`);
+          supabase.from("follows").insert({ follower_id: uid, following_id: p.id }).then(({ error }) => { if (error) { toast("Couldn't follow. Try again."); refreshSocial(uid); } });
+        }
+        return;
+      }
+      setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Now following ${n}`); } return x; });
+    },
+    buddies: mergedBuddies,
+    addBuddy: (n) => {
+      if (byUser.has(n)) { if (!mergedFollowing.has(n)) store.toggleFollow(n); toast("Following — you'll be Buddies when they follow back"); return; }
+      setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy added: you follow each other");
+    },
+    me: me ?? { name: "", username: "", bio: "", genres: [], instagram: "", photo: null },
+    setMe: async (m) => {
+      if (!uid) return false;
+      const { error } = await supabase.from("profiles").update({ display_name: m.name, username: m.username, bio: m.bio, genres: m.genres, instagram: m.instagram, avatar_url: m.photo, city: m.city ?? "", role: m.role ?? "freestyler" }).eq("id", uid);
+      if (error) { toast(error.code === "23505" ? "That username is taken" : "Couldn't save profile"); return false; }
+      setMe({ ...m, id: uid }); refreshSocial(uid); return true;
+    },
+    profiles: others,
+    real: (n) => { const p = byUser.get(n); if (!p) return null; const c = countsFor(p.id, follows); return { profile: p, followers: names(c.followers), following: names(c.following), buddies: names(c.buddies) }; },
+    myFollowers: names(myCounts.followers),
+    mySessions,
     recordRatings: ({ sessionId, beat, beatValue, user, userValue }) => {
       const date = new Date().toISOString();
       if (beatValue) setBeatRatings((r) => [...r.filter((x) => x.sessionId !== sessionId), { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }]);
@@ -117,17 +187,17 @@ export default function BeatRoomApp() {
     },
     beatRating: (b) => { const base = baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
-    logout: () => { ["br_profile", "br_sessions", "br_ratings", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies"].forEach((k) => localStorage.removeItem(k)); window.location.reload(); },
+    logout: async () => { await supabase.auth.signOut(); ["br_profile", "br_sessions", "br_ratings", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies"].forEach((k) => localStorage.removeItem(k)); window.location.reload(); },
     addSession: (s) => setMySessions((x) => (x.some((y) => y.id === s.id) ? x : [s, ...x])),
     toast,
     openShare: async () => {
       const url = `https://beatroom.app/u/${me?.username}`;
       if (typeof navigator !== "undefined" && navigator.share) {
-        try { await navigator.share({ title: "Beat Room", text: `Fai freestyle con me su Beat Room: @${me?.username}`, url }); return; } catch { /* annullato: fallback */ }
+        try { await navigator.share({ title: "Beat Room", text: `Freestyle with me on Beat Room: @${me?.username}`, url }); return; } catch { /* cancelled: fallback */ }
       }
       setShare(true);
     },
-  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast]);
+  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
@@ -163,19 +233,20 @@ export default function BeatRoomApp() {
             <div className="mb-8 flex items-center gap-2 px-2"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
             <nav className="flex flex-col gap-1">
               <SideBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-              <SideBtn icon={AudioLines} label="Registra" active={tab === "rec" && !top} onClick={() => nav("rec")} />
+              <SideBtn icon={AudioLines} label="Record" active={tab === "rec" && !top} onClick={() => nav("rec")} />
               <button onClick={() => { if (top?.k !== "room") store.push({ k: "room" }); }}
                 className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>Beat Room
               </button>
-              <SideBtn icon={Search} label="Cerca" active={tab === "search" && !top} onClick={() => nav("search")} />
-              <SideBtn icon={User} label="Profilo" active={tab === "profile" && !top} onClick={() => nav("profile")} />
+              <SideBtn icon={Search} label="Search" active={tab === "search" && !top} onClick={() => nav("search")} />
+              <SideBtn icon={User} label="Profile" active={tab === "profile" && !top} onClick={() => nav("profile")} />
             </nav>
             <p className="mt-auto px-2 font-display text-[11px] font-semibold uppercase tracking-[0.3em] text-muted-foreground">Beat the <span className="text-primary">distance.</span></p>
           </aside>
         )}
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
-          {hydrated && !me && <Onboarding onDone={(m) => { setMe(m); setMySessions(MY_SESSIONS.map((x) => ({ ...x, participants: x.participants.map((p) => (p === "Stefano" ? m.name : p)) }))); }} />}
+          {hydrated && uid === null && <AuthScreen />}
+          {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); if (!mySessions.length) setMySessions(MY_SESSIONS.map((x) => ({ ...x, participants: x.participants.map((p) => (p === "Stefano" ? m.name : p)) }))); }} />}
           {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-x-none pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && <HomeScreen />}
@@ -196,7 +267,7 @@ export default function BeatRoomApp() {
               </button>
               <Wave playing={playing} bars={10} />
               <PlayBtn on={playing} onClick={() => setPlaying((p) => !p)} size={36} />
-              <button aria-label="Chiudi player" className="press text-muted-foreground" onClick={store.stop}><X className="h-4 w-4" /></button>
+              <button aria-label="Close player" className="press text-muted-foreground" onClick={store.stop}><X className="h-4 w-4" /></button>
             </div>
           )}
 
@@ -204,15 +275,15 @@ export default function BeatRoomApp() {
             <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
               <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-                <NavBtn icon={AudioLines} label="Registra" active={tab === "rec" && !top} onClick={() => nav("rec")} />
+                <NavBtn icon={AudioLines} label="Record" active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
                   <button aria-label="Beat Room" onClick={() => { if (top?.k !== "room") store.push({ k: "room" }); }}
                     className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${top?.k === "room" ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
                     <Logo className={`h-[62px] w-[62px] ${top?.k === "room" ? "animate-slow-spin" : ""}`} />
                   </button>
                 </div>
-                <NavBtn icon={Search} label="Cerca" active={tab === "search" && !top} onClick={() => nav("search")} />
-                <NavBtn icon={User} label="Profilo" active={tab === "profile" && !top} onClick={() => nav("profile")} />
+                <NavBtn icon={Search} label="Search" active={tab === "search" && !top} onClick={() => nav("search")} />
+                <NavBtn icon={User} label="Profile" active={tab === "profile" && !top} onClick={() => nav("profile")} />
               </div>
             </nav>
           )}
@@ -232,11 +303,11 @@ export default function BeatRoomApp() {
         )}
 
         {share && (
-          <Sheet onClose={() => setShare(false)} title="Invita su Beat Room">
+          <Sheet onClose={() => setShare(false)} title="Invite to Beat Room">
             <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-purple-light" /><span className="truncate">beatroom.app/u/{me?.username}</span></div>
             <div className="mt-4 grid grid-cols-3 gap-3">
-              {[{ l: "WhatsApp", I: MessageCircle }, { l: "Messaggi", I: Smartphone }, { l: "Instagram", I: Instagram }, { l: "Telegram", I: Send }, { l: "Mail", I: Mail }, { l: "Copia link", I: Copy }].map(({ l, I }) => (
-                <button key={l} onClick={() => { if (l === "Copia link") navigator.clipboard?.writeText(`https://beatroom.app/u/${me?.username}`).catch(() => {}); setShare(false); toast(l === "Copia link" ? "Link copiato" : `Condiviso su ${l}`); }}
+              {[{ l: "WhatsApp", I: MessageCircle }, { l: "Messages", I: Smartphone }, { l: "Instagram", I: Instagram }, { l: "Telegram", I: Send }, { l: "Mail", I: Mail }, { l: "Copy link", I: Copy }].map(({ l, I }) => (
+                <button key={l} onClick={() => { if (l === "Copy link") navigator.clipboard?.writeText(`https://beatroom.app/u/${me?.username}`).catch(() => {}); setShare(false); toast(l === "Copy link" ? "Link copied" : `Shared to ${l}`); }}
                   className="press flex flex-col items-center gap-2 rounded-2xl bg-surface-2 py-4 text-xs font-semibold"><I className="h-6 w-6" />{l}</button>
               ))}
             </div>

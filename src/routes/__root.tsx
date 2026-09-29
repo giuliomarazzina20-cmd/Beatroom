@@ -83,10 +83,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "Beat Room" },
       { title: "Beat Room — Beat the distance" },
-      { name: "description", content: "Beat Room: il social per il freestyle rap a distanza." },
+      { name: "description", content: "Beat Room: the social app for remote freestyle rap." },
       
       { property: "og:title", content: "Beat Room" },
-      { property: "og:description", content: "Beat Room: il social per il freestyle rap a distanza." },
+      { property: "og:description", content: "Beat Room: the social app for remote freestyle rap." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       
@@ -119,7 +119,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="it" style={{ backgroundColor: "#080808", colorScheme: "dark" }}>
+    <html lang="en" style={{ backgroundColor: "#080808", colorScheme: "dark" }}>
       <head>
         <HeadContent />
       </head>
