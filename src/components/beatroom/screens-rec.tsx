@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search, Video, VideoOff, Check, Square } from "lucide-react";
 import { BEATS, fmt, type Beat } from "./data";
 import { useStore } from "./store";
@@ -12,12 +12,13 @@ export function RecScreen() {
   const [q, setQ] = useState("");
   const [beat, setBeat] = useState<Beat | null>(BEATS.find((b) => s.saved.has(b.id)) ?? null);
   const [t, setT] = useState(0);
+  const listRef = useRef<HTMLElement>(null);
   useEffect(() => { if (phase !== "rec") return; const i = setInterval(() => setT((x) => x + 1), 1000); return () => clearInterval(i); }, [phase]);
   const list = src === "saved" ? BEATS.filter((b) => s.saved.has(b.id)) : BEATS.filter((b) => (b.title + b.producer + b.genre).toLowerCase().includes(q.toLowerCase()));
 
   if (phase === "rec" || phase === "done") {
     return (
-      <div className="flex min-h-full flex-col items-center px-5 animate-fade-up">
+      <div className="mx-auto flex min-h-full max-w-xl flex-col items-center px-5 animate-fade-up lg:pt-4">
         <h1 className="self-start pt-2 font-display text-3xl font-bold tracking-tight">Registra</h1>
         <div className="relative mt-4 aspect-[3/4] w-full overflow-hidden rounded-3xl border border-border bg-surface">
           {video ? <Silhouette /> : <div className="absolute inset-0 grid place-items-center"><Wave playing={phase === "rec"} bars={30} tall={80} /></div>}
@@ -37,33 +38,49 @@ export function RecScreen() {
     );
   }
 
+  const cta = (cls: string) => (
+    <button onClick={() => { s.setPlaying(false); setT(0); setPhase("rec"); }} className={`press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold ${cls}`}>Inizia registrazione</button>
+  );
+  const label = "mb-2 mt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground";
   return (
-    <div className="px-5 animate-fade-up">
+    <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Registra</h1>
       <p className="text-muted-foreground">Freestyle. Riascolta. Migliora.</p>
-      <p className="mb-2 mt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Videocamera</p>
-      <div className="grid grid-cols-2 gap-2">
-        {[{ v: true, l: "Video ON", I: Video }, { v: false, l: "Video OFF", I: VideoOff }].map(({ v, l, I }) => (
-          <button key={l} onClick={() => setVideo(v)} className={`press flex items-center justify-center gap-2 rounded-2xl border py-3.5 font-semibold ${video === v ? "border-purple bg-purple/15" : "border-border bg-surface"}`}><I className="h-5 w-5" />{l}</button>
-        ))}
+      <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
+        <section>
+          <p className={label}>Video</p>
+          <div className="grid grid-cols-2 gap-2">
+            {[{ v: true, l: "Video ON", I: Video }, { v: false, l: "Video OFF", I: VideoOff }].map(({ v, l, I }) => (
+              <button key={l} onClick={() => setVideo(v)} className={`press flex items-center justify-center gap-2 rounded-2xl border py-3.5 font-semibold ${video === v ? "border-purple bg-purple/15" : "border-border bg-surface"}`}><I className="h-5 w-5" />{l}</button>
+            ))}
+          </div>
+          <p className={label}>Beat selezionato</p>
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3">
+            {beat ? <Cover index={beatIdx(beat)} title={beat.title} size={56} /> : <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-surface-2 text-xs text-muted-foreground">—</div>}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display font-bold">{beat?.title ?? "A cappella"}</p>
+              <p className="truncate text-xs text-muted-foreground">{beat ? `Prod. ${beat.producer.replace("@", "")} · ${beat.bpm} BPM · ${beat.duration}` : "Nessun beat"} · {video ? "Video" : "Solo audio"}</p>
+            </div>
+            <button onClick={() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className="press shrink-0 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold">Cambia beat</button>
+          </div>
+          {cta("mt-6 hidden lg:block")}
+        </section>
+        <section ref={listRef} className="scroll-mt-4">
+          <p className={label}>Selezione beat</p>
+          <div className="flex rounded-full bg-surface p-1 text-sm font-semibold">
+            {([["saved", "Salvati"], ["explore", "Esplora"]] as const).map(([k, l]) => <button key={k} onClick={() => setSrc(k)} className={`flex-1 rounded-full py-2 ${src === k ? "bg-foreground text-background" : "text-muted-foreground"}`}>{l}</button>)}
+          </div>
+          {src === "explore" && (
+            <div className="mt-3 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3"><Search className="h-5 w-5 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca beat, producer, genere" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" /></div>
+          )}
+          <div className="mt-3 space-y-2">
+            <button onClick={() => setBeat(null)} className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${!beat ? "border-purple" : "border-border"}`}><span className="flex-1 font-semibold">Nessun beat (a cappella)</span>{!beat && <Check className="h-5 w-5 text-purple-light" />}</button>
+            {list.map((b) => <BeatRow key={b.id} b={b} pill selected={beat?.id === b.id} onSelect={() => setBeat(b)} />)}
+            {src === "saved" && list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Nessun beat salvato. Prova “Esplora”.</p>}
+          </div>
+        </section>
       </div>
-      <p className="mb-2 mt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Beat</p>
-      <div className="flex rounded-full bg-surface p-1 text-sm font-semibold">
-        {([["saved", "Salvati"], ["explore", "Esplora"]] as const).map(([k, l]) => <button key={k} onClick={() => setSrc(k)} className={`flex-1 rounded-full py-2 ${src === k ? "bg-foreground text-background" : "text-muted-foreground"}`}>{l}</button>)}
-      </div>
-      {src === "explore" && (
-        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3"><Search className="h-5 w-5 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca beat, producer, genere" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" /></div>
-      )}
-      <div className="mt-3 space-y-2">
-        <button onClick={() => setBeat(null)} className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${!beat ? "border-purple" : "border-border"}`}><span className="flex-1 font-semibold">Nessun beat (a cappella)</span>{!beat && <Check className="h-5 w-5 text-purple-light" />}</button>
-        {list.map((b) => <BeatRow key={b.id} b={b} pill selected={beat?.id === b.id} onSelect={() => setBeat(b)} />)}
-        {src === "saved" && list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Nessun beat salvato. Prova “Esplora”.</p>}
-      </div>
-      <div className="sticky bottom-[96px] mt-4 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-3 backdrop-blur">
-        {beat ? <Cover index={beatIdx(beat)} title={beat.title} size={40} rounded="rounded-lg" /> : null}
-        <p className="flex-1 truncate text-sm"><span className="font-bold">{beat?.title ?? "A cappella"}</span> · {video ? "Video" : "Solo audio"}</p>
-        <button onClick={() => { s.setPlaying(false); setT(0); setPhase("rec"); }} className="press glow-red rounded-full bg-primary px-4 py-2.5 text-sm font-bold">Inizia registrazione</button>
-      </div>
+      {cta("mt-6 lg:hidden")}
     </div>
   );
 }

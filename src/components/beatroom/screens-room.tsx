@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2 } from "lucide-react";
 import { ROOM_BEATS, fmt, turnSecs, durSecs } from "./data";
 import { useStore, type SessionCfg, type Summary } from "./store";
-import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette } from "./ui";
+import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop } from "./ui";
 
-const LS = { perm: "br_perm_ok", hp: "br_no_headphones" };
+const LS = { perm: "br_perm_ok" };
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
 
@@ -12,11 +12,11 @@ export function RoomChooser() {
   const s = useStore();
   const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: ROOM_BEATS[1]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name, "Simon17"] } });
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up">
+    <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up md:px-[max(2rem,calc((100%-56rem)/2))] lg:pb-16">
       <button onClick={s.pop} aria-label="Chiudi" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
       <h1 className="mt-6 font-display text-3xl font-bold leading-tight tracking-tight">Con chi vuoi fare freestyle?</h1>
       <p className="mt-2 text-muted-foreground">Scegli come iniziare la tua Beat Room</p>
-      <div className="mt-8 grid flex-1 grid-rows-2 gap-4">
+      <div className="mt-8 grid flex-1 grid-rows-2 gap-4 md:max-h-[440px] md:grid-cols-2 md:grid-rows-1">
         {[
           { I: Users, t: "Buddy", d: "Freestyle con i tuoi amici.", on: () => s.push({ k: "buddies" }), red: false },
           { I: Shuffle, t: "Random", d: "Trova subito un freestyler.", on: random, red: true },
@@ -52,12 +52,12 @@ export function BuddiesScreen() {
     s.push({ k: "preflight", cfg: { mode: "buddy", beat, bars, turnOn, invited, participants: [s.me.name] } });
   };
   return (
-    <Screen title="I miei Buddy" onBack={s.pop} sub={`${online.length} online ora`}>
+    <Screen title="I miei Buddy" onBack={s.pop} sub={`${online.length} online ora · Buddy = vi seguite a vicenda`}>
       <div className="mx-5 mt-3 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3">
         <Search className="h-5 w-5 text-muted-foreground" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca Buddy" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
       </div>
-      <div className="px-5 pb-40 pt-2">
+      <div className="px-5 pb-40 pt-2 md:grid md:grid-cols-2 md:gap-x-8">
         {list.map((b) => (
           <button key={b.name} disabled={!b.online} onClick={() => toggle(b.name)} className={`flex w-full items-center gap-3 py-2.5 text-left ${b.online ? "" : "opacity-45"}`}>
             <div className="relative"><Avatar name={b.name} />{b.online && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-primary" />}</div>
@@ -69,7 +69,7 @@ export function BuddiesScreen() {
       </div>
       <div className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 backdrop-blur safe-bottom">
         <p className="pb-2 text-center text-xs text-muted-foreground">{sel.size ? `${sel.size} ${sel.size === 1 ? "persona selezionata" : "persone selezionate"}` : "Seleziona almeno un Buddy online"}</p>
-        <div className="flex gap-3">
+        <div className="mx-auto flex max-w-xl gap-3">
           <button onClick={() => { if (allOn || sel.size >= MAX) setSel(new Set()); else { setSel(new Set(online.slice(0, MAX).map((b) => b.name))); if (online.length > MAX) s.toast("Selezionati i primi 5: massimo 6 persone per stanza"); } }} className="press flex-1 rounded-full bg-surface py-3.5 font-semibold">{allOn ? "Deseleziona" : "Seleziona tutti"}</button>
           <button disabled={!sel.size} onClick={() => setSheet(true)} className={`press flex-1 rounded-full py-3.5 font-semibold transition ${sel.size ? "bg-primary text-primary-foreground" : "bg-surface-2 text-muted-foreground"}`}>Invita{sel.size ? ` (${sel.size})` : ""}</button>
         </div>
@@ -109,9 +109,8 @@ export function BuddiesScreen() {
 export function Preflight({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
   const [step, setStep] = useState<"perm" | "denied" | "hp" | null>(null);
-  const [noMore, setNoMore] = useState(false);
   const next = () => s.replace(cfg.mode === "random" ? { k: "random", cfg } : { k: "waiting", cfg });
-  const afterPerm = () => (lsGet(LS.hp) ? next() : setStep("hp"));
+  const afterPerm = () => setStep("hp");
   useEffect(() => { if (lsGet(LS.perm)) afterPerm(); else setStep("perm"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = async () => {
     try {
@@ -122,7 +121,7 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
     } catch { setStep("denied"); }
   };
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-background px-6 safe-top">
+    <div className="absolute inset-0 z-20 flex flex-col bg-background px-6 safe-top md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <button onClick={s.pop} aria-label="Chiudi" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
       {(step === "perm" || step === "denied") && (
         <div className="flex flex-1 flex-col justify-center gap-5 pb-16 animate-fade-up">
@@ -145,8 +144,7 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
             <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-purple/20 text-purple-light"><Headphones className="h-7 w-7" /></div>
             <h2 className="mt-3 font-display text-2xl font-bold">Usa le cuffie</h2>
             <p className="mt-2 text-sm text-muted-foreground">Senza cuffie, il microfono può riprendere il beat e gli altri potrebbero sentirlo doppio.</p>
-            <label className="mt-4 flex items-center justify-between rounded-2xl bg-surface-2 p-3 text-left text-sm"><span>Non mostrare più</span><Toggle on={noMore} onChange={setNoMore} /></label>
-            <button onClick={() => { if (noMore) lsSet(LS.hp, "1"); next(); }} className="press mt-4 w-full rounded-full bg-primary py-3.5 font-semibold">Ho le cuffie</button>
+            <button onClick={next} className="press mt-4 w-full rounded-full bg-primary py-3.5 font-semibold">Ho le cuffie</button>
           </div>
         </Modal>
       )}
@@ -172,7 +170,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
     return () => { clearTimeout(a); clearTimeout(b); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up">
+    <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <div className="mt-2 flex w-full items-center justify-between">
         <button onClick={s.pop} aria-label="Annulla" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
         <span className="font-display font-bold">Beat Room Random</span><span className="w-10" />
@@ -202,7 +200,7 @@ export function WaitingScreen({ cfg }: { cfg: SessionCfg }) {
   const go = () => s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, ...cfg.invited.filter((n) => joined.includes(n))] } });
   useEffect(() => { if (joined.length === cfg.invited.length && joined.length) { const t = setTimeout(go, 900); return () => clearTimeout(t); } return undefined; }, [joined.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up">
+    <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <div className="mt-2 flex w-full"><button onClick={s.pop} aria-label="Annulla" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
       <div className="mt-6 scale-75"><LoaderLogo /></div>
       <p className="font-display text-2xl font-bold">In attesa dei Buddy…</p>
@@ -259,10 +257,27 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
   const avSize = n <= 2 ? 120 : n <= 4 ? 96 : 78;
   const beatDur = durSecs(cfg.beat.duration);
+  const desk = useIsDesktop();
+  const [side, setSide] = useState(true);
+  const tileW = n <= 2 ? "w-[calc(50%-0.5rem)] max-w-md" : n === 4 ? "w-[calc(50%-0.5rem)] max-w-sm" : "w-[calc(33.333%-0.7rem)] max-w-xs";
+  const beatPanel = (
+    <>
+      <div className="flex items-center gap-4">
+        <Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={desk ? 64 : 84} rounded="rounded-2xl" />
+        <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{cfg.beat.title}</p><p className="text-sm text-muted-foreground">{cfg.beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{cfg.beat.bpm} BPM · {cfg.beat.genre}</span></div>
+      </div>
+      <div className="mt-5 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${((beatPos.current % beatDur) / beatDur) * 100}%` }} /></div>
+      <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(beatPos.current % beatDur)}</span><span>{cfg.beat.duration}</span></div>
+      <div className="mt-4 flex justify-center"><button onClick={() => setBeatOn((b) => !b)} className="press grid h-14 w-14 place-items-center rounded-full bg-foreground text-background">{beatOn ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="h-6 w-6 translate-x-0.5" fill="currentColor" />}</button></div>
+      <p className="mt-2 text-center text-xs text-muted-foreground">{beatOn ? "Mettendo in pausa si ferma anche il turno" : "Turno in pausa"}</p>
+      <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
+    </>
+  );
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top">
-      <div className="flex items-center justify-between px-5 py-2">
+    <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top lg:flex-row lg:pt-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:px-8 lg:py-5">
+      <div className="flex items-center justify-between px-5 py-2 lg:px-0">
         <div className="flex items-center gap-2"><Logo className="h-7 w-7" /><span className="font-display font-bold">Beat Room</span></div>
         <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span>
       </div>
@@ -275,7 +290,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         </div>
       )}
 
-      <div className={`grid flex-1 content-center gap-3 px-4 py-3 ${cols}`}>
+      <div className={`grid flex-1 content-center gap-3 px-4 py-3 lg:hidden ${cols}`}>
         {ps.map((p, i) => {
           const active = cfg.turnOn && i === turn.idx;
           const color = i === 0 ? "var(--primary)" : "var(--purple)";
@@ -298,30 +313,69 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         })}
       </div>
 
-      <button onClick={() => setPanel(true)} className="mx-4 mb-2 flex items-center gap-3 rounded-2xl border border-border bg-surface/90 p-2.5 text-left backdrop-blur">
+      <div className="hidden min-h-0 flex-1 items-center justify-center py-4 lg:flex">
+        <div className="flex w-full max-w-5xl flex-wrap content-center justify-center gap-4">
+          {ps.map((p, i) => {
+            const active = cfg.turnOn && i === turn.idx;
+            const color = i === 0 ? "var(--primary)" : "var(--purple)";
+            const label = i === 0 ? "Tu" : p;
+            const micOff = i === 0 && muted;
+            const tag = <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{micOff ? <MicOff className="h-3.5 w-3.5 text-primary" /> : <Mic className="h-3.5 w-3.5 text-muted-foreground" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>;
+            return video ? (
+              <div key={p} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
+                <Silhouette />
+                <div className="absolute bottom-2 left-2">{tag}</div>
+                {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
+              </div>
+            ) : (
+              <div key={p} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
+                {active ? <ProgressRing size={112} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={i === 0 ? s.me.photo : null} size={96} /></ProgressRing>
+                  : <div className="grid h-28 w-28 place-items-center"><Avatar name={p} photo={i === 0 ? s.me.photo : null} size={96} className="opacity-70" /></div>}
+                {tag}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <button onClick={() => setPanel(true)} className="mx-4 mb-2 flex lg:hidden items-center gap-3 rounded-2xl border border-border bg-surface/90 p-2.5 text-left backdrop-blur">
         <Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={40} rounded="rounded-lg" />
         <div className="min-w-0"><p className="font-display text-sm font-bold">{cfg.beat.title}</p><p className="text-xs text-muted-foreground">{cfg.beat.bpm} BPM</p></div>
         <Wave playing={beatOn} bars={14} className="flex-1 justify-center" />
       </button>
-      <div className="flex items-start justify-around px-4 pt-1 safe-bottom">
+      <div className="flex items-start justify-around px-4 pt-1 safe-bottom lg:justify-center lg:gap-8 lg:pb-2">
         <Ctl on={muted} label="Microfono" onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</Ctl>
         <Ctl on={video} label="Video" onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</Ctl>
-        <Ctl on={panel} label="Beat" onClick={() => setPanel(true)}><Music2 /></Ctl>
+        <Ctl on={desk ? side : panel} label="Beat" onClick={() => (desk ? setSide((x) => !x) : setPanel(true))}><Music2 /></Ctl>
         <div className="flex flex-col items-center gap-1"><button onClick={() => setExit(true)} aria-label="Esci" className="press glow-red grid h-14 w-14 place-items-center rounded-full bg-primary"><LogOut /></button><span className="text-[11px] text-muted-foreground">Esci</span></div>
       </div>
 
-      {panel && (
-        <Sheet onClose={() => setPanel(false)}>
-          <div className="flex items-center gap-4">
-            <Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={84} rounded="rounded-2xl" />
-            <div><p className="font-display text-xl font-bold">{cfg.beat.title}</p><p className="text-sm text-muted-foreground">{cfg.beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{cfg.beat.bpm} BPM · {cfg.beat.genre}</span></div>
+      </div>
+      {side && (
+        <aside className="hidden w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-surface/40 p-5 lg:flex">
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Sessione</span><span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span></div>
+            {cfg.turnOn ? (<>
+              <p className={`mt-3 font-display text-lg font-bold ${mine ? "text-primary" : "text-purple-light"}`}>{mine ? "È il tuo turno" : `Turno di ${activeName}`}</p>
+              <p className="text-xs text-muted-foreground tabular-nums">{!beatOn ? "In pausa" : bar === cfg.bars ? "Cambio turno…" : `Battuta ${bar}/${cfg.bars}`} · Turno {turn.count}</p>
+              <div className="mt-2 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: mine ? "var(--primary)" : "var(--purple)" }} /></div>
+            </>) : <p className="mt-3 text-sm text-muted-foreground">Turni liberi</p>}
           </div>
-          <div className="mt-5 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${((beatPos.current % beatDur) / beatDur) * 100}%` }} /></div>
-          <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(beatPos.current % beatDur)}</span><span>{cfg.beat.duration}</span></div>
-          <div className="mt-4 flex justify-center"><button onClick={() => setBeatOn((b) => !b)} className="press grid h-16 w-16 place-items-center rounded-full bg-foreground text-background">{beatOn ? <Pause className="h-7 w-7" fill="currentColor" /> : <Play className="h-7 w-7 translate-x-0.5" fill="currentColor" />}</button></div>
-          <p className="mt-2 text-center text-xs text-muted-foreground">{beatOn ? "Mettendo in pausa si ferma anche il turno" : "Turno in pausa"}</p>
-          <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
-        </Sheet>
+          <div className="rounded-2xl border border-border bg-surface p-4">{beatPanel}</div>
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Partecipanti ({n})</p>
+            {ps.map((p, i) => (
+              <div key={p} className="flex items-center gap-3 py-1.5">
+                <Avatar name={p} photo={i === 0 ? s.me.photo : null} size={30} active={cfg.turnOn && i === turn.idx} />
+                <span className="flex-1 truncate text-sm font-semibold">{i === 0 ? "Tu" : p}</span>
+                {i === 0 && muted ? <MicOff className="h-4 w-4 text-primary" /> : <Mic className="h-4 w-4 text-muted-foreground" />}
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
+      {panel && !desk && (
+        <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>
       )}
       {exit && (
         <Modal onClose={() => setExit(false)}>
@@ -360,7 +414,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="text-sm text-muted-foreground">{l}</span><span className="text-right font-semibold">{v}</span></div>;
   return (
-    <div className="no-scrollbar absolute inset-0 z-20 flex flex-col overflow-y-auto bg-background px-6 safe-top animate-fade-up">
+    <div className="no-scrollbar absolute inset-0 z-20 flex flex-col overflow-y-auto bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <p className="mt-6 text-center text-xs font-semibold uppercase tracking-[0.3em] text-primary">Beat the distance</p>
       <h1 className="mt-2 text-center font-display text-3xl font-bold">Sessione terminata</h1>
       <div className="mt-5 flex justify-center -space-x-3">{cfg.participants.map((p, i) => <Avatar key={p} name={p} photo={i === 0 ? s.me.photo : null} size={64} active={i === 0} className="border-2 border-background" />)}</div>
