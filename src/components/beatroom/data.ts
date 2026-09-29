@@ -108,7 +108,12 @@ export const INITIAL_BUDDIES = [
 export const FOLLOWERS = ["LucaRhyme", "MarcoFlow", "Riko17", "FraFlow", "GiulioBars", "Zeno", "Andrea.wav", "Anto.wav", "RhymeKid", "Nico99"];
 export const FOLLOWING = ["LucaRhyme", "Riko17", "KappaMI", "LeoBars", "GVN", "Simon17", "FlowMike", "Ciro.wav"];
 
-export type Session = { id: string; title: string; participants: string[]; beat: string; secs: number; date: string };
+export type Session = { id: string; title: string; participants: string[]; beat: string; secs: number; date: string; visibility?: "public" | "private" };
+export type BeatRatingRec = { beatId: string; title: string; producer: string; value: number; sessionId: string; date: string };
+export type UserRatingRec = { username: string; value: number; sessionId: string; date: string };
+const hash = (str: string) => { let h = 7; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+/** Valutazione mock di base, deterministica per id */
+export const baseRating = (id: string) => { const h = hash(id); return { avg: 3.9 + (h % 10) / 10, count: 24 + (h % 220) }; };
 export const MY_SESSIONS: Session[] = [
   { id: "s1", title: "Sessione con LucaRhyme e MarcoFlow", participants: ["Stefano", "LucaRhyme", "MarcoFlow"], beat: "midnightrun", secs: 381, date: "Ieri" },
   { id: "s2", title: "Random con Simon17", participants: ["Stefano", "Simon17"], beat: "nosignal", secs: 222, date: "3 giorni fa" },
