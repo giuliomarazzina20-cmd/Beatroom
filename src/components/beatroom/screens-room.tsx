@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
 import { ROOM_BEATS, fmt, turnSecs, durSecs } from "./data";
 import { useStore, type SessionCfg, type Summary } from "./store";
-import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop } from "./ui";
+import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 const LS = { perm: "br_perm_ok" };
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };

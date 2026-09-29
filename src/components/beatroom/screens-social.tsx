@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
@@ -110,9 +110,9 @@ export function UserProfile({ name }: { name: string }) {
         <Avatar name={u.name} size={92} active />
         <div className="flex flex-col items-center lg:items-start">
         <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{u.name}</h1>
-        <p className="text-sm text-muted-foreground">{u.city}</p>
+        <p className="text-sm text-muted-foreground">{u.city} · <span className="text-primary">★</span> <span className="font-semibold text-foreground">{s.userRating(name).avg.toFixed(1)}</span> rating medio</p>
         <p className="mt-2 text-center text-sm lg:text-left">{u.bio}</p>
-        <div className="mt-2 flex gap-1.5">{u.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
+        <div className="mt-2 flex flex-wrap justify-center gap-1.5">{u.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
         </div></div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
           <Stat v={kfmt(u.followers + (s.following.has(name) ? 1 : 0))} l="Follower" /><Stat v={u.following} l="Seguiti" /><Stat v={u.buddies} l="Buddy" /><Stat v={`${u.hours} h`} l="Freestyle" red /><Stat v={u.sessions} l="Sessioni" />
@@ -132,6 +132,9 @@ export function ProducerProfile({ name }: { name: string }) {
   const s = useStore();
   const p = producerByName(name);
   const beats = BEATS.filter((b) => b.producer === "@" + p.name);
+  const rs = beats.map((b) => s.beatRating(b));
+  const tot = rs.reduce((a, r) => a + r.count, 0);
+  const avg = tot ? rs.reduce((a, r) => a + r.avg * r.count, 0) / tot : 0;
   return (
     <Screen onBack={s.pop}>
       <div className="mx-auto flex max-w-2xl flex-col items-center px-5">
@@ -139,6 +142,7 @@ export function ProducerProfile({ name }: { name: string }) {
         <h1 className="mt-3 font-display text-2xl font-bold">@{p.name}</h1>
         <Chip purple>Producer</Chip>
         <p className="mt-2 text-center text-sm">{p.bio}</p>
+        <p className="mt-2 text-sm text-muted-foreground">Valutazione media beat <span className="font-display font-bold text-foreground"><span className="text-primary">★</span> {avg.toFixed(1)}</span> · {tot} valutazioni</p>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3">
           <Stat v={kfmt(p.followers + (s.following.has(p.name) ? 1 : 0))} l="Follower" /><Stat v={p.following} l="Seguiti" /><Stat v={beats.length} l="Beat" /><Stat v={kfmt(p.plays)} l="Ascolti" red /><Stat v={kfmt(p.uses)} l="Utilizzi" />
         </div>
@@ -159,8 +163,8 @@ export function SessionCard({ s: x }: { s: Session }) {
     <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
       <button onClick={() => s.push({ k: "session", s: x })} className="press relative"><Cover index={beatIdx(b) + 3} title={b.title} size={56} /><span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
       <button onClick={() => s.push({ k: "session", s: x })} className="min-w-0 flex-1 text-left">
-        <p className="truncate font-semibold">{x.title}</p>
-        <p className="truncate text-xs text-muted-foreground">{x.participants.join(", ")}</p>
+        <p className="truncate font-semibold" title={x.title}>{x.title}</p>
+        <p className="truncate text-xs text-muted-foreground">{x.visibility === "private" && <Lock className="mr-1 inline h-3 w-3 align-[-1px]" />}{x.participants.join(", ")} · {b.title}</p>
         <p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p>
       </button>
       <button onClick={() => s.toggleSaveSession(x.id)} aria-label="Salva" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(x.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} /></button>
@@ -173,7 +177,9 @@ export function ProfileScreen() {
   const s = useStore();
   const [qr, setQr] = useState(false);
   const t = s.profileTab;
-  const allSessions = [...s.mySessions, ...SAVED_SESSIONS];
+  const pubs = s.mySessions.filter((x) => x.visibility !== "private");
+  const privs = s.mySessions.filter((x) => x.visibility === "private");
+  const allSessions = [...pubs, ...SAVED_SESSIONS];
   const savedS = allSessions.filter((x) => s.savedSessions.has(x.id));
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
@@ -205,9 +211,14 @@ export function ProfileScreen() {
         {["Pubblicazioni", "Salvati", "Download"].map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
       </div>
       <div className="grid gap-2 p-4 md:px-8 lg:grid-cols-2">
-        {t === 0 && s.mySessions.map((x) => <SessionCard key={x.id} s={x} />)}
+        {t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">Nessuna pubblicazione. Salva un freestyle come pubblico.</p>)}
         {t === 1 && (
           <>
+            {privs.length > 0 && <>
+              <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2"><Lock className="h-3 w-3" />I tuoi freestyle privati</p>
+              {privs.map((x) => <SessionCard key={x.id} s={x} />)}
+              <div className="h-2 lg:col-span-2" />
+            </>}
             <p className="px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Sessioni salvate</p>
             {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">Nessuna sessione salvata.</p>}
             <p className="px-1 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Beat preferiti</p>
@@ -315,7 +326,7 @@ export function SessionPlayer({ s: x }: { s: Session }) {
           <Cover index={beatIdx(b) + 3} title={b.title} size={desk ? 380 : 260} rounded="rounded-3xl" big />
           <div className="absolute inset-x-0 bottom-4 flex justify-center"><Wave playing={on} bars={24} tall={32} /></div>
         </div>
-        <h1 className="mt-6 text-center font-display text-2xl font-bold">{x.title}</h1>
+        <h1 className="mt-6 max-w-full break-words text-center font-display text-2xl font-bold">{x.title}</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">{x.participants.join(", ")}</p>
         </div><div className="flex w-full flex-col items-center">
         <p className="mt-1 text-xs text-muted-foreground">{b.title} — <button onClick={() => s.push({ k: "producer", name: b.producer })} className="underline">{b.producer}</button> · {x.date}</p>
