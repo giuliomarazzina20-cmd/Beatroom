@@ -184,3 +184,31 @@ export function Silhouette({ className = "" }: { className?: string }) {
     </div>
   );
 }
+
+/** Ridimensiona la foto e la converte in data URL, così resta salvata in locale */
+export function fileToDataUrl(f: File, max = 320): Promise<string> {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src); res(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = rej; img.src = URL.createObjectURL(f);
+  });
+}
+
+export const validUsername = (u: string) => (!u.trim() ? "Inserisci uno username" : u.length < 3 ? "Minimo 3 caratteri" : u.length > 24 ? "Massimo 24 caratteri" : !/^[A-Za-z0-9._]+$/.test(u) ? "Solo lettere, numeri, punto e underscore" : null);
+
+export function Stars({ value, onChange, size = 34 }: { value: number; onChange?: (v: number) => void; size?: number }) {
+  return (
+    <div className="flex items-center gap-1.5" role="radiogroup">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} stelle`} disabled={!onChange} onClick={() => onChange?.(value === n ? 0 : n)} className="press">
+          <svg width={size} height={size} viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill={n <= value ? "var(--primary)" : "none"} stroke={n <= value ? "var(--primary)" : "var(--muted-foreground)"} strokeWidth={1.6} strokeLinejoin="round" /></svg>
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -71,7 +71,7 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  *, *::before, *::after { box-sizing: border-box; min-width: 0; }
+  *, *::before, *::after { box-sizing: border-box; }
   html,
   body {
     width: 100%;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
-import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, useIsDesktop } from "./ui";
+import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
   return (
@@ -277,11 +277,11 @@ export function EditProfile() {
     </label>
   );
   return (
-    <Screen onBack={s.pop} title="Modifica profilo" right={<button onClick={() => { s.setMe(m); s.toast("Profilo aggiornato"); s.pop(); }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Salva</button>}>
+    <Screen onBack={s.pop} title="Modifica profilo" right={<button onClick={() => { const e = validUsername(m.username) ?? (!m.name.trim() ? "Inserisci il nome" : null); if (e) { s.toast(e); return; } s.setMe({ ...m, name: m.name.trim() }); s.toast("Profilo aggiornato"); s.pop(); }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Salva</button>}>
       <div className="space-y-4 px-5 pb-40 pt-4">
         <div className="flex flex-col items-center gap-2">
           <button onClick={() => fileRef.current?.click()} className="press relative"><Avatar name={m.name} photo={m.photo} size={96} active /><span className="absolute bottom-0 right-0 grid h-8 w-8 place-items-center rounded-full bg-foreground text-background"><Camera className="h-4 w-4" /></span></button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setM({ ...m, photo: URL.createObjectURL(f) }); }} />
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) fileToDataUrl(f).then((photo) => setM((x) => ({ ...x, photo }))).catch(() => s.toast("Foto non valida")); }} />
           <span className="text-xs text-muted-foreground">Cambia foto</span>
         </div>
         {field("Nome", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
