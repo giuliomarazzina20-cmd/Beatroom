@@ -1,3 +1,4 @@
+import type { Notif } from "./notifications";
 import { createContext, useContext } from "react";
 import type { Beat, Session } from "./data";
 import type { Profile, Role } from "./social";
@@ -54,6 +55,8 @@ export type Store = {
   profiles: Profile[];
   real: (username: string) => RealInfo | null;
   myFollowers: string[];
+  notifs: Notif[]; unread: number; markNotifsRead: (id?: string) => void;
+  beatDist: (b: Beat) => { v: number; n: number; total: number }[];
   mode: Mode; setMode: (m: Mode) => void;
   myBeats: Beat[];
   publishBeat: (d: { title: string; cover: string | null; bpm: number; genre: string; mood: string; description: string; durationSecs: number; fileName: string }) => Promise<boolean>;
