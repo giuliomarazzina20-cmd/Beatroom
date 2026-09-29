@@ -18,7 +18,7 @@ export function ModeSwitch({ className = "" }: { className?: string }) {
   );
 }
 
-function Section({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children: React.ReactNode }) {
+function Section({ title, action, onAction, children }: { title: string; action?: string | undefined; onAction?: () => void; children: React.ReactNode }) {
   return (
     <section className="mt-7">
       <div className="mb-3 flex items-end justify-between px-5 md:px-8"><h2 className="font-display text-xl font-bold tracking-tight">{title}</h2>{action && <button onClick={onAction} className="press text-xs font-semibold text-muted-foreground hover:text-foreground">{action}</button>}</div>
