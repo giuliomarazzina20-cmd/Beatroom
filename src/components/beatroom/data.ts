@@ -152,3 +152,6 @@ export const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")
 export const kfmt = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)).replace(".", ",");
 export const turnSecs = (bars: number, bpm: number) => Math.round((bars * 4 * 60) / bpm);
 export const durSecs = (d: string) => { const [m, s] = d.split(":"); return Number(m) * 60 + Number(s); };
+
+// Compatibility alias for stale cached modules
+export const FREESTYLERS = USERS;
