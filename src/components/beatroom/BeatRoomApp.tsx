@@ -185,7 +185,15 @@ export default function BeatRoomApp() {
       if (beatValue) setBeatRatings((r) => [...r.filter((x) => x.sessionId !== sessionId), { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }]);
       if (user && userValue) setUserRatings((r) => [...r.filter((x) => x.sessionId !== sessionId), { username: user, value: userValue, sessionId, date }]);
     },
-    beatRating: (b) => { const base = baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
+    beatRating: (b) => { const base = isDbBeat(b) ? { avg: 0, count: 0 } : baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: count ? (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count : 0, count }; },
+    mode, setMode: (m) => { setModeState(m); setStack([]); setTab("home"); try { localStorage.setItem("br_mode", m); } catch { /* */ } toast(m === "producer" ? "Producer mode" : "Freestyler mode"); },
+    myBeats: BEATS.filter((b) => isDbBeat(b) && b.producerId === uid),
+    publishBeat: async (d) => {
+      if (!uid) return false;
+      const { error } = await supabase.from("beats").insert({ producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, duration_secs: d.durationSecs, file_name: d.fileName });
+      if (error) { toast("Couldn't publish the beat. Try again."); return false; }
+      await refreshSocial(uid); return true;
+    },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
     logout: async () => { await supabase.auth.signOut(); ["br_profile", "br_sessions", "br_ratings", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies"].forEach((k) => localStorage.removeItem(k)); window.location.reload(); },
     addSession: (s) => setMySessions((x) => (x.some((y) => y.id === s.id) ? x : [s, ...x])),
