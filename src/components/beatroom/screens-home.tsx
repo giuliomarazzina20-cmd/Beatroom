@@ -105,7 +105,7 @@ export function GenreScreen({ g }: { g: string }) {
   const s = useStore();
   return (
     <Screen onBack={s.pop} title={g} sub="Beat selezionati per il tuo flow.">
-      <div className="grid gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => b.genre === g).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => b.genre === g).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
     </Screen>
   );
 }
@@ -121,7 +121,7 @@ export function PlaylistScreen({ id }: { id: string }) {
         <h1 className="mt-4 font-display text-2xl font-bold">{pl.title}</h1>
         <p className="text-sm text-muted-foreground">{pl.beats.length} beat · Playlist salvata</p>
       </div>
-      <div className="grid gap-2 px-4 pb-40 pt-5 md:grid-cols-2">{pl.beats.map((id) => <BeatRow key={id} b={beatById(id)} pill />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-5 md:grid-cols-2">{pl.beats.map((id) => <BeatRow key={id} b={beatById(id)} pill />)}</div>
     </Screen>
   );
 }
@@ -153,7 +153,7 @@ export function LivesScreen() {
   const [queued, setQueued] = useState<Set<string>>(new Set());
   return (
     <Screen onBack={s.pop} title="Live ora" sub={`${LIVES.length} Beat Room in diretta`}>
-      <div className="grid gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {LIVES.map((l) => {
           const b = beatById(l.beat);
           return (

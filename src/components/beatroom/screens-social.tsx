@@ -80,7 +80,7 @@ export function SearchScreen() {
           <div className="mt-4 pb-6">
             {tab === "f" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · ${u.city}`} />)}</div>}
             {tab === "p" && <div className="md:grid md:grid-cols-2 md:gap-x-8">{prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beat · ${kfmt(p.followers)} follower`} producer />)}</div>}
-            {tab === "b" && <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
+            {tab === "b" && <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
             {((tab === "f" && !users.length) || (tab === "p" && !prods.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">Nessun risultato per “{q}”</p>}
             {tab === "c" && <Ranking />}
           </div>
