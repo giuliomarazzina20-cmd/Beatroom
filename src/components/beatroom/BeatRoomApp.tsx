@@ -257,7 +257,7 @@ export default function BeatRoomApp() {
               <SideBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
               <button onClick={() => { if (P) { if (top?.k !== "publish") store.push({ k: "publish" }); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                 className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>Beat Room
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>{P ? "Publish beat" : "Beat Room"}
               </button>
               <SideBtn icon={Search} label="Search" active={tab === "search" && !top} onClick={() => nav("search")} />
               <SideBtn icon={User} label="Profile" active={tab === "profile" && !top} onClick={() => nav("profile")} />
