@@ -4,8 +4,8 @@ import logo from "@/assets/beatroom-logo.png";
 import { BEATS, type Beat } from "./data";
 import { useStore } from "./store";
 
-export function Logo({ className = "", style }: { className?: string; style?: CSSProperties }) {
-  return <img src={logo} alt="Beat Room" draggable={false} className={className} style={style} />;
+export function Logo({ className = "", style, splashTarget }: { className?: string; style?: CSSProperties; splashTarget?: boolean }) {
+  return <img src={logo} alt="Beat Room" draggable={false} className={className} style={style} data-splash-target={splashTarget ? "" : undefined} />;
 }
 
 const COVER_STYLES: string[] = [
@@ -71,7 +71,7 @@ export function Chip({ children, purple }: { children: ReactNode; purple?: boole
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
   return (
-    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto bg-background safe-top animate-fade-up">
+    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
         <button onClick={onBack} aria-label="Indietro" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
@@ -139,25 +139,31 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
   const s = useStore();
   const isCur = s.current?.id === b.id;
   const on = isCur && s.playing;
+  const r = s.beatRating(b);
   return (
-    <div className={`flex items-center gap-3 ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
-      <button onClick={onSelect ?? (() => s.play(b))} className="press"><Cover index={beatIdx(b)} title={b.title} size={52} /></button>
-      <div className="min-w-0 flex-1" onClick={onSelect}>
-        <p className={`truncate font-display font-bold ${isCur ? "text-primary" : ""}`}>{b.title}</p>
-        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="flex min-w-0 items-center gap-1.5">
-            <Avatar name={b.producer} size={16} /><span className="truncate underline-offset-2 hover:underline">{b.producer}</span>
-          </button>
-          <Chip purple>{b.bpm} BPM</Chip><span className="hidden min-[380px]:inline">{b.duration}</span><span className="hidden truncate xl:inline">· {b.genre}</span>
-        </div>
+    <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
+      <button onClick={onSelect ?? (() => s.play(b))} className="press relative shrink-0">
+        <Cover index={beatIdx(b)} title={b.title} size={52} />
+        {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
+      </button>
+      <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect ?? (() => s.play(b))}>
+        <p className={`truncate font-display text-[15px] font-bold leading-tight ${isCur ? "text-primary" : ""}`}>{b.title}</p>
+        <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="mt-0.5 block max-w-full truncate text-left text-xs font-semibold text-foreground/85 underline-offset-2 enabled:hover:underline">
+          Prod. {b.producer.replace("@", "")}
+        </button>
+        <p className="mt-0.5 truncate text-[11px] text-muted-foreground"><span className="text-primary">★</span> {r.avg.toFixed(1)} · {r.count} · {b.genre}</p>
       </div>
-      {on && <Wave playing bars={4} tall={16} />}
-      <button className="press p-1" onClick={() => s.download(b)} aria-label="Scarica">
-        {s.downloading === b.id ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : <Download className={`h-5 w-5 ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
-      </button>
-      <button className="press p-1" onClick={() => s.toggleSave(b)} aria-label="Salva">
-        <Bookmark className={`h-5 w-5 ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
-      </button>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex items-center">
+          <button className="press p-1" onClick={() => s.toggleSave(b)} aria-label="Salva">
+            <Bookmark className={`h-[18px] w-[18px] ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
+          </button>
+          <button className="press p-1" onClick={() => s.download(b)} aria-label="Scarica">
+            {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
+          </button>
+        </div>
+        <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-purple-light">{b.bpm} BPM</span> · {b.duration}</p>
+      </div>
       <PlayBtn on={on} onClick={() => s.play(b)} />
     </div>
   );
@@ -181,6 +187,34 @@ export function Silhouette({ className = "" }: { className?: string }) {
     <div className={`absolute inset-0 overflow-hidden ${className}`} style={{ background: "radial-gradient(ellipse at 50% 30%, var(--surface-2), var(--background) 80%)" }}>
       <div className="absolute left-1/2 top-[22%] aspect-square w-[34%] -translate-x-1/2 rounded-full bg-muted" />
       <div className="absolute bottom-0 left-1/2 h-[38%] w-[78%] -translate-x-1/2 rounded-t-[50%] bg-muted" />
+    </div>
+  );
+}
+
+/** Ridimensiona la foto e la converte in data URL, così resta salvata in locale */
+export function fileToDataUrl(f: File, max = 320): Promise<string> {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src); res(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = rej; img.src = URL.createObjectURL(f);
+  });
+}
+
+export const validUsername = (u: string) => (!u.trim() ? "Inserisci uno username" : u.length < 3 ? "Minimo 3 caratteri" : u.length > 24 ? "Massimo 24 caratteri" : !/^[A-Za-z0-9._]+$/.test(u) ? "Solo lettere, numeri, punto e underscore" : null);
+
+export function Stars({ value, onChange, size = 34 }: { value: number; onChange?: ((v: number) => void) | undefined; size?: number }) {
+  return (
+    <div className="flex items-center gap-1.5" role="radiogroup">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} stelle`} disabled={!onChange} onClick={() => onChange?.(value === n ? 0 : n)} className="press">
+          <svg width={size} height={size} viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill={n <= value ? "var(--primary)" : "none"} stroke={n <= value ? "var(--primary)" : "var(--muted-foreground)"} strokeWidth={1.6} strokeLinejoin="round" /></svg>
+        </button>
+      ))}
     </div>
   );
 }
