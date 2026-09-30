@@ -15,6 +15,7 @@ import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { useLobby } from "./realtime";
+import { syncPush, detachPush } from "./push";
 import { beatById } from "./data";
 import { Avatar } from "./ui";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
@@ -102,7 +103,7 @@ export default function BeatRoomApp() {
       const go = new URL(href, window.location.origin).searchParams.get("go");
       if (!go) return;
       const [k, ...rest] = go.split(":"); const v = rest.join(":");
-      setStack((x) => [...x, k === "user" ? { k: "user", name: v } : k === "beat" ? { k: "beat", id: v } : { k: "notifs" }] as Screen[]);
+      setStack((x) => [...x, k === "user" ? { k: "user", name: v } : k === "beat" ? { k: "beat", id: v } : { k: "notifs" }] as Scr[]);
       window.history.replaceState(null, "", "/");
     };
     const t = setTimeout(() => open(window.location.href), 300);
@@ -315,7 +316,7 @@ export default function BeatRoomApp() {
     },
     audio: { time: aTime, dur: aDur, err: aErr, loading: aLoading, vol: aVol, seek: (t) => { const a = audioRef.current; if (a && Number.isFinite(t)) { a.currentTime = t; setATime(t); } }, setVol: (v) => { setAVol(v); if (audioRef.current) audioRef.current.volume = v; } },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
-    logout: async () => { setCurrent(null); setPlaying(false); setStack([]); await supabase.auth.signOut(); localStorage.removeItem("br_profile"); localStorage.removeItem("br_mode"); window.location.reload(); },
+    logout: async () => { setCurrent(null); setPlaying(false); setStack([]); await detachPush(); await supabase.auth.signOut(); localStorage.removeItem("br_profile"); localStorage.removeItem("br_mode"); window.location.reload(); },
     addSession: (x) => {
       setMySessions((l) => (l.some((y) => y.id === x.id) ? l : [x, ...l]));
       if (uid) void supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public" }).then(({ error }) => { if (error) { console.error("[freestyles]", error); toast("Couldn't save to your account"); } });
