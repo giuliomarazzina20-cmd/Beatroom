@@ -72,12 +72,10 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     const pending: RTCIceCandidateInit[] = [];
     const pc = new RTCPeerConnection({ iceServers: ICE });
     pcRef.current = pc;
-    const dbg = (k: string) => { const w = window as unknown as { __br?: Record<string, unknown> }; w.__br = { ...(w.__br ?? {}), [k]: ((w.__br?.[k] as number) ?? 0) + 1, pc: pc.connectionState, ice: pc.iceConnectionState, gat: pc.iceGatheringState }; };
-    pc.onconnectionstatechange = () => dbg('st'); pc.onicegatheringstatechange = () => dbg('gath');
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
     const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
-    pc.onicecandidate = (e) => { dbg('candOut'); if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
+    pc.onicecandidate = (e) => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => { if (alive) setRemote(e.streams[0] ?? new MediaStream([e.track])); };
     const ready = (async () => {
       try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }); }
@@ -97,7 +95,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
       if (keys.has(other2)) { seen = true; setLeft(false); if (host) void offer(); }
       else if (seen) { setLeft(true); setRemote(null); }
     }).on("broadcast", { event: "signal" }, async ({ payload }) => {
-      const p = payload as Signal; dbg(p.sdp ? 'sdpIn' : 'iceIn');
+      const p = payload as Signal;
       if (p.to !== me || p.from !== other) return;
       try {
         if (p.sdp) {
