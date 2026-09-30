@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/public/push")({
       POST: async ({ request }) => {
         const parsed = z.object({ id: z.string().uuid() }).safeParse(await request.json().catch(() => null));
         if (!parsed.success) return new Response("Bad request", { status: 400 });
-        const jwk = process.env.VAPID_KEY_JWK;
+        const jwk = process.env['VAPID_KEY_JWK'];
         if (!jwk) return new Response("Not configured", { status: 500 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { sendWebPush } = await import("@/lib/webpush.server");
