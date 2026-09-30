@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** Central notification service. Rows are created by the database (triggers / record_beat_use),
  *  never by components, so a future Web Push sender can reuse the same types. */
-export type NotifType = "new_follower" | "new_buddy" | "producer_new_beat" | "beat_rating" | "beat_used" | "saved_beat";
+export type NotifType = "new_follower" | "new_buddy" | "producer_new_beat" | "beat_rating" | "beat_used" | "saved_beat" | "beat_comment";
 export type Notif = { id: string; type: NotifType; actor_id: string | null; entity_id: string | null; title: string; body: string; read: boolean; created_at: string };
 
 export async function loadNotifications(uid: string): Promise<Notif[]> {

@@ -1,4 +1,8 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { ago } from "./notifications";
+import { producerByName } from "./data";
 import { Bell, Eye, Upload, Monitor, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
 import { BEATS, LIVES, GENRES, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, type Beat } from "./data";
 import { useStore } from "./store";
@@ -57,11 +61,9 @@ export function ProducerHome() {
         <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Studio</h1>
         <div className="flex items-center gap-2">
-          <ModeSwitch className="hidden sm:flex" />
           <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface"><Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}</button>
         </div>
       </header>
-      <ModeSwitch className="mx-5 mb-2 w-fit sm:hidden" />
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6 lg:px-8">
         <div className="min-w-0">
@@ -117,7 +119,7 @@ export function AnalyticsScreen() {
   const days = ["M", "T", "W", "T", "F", "S", "S"];
   return (
     <div className="px-5 pb-8 animate-fade-up md:px-8 lg:pt-4">
-      <div className="flex items-center justify-between pt-2"><h1 className="font-display text-3xl font-bold tracking-tight">Analytics</h1><ModeSwitch /></div>
+      <div className="flex items-center justify-between pt-2"><h1 className="font-display text-3xl font-bold tracking-tight">Analytics</h1></div>
       <div className="mt-5 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <StatBox v={mine.length} l="Beats published" /><StatBox v={kfmt(t.uses)} l="Total uses" red /><StatBox v={kfmt(t.plays)} l="Total plays" />
         <StatBox v={kfmt(t.saves)} l="Saves" /><StatBox v={t.ratings ? `${t.avg.toFixed(1)} ★` : "—"} l="Average rating" /><StatBox v={s.myFollowers.length} l="Followers" />
@@ -269,7 +271,7 @@ export function BeatDetail({ id }: { id: string }) {
         <div className="mx-auto aspect-square w-full max-w-[260px]"><Cover index={beatIdx(b)} title={b.title} size="100%" rounded="rounded-3xl" big /></div>
         <div className="mt-5 min-w-0 md:mt-0">
           <h1 className="line-clamp-2 break-words font-display text-3xl font-bold">{b.title}</h1>
-          <button onClick={() => s.push({ k: "producer", name: b.producer.replace("@", "") })} className="mt-1 text-sm font-semibold text-muted-foreground hover:text-foreground">Prod. {b.producer.replace("@", "")}</button>
+          <ProducerLink b={b} />
           <div className="mt-3 flex flex-wrap gap-1.5"><Chip purple>{b.bpm} BPM</Chip><Chip>{b.genre}</Chip>{b.mood && <Chip>{b.mood}</Chip>}<Chip>{b.duration}</Chip></div>
           {b.description && <p className="mt-3 text-sm">{b.description}</p>}
           <div className="mt-4 grid grid-cols-4 rounded-2xl border border-border bg-surface py-3 text-center">
@@ -284,6 +286,7 @@ export function BeatDetail({ id }: { id: string }) {
             <PlayBtn on={on} onClick={() => s.play(b)} size={52} />
             <button onClick={() => s.toggleSave(b)} className={`press flex-1 rounded-full py-3 font-semibold ${s.saved.has(b.id) ? "bg-surface-2" : "bg-primary text-primary-foreground"}`}>{s.saved.has(b.id) ? "Saved" : "Save beat"}</button>
           </div>
+          {isDbBeat(b) ? <BeatComments beatId={b.id.slice(3)} /> : <p className="mt-8 rounded-2xl border border-border bg-surface p-4 text-sm text-muted-foreground">Comments are available on beats published by Beat Room producers.</p>}
           <h2 className="mt-8 font-display text-lg font-bold">Freestyles using this beat</h2>
           <div className="mt-2 grid grid-cols-1 gap-2">{mine.length ? mine.map((x) => <SessionCard key={x.id} s={x} />) : <p className="text-sm text-muted-foreground">No public freestyles on this beat yet.</p>}</div>
         </div>
@@ -307,5 +310,81 @@ export function BeatLivesScreen() {
         ))}
       </div>
     </Screen>
+  );
+}
+
+function ProducerLink({ b }: { b: Beat }) {
+  const s = useStore();
+  const name = b.producer.replace("@", "");
+  const real = s.profiles.find((p) => p.username === name);
+  const photo = real ? real.avatar_url : b.producerId === s.me.id ? s.me.photo : null;
+  const display = real?.display_name ?? (b.producerId === s.me.id ? s.me.name : producerByName(name)?.name ?? name);
+  return (
+    <button onClick={() => (b.producerId === s.me.id ? s.goTab("profile") : s.push({ k: "producer", name }))} className="press mt-2 flex items-center gap-2 text-left">
+      <Avatar name={display} photo={photo ?? null} size={32} />
+      <span className="min-w-0"><span className="block truncate text-sm font-semibold">{display}</span><span className="block text-[11px] text-muted-foreground">Producer · @{name}</span></span>
+    </button>
+  );
+}
+
+type Cmt = { id: string; user_id: string; body: string; created_at: string; profiles: { username: string; display_name: string; avatar_url: string | null } | null };
+
+function BeatComments({ beatId }: { beatId: string }) {
+  const s = useStore();
+  const [list, setList] = useState<Cmt[] | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from("beat_comments").select("id,user_id,body,created_at,profiles(username,display_name,avatar_url)").eq("beat_id", beatId).order("created_at", { ascending: false }).limit(100);
+    if (error) { setErr("Couldn't load comments."); setList([]); return; }
+    setList(data as unknown as Cmt[]);
+  }, [beatId]);
+  useEffect(() => {
+    void load();
+    const ch = supabase.channel(`comments-${beatId}`).on("postgres_changes", { event: "*", schema: "public", table: "beat_comments", filter: `beat_id=eq.${beatId}` }, () => { void load(); }).subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [beatId, load]);
+  const body = text.trim();
+  const send = async () => {
+    if (!body || body.length > 300 || !s.me.id) return;
+    setBusy(true); setErr(null);
+    const { error } = await supabase.from("beat_comments").insert({ beat_id: beatId, user_id: s.me.id, body });
+    setBusy(false);
+    if (error) return setErr("Couldn't post your comment. Try again.");
+    setText(""); void load();
+  };
+  const del = async (id: string) => {
+    setList((l) => l?.filter((c) => c.id !== id) ?? l);
+    const { error } = await supabase.from("beat_comments").delete().eq("id", id);
+    if (error) { s.toast("Couldn't delete comment"); void load(); }
+  };
+  return (
+    <section className="mt-8">
+      <h2 className="font-display text-lg font-bold">Comments {list && list.length > 0 && <span className="text-muted-foreground">· {list.length}</span>}</h2>
+      <div className="mt-2 flex items-end gap-2">
+        <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 300))} rows={1} placeholder="Say something about this beat" className="min-w-0 flex-1 resize-none rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-purple" />
+        <button disabled={!body || busy} onClick={send} className="press shrink-0 rounded-full bg-primary px-5 py-3 font-semibold text-primary-foreground disabled:opacity-50">{busy ? "…" : "Post"}</button>
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span className="text-primary">{err}</span><span>{text.length}/300</span></div>
+      <div className="mt-2 space-y-2">
+        {list === null ? <p className="text-sm text-muted-foreground">Loading comments…</p>
+          : list.length === 0 ? <p className="text-sm text-muted-foreground">No comments yet. Be the first.</p>
+          : list.map((c) => {
+            const mine = c.user_id === s.me.id;
+            const u = c.profiles;
+            return (
+              <div key={c.id} className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3">
+                <button onClick={() => (mine ? s.goTab("profile") : u && s.push({ k: "user", name: u.username }))} className="press shrink-0"><Avatar name={u?.display_name ?? "?"} photo={u?.avatar_url ?? null} size={36} /></button>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs"><span className="font-semibold">@{u?.username ?? "user"}</span> <span className="text-muted-foreground">· {ago(c.created_at)}</span></p>
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{c.body}</p>
+                </div>
+                {mine && <button onClick={() => del(c.id)} aria-label="Delete comment" className="press p-1 text-muted-foreground hover:text-primary"><Trash2 className="h-4 w-4" /></button>}
+              </div>
+            );
+          })}
+      </div>
+    </section>
   );
 }
