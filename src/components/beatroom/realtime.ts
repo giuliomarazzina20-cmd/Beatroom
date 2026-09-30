@@ -72,6 +72,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     const pending: RTCIceCandidateInit[] = [];
     const pc = new RTCPeerConnection({ iceServers: ICE });
     pcRef.current = pc;
+    pc.onconnectionstatechange = () => { (window as unknown as { __brPc?: string }).__brPc = pc.connectionState; };
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
     const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
