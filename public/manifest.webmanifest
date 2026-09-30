@@ -1,7 +1,7 @@
 {
   "name": "Beat Room",
   "short_name": "Beat Room",
-  "description": "Il social per il freestyle rap a distanza. Beat the distance.",
+  "description": "The social app for remote freestyle rap. Beat the distance.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

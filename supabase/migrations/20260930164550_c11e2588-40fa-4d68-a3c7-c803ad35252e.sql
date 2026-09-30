@@ -1,0 +1,1 @@
+revoke execute on function public.on_notification_push() from public, anon, authenticated;

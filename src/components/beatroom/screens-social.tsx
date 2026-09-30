@@ -1,4 +1,5 @@
 import { notifTarget } from "./notifications";
+import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut } from "lucide-react";
@@ -295,6 +296,7 @@ export function ProfileScreen() {
             </>
           ) : <p className="mt-1 text-xs text-muted-foreground">You have both modes. Use the switch at the top left of your profile. To change role, open Edit profile.</p>}
         </div>
+        <PushSettings toast={s.toast} />
         <button onClick={() => { setSettings(false); s.push({ k: "edit" }); }} className="press mt-4 w-full rounded-full bg-surface-2 py-3 font-semibold">Edit profile</button>
         <button onClick={() => s.logout()} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground"><LogOut className="h-4 w-4" />Sign out</button>
         <p className="mt-3 text-center text-xs text-muted-foreground">Your profile, beats and follows stay saved. Sign in again anytime.</p>
