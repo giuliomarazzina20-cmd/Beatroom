@@ -74,7 +74,7 @@ export function SearchScreen() {
   const realP = realMatch.filter((p) => p.role !== "freestyler");
   const beats = BEATS.filter((b) => f(b.title) || f(b.producer) || f(b.genre));
   const tabs: ["u" | "f" | "p" | "b" | "c", string][] = [["u", "Users"], ["f", "Freestylers"], ["p", "Producers"], ["b", "Beats"]];
-  if (!desk) tabs.push(["c", "Leaderboard"]);
+  if (!desk) tabs.push(["c", "Top"]);
   return (
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Search</h1>
