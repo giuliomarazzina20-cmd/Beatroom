@@ -48,6 +48,9 @@ export function useLobby(username: string | undefined): Lobby {
   };
 }
 
+/** Shared room beat state: who controls the beat, which beat, playing or paused. rev = last-writer-wins. */
+export type BeatState = { beat: string; playing: boolean; host: string; rev: number };
+
 type Signal = { from: string; to: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean };
 
 /**
@@ -63,6 +66,9 @@ export function useRoom(room: string | undefined, me: string, other: string | un
   const [failed, setFailed] = useState(false);
   const senderRef = useRef<RTCRtpSender | null>(null);
   const sigRef = useRef<((s: Omit<Signal, "from" | "to">) => void) | null>(null);
+  const [beatIn, setBeatIn] = useState<BeatState | null>(null);
+  const beatRef = useRef<BeatState | null>(null);
+  const chRef = useRef<RealtimeChannel | null>(null);
   const localRef = useRef(local);
   localRef.current = local;
   useEffect(() => {
@@ -82,6 +88,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
     sigRef.current = sig;
+    chRef.current = c;
     pc.onicecandidate = (e) => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => { if (alive) { setRemote(e.streams[0] ?? new MediaStream([e.track])); setFailed(false); } };
     pc.onconnectionstatechange = () => { if (alive && pc.connectionState === "failed") setFailed(true); };
@@ -92,8 +99,11 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     c.on("presence", { event: "sync" }, () => {
       const keys = new Set(Object.keys(c.presenceState()));
       setPresent(keys);
-      if (keys.has(other2)) { seen = true; setLeft(false); sig({ cam: !!localRef.current }); if (host) void offer(); }
+      if (keys.has(other2)) { seen = true; setLeft(false); sig({ cam: !!localRef.current }); if (beatRef.current) void c.send({ type: "broadcast", event: "beat", payload: beatRef.current }); if (host) void offer(); }
       else if (seen) { setLeft(true); setRemote(null); }
+    }).on("broadcast", { event: "beat" }, ({ payload }) => {
+      const b = payload as BeatState;
+      if (!beatRef.current || b.rev > beatRef.current.rev) { beatRef.current = b; setBeatIn(b); }
     }).on("broadcast", { event: "signal" }, async ({ payload }) => {
       const p = payload as Signal;
       if (p.to !== me || p.from !== other) return;
@@ -116,7 +126,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     return () => {
       alive = false; clearTimeout(failT);
       void c.untrack().finally(() => supabase.removeChannel(c));
-      pc.close(); senderRef.current = null; sigRef.current = null;
+      pc.close(); senderRef.current = null; sigRef.current = null; chRef.current = null;
     };
     }
   }, [room, me, other, host]);
@@ -126,5 +136,6 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     void senderRef.current?.replaceTrack(t).catch(() => {});
     sigRef.current?.({ cam: !!t });
   }, [local]);
-  return { remote, remoteCam, present, left, failed, connected: !!remote };
+  const sendBeat = useCallback((b: BeatState) => { beatRef.current = b; void chRef.current?.send({ type: "broadcast", event: "beat", payload: b }); }, []);
+  return { remote, remoteCam, present, left, failed, connected: !!remote, beatIn, sendBeat };
 }
