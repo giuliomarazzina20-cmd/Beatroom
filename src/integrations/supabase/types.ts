@@ -205,6 +205,47 @@ export type Database = {
           },
         ]
       }
+      freestyles: {
+        Row: {
+          beat_key: string
+          created_at: string
+          id: string
+          participants: string[]
+          secs: number
+          title: string
+          user_id: string
+          visibility: string
+        }
+        Insert: {
+          beat_key: string
+          created_at?: string
+          id: string
+          participants?: string[]
+          secs?: number
+          title: string
+          user_id: string
+          visibility?: string
+        }
+        Update: {
+          beat_key?: string
+          created_at?: string
+          id?: string
+          participants?: string[]
+          secs?: number
+          title?: string
+          user_id?: string
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freestyles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           actor_id: string | null
