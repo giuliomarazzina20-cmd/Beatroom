@@ -94,6 +94,23 @@ export default function BeatRoomApp() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // Push: attach this device to the signed-in account; open deep links from notification taps
+  useEffect(() => {
+    if (!uid) return;
+    void syncPush();
+    const open = (href: string) => {
+      const go = new URL(href, window.location.origin).searchParams.get("go");
+      if (!go) return;
+      const [k, ...rest] = go.split(":"); const v = rest.join(":");
+      setStack((x) => [...x, k === "user" ? { k: "user", name: v } : k === "beat" ? { k: "beat", id: v } : { k: "notifs" }] as Screen[]);
+      window.history.replaceState(null, "", "/");
+    };
+    const t = setTimeout(() => open(window.location.href), 300);
+    const onMsg = (e: MessageEvent) => { if (e.data?.type === "br-go") open(e.data.url); };
+    navigator.serviceWorker?.addEventListener("message", onMsg);
+    return () => { clearTimeout(t); navigator.serviceWorker?.removeEventListener("message", onMsg); };
+  }, [uid]);
+
   const refreshSocial = useCallback(async (id: string) => {
     const r = await loadSocial();
     registerBeats(r.beats); setBeatsVer((v) => v + 1);
