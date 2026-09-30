@@ -12,6 +12,9 @@ import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
+import { useLobby } from "./realtime";
+import { beatById } from "./data";
+import { Avatar } from "./ui";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live"];
@@ -121,7 +124,8 @@ export default function BeatRoomApp() {
   const myCounts = useMemo(() => countsFor(uid ?? "", follows), [uid, follows]);
   const names = (ids: string[]) => ids.map((i) => byId.get(i)?.username).filter((x): x is string => !!x);
   const mergedFollowing = useMemo(() => new Set([...following, ...names(myCounts.following)]), [following, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const mergedBuddies = useMemo(() => [...names(myCounts.buddies).map((n) => ({ name: n, online: true })), ...buddies], [buddies, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lobby = useLobby(me?.username);
+  const mergedBuddies = useMemo(() => [...names(myCounts.buddies).map((n) => ({ name: n, online: lobby.online.has(n) })), ...buddies], [buddies, myCounts, byId, lobby.online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Splash: logo rotates, then flies into the header logo position
   useEffect(() => {
@@ -196,6 +200,7 @@ export default function BeatRoomApp() {
       setFollowing((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else { x.add(n); toast(`Now following ${n}`); } return x; });
     },
     buddies: mergedBuddies,
+    lobby,
     addBuddy: (n) => {
       if (byUser.has(n)) { if (!mergedFollowing.has(n)) store.toggleFollow(n); toast("Following — you'll be Buddies when they follow back"); return; }
       setBuddies((b) => (b.some((x) => x.name === n) ? b : [{ name: n, online: true }, ...b])); setFollowing((s) => new Set(s).add(n)); toast("Buddy added: you follow each other");
@@ -244,7 +249,7 @@ export default function BeatRoomApp() {
       }
       setShare(true);
     },
-  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, lobby, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
@@ -346,6 +351,18 @@ export default function BeatRoomApp() {
           </div>
         )}
 
+        {me && lobby.incoming && (() => { const iv = lobby.incoming; const b = beatById(iv.beat); const who = byUser.get(iv.from); return (
+          <div className="absolute inset-0 z-[60] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up">
+            <div className="w-full max-w-sm rounded-3xl border border-purple/50 bg-surface p-6 text-center">
+              <div className="flex justify-center"><Avatar name={iv.from} photo={who?.avatar_url ?? null} size={72} active /></div>
+              <p className="mt-3 font-display text-xl font-bold">@{iv.from} invited you to a Beat Room</p>
+              <p className="mt-1 text-sm text-muted-foreground">{b.title} · {b.bpm} BPM · {iv.bars} bars</p>
+              <div className="mt-5 flex gap-2">
+                <button onClick={() => { lobby.reply({ to: iv.from, from: me.username, room: iv.room, ok: false }); lobby.clearIncoming(); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
+                <button onClick={() => { lobby.reply({ to: iv.from, from: me.username, room: iv.room, ok: true }); lobby.clearIncoming(); setStack([{ k: "preflight", cfg: { mode: "buddy", beat: b, bars: iv.bars, turnOn: iv.turnOn, invited: [], participants: [me.name, iv.from], room: iv.room, host: false } }]); }} className="press glow-red flex-1 rounded-full bg-primary py-3.5 font-semibold">Join</button>
+              </div>
+            </div>
+          </div>); })()}
         {toastMsg && (
           <div className="absolute inset-x-0 z-[70] flex justify-center" style={{ top: "calc(env(safe-area-inset-top, 0px) + 12px)" }}>
             <div className="animate-toast-in flex items-center gap-2 rounded-full border border-border bg-surface-2 px-4 py-2 text-sm font-medium shadow-xl"><span className="h-2 w-2 rounded-full bg-primary" />{toastMsg}</div>

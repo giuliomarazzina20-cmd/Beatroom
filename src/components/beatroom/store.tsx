@@ -2,6 +2,7 @@ import type { Notif } from "./notifications";
 import { createContext, useContext } from "react";
 import type { Beat, Session } from "./data";
 import type { Profile, Role } from "./social";
+import type { Lobby } from "./realtime";
 
 export type SessionCfg = {
   mode: "buddy" | "random";
@@ -10,6 +11,9 @@ export type SessionCfg = {
   turnOn: boolean;
   invited: string[];
   participants: string[];
+  /** Real room id (real Buddies). host = the one who invited. */
+  room?: string;
+  host?: boolean;
 };
 export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number> };
 
@@ -65,6 +69,7 @@ export type Store = {
   beatRating: (b: Beat) => { avg: number; count: number };
   userRating: (name: string) => { avg: number; count: number };
   logout: () => void;
+  lobby: Lobby;
   toast: (m: string) => void;
   openShare: () => void;
 };
