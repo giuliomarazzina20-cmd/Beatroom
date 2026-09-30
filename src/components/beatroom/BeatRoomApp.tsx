@@ -234,7 +234,7 @@ export default function BeatRoomApp() {
       await refreshSocial(uid); return true;
     },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
-    logout: async () => { await supabase.auth.signOut(); ["br_profile", "br_sessions", "br_ratings", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies"].forEach((k) => localStorage.removeItem(k)); window.location.reload(); },
+    logout: async () => { await supabase.auth.signOut(); localStorage.removeItem("br_profile"); window.location.reload(); },
     addSession: (s) => setMySessions((x) => (x.some((y) => y.id === s.id) ? x : [s, ...x])),
     toast,
     openShare: async () => {

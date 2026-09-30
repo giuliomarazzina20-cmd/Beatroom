@@ -1,11 +1,12 @@
+import { notifTarget } from "./notifications";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { ROLE_LABEL, type Role } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
-import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
+import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
   return (
@@ -259,6 +260,8 @@ export function ProfileScreen() {
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
   const hours = 24 + Math.floor(s.mySessions.reduce((a, x) => a + x.secs, 0) / 3600);
   const P = s.mode === "producer";
+  const [settings, setSettings] = useState(false);
+  const act = s.notifs.filter((n) => ["beat_rating", "beat_used", "saved_beat", "beat_comment"].includes(n.type)).slice(0, 12);
   const mb = s.myBeats;
   const pUses = mb.reduce((a, b) => a + beatStats(b).uses, 0);
   const pr = mb.map(s.beatRating).filter((r) => r.count);
@@ -269,7 +272,14 @@ export function ProfileScreen() {
         <ModeSwitch className="mr-auto" />
         <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
         <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><QrCode className="h-5 w-5" /></button>
+        <button onClick={() => setSettings(true)} aria-label="Settings" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Settings className="h-5 w-5" /></button>
       </div>
+      {settings && <Sheet onClose={() => setSettings(false)} title="Account">
+        <p className="text-sm text-muted-foreground">Signed in as <span className="text-foreground">@{s.me.username}</span></p>
+        <button onClick={() => { setSettings(false); s.push({ k: "edit" }); }} className="press mt-4 w-full rounded-full bg-surface-2 py-3 font-semibold">Edit profile</button>
+        <button onClick={() => s.logout()} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground"><LogOut className="h-4 w-4" />Sign out</button>
+        <p className="mt-3 text-center text-xs text-muted-foreground">Your profile, beats and follows stay saved. Sign in again anytime.</p>
+      </Sheet>}
       <div className="flex flex-col items-center px-5 md:px-8 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_200px] lg:items-center lg:gap-8">
         <div className="flex flex-col items-center lg:flex-row lg:items-center lg:gap-5">
         <Avatar name={s.me.name} photo={s.me.photo} size={96} active />
@@ -293,7 +303,7 @@ export function ProfileScreen() {
       </div>
       <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2">
         {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
-        {P && t === 1 && (mb.length ? mb.slice(0, 6).map((b, i) => <p key={b.id} className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm">{i % 2 ? `${b.title} was used in a Beat Room` : `You published ${b.title}`}</p>) : <p className="px-1 text-sm text-muted-foreground">No activity yet.</p>)}
+        {P && t === 1 && (act.length ? act.map((n) => <button key={n.id} onClick={() => { const to = notifTarget(n); if (to) s.push(to); }} className="press rounded-2xl border border-border bg-surface px-4 py-3 text-left text-sm">{n.body}</button>) : <p className="px-1 text-sm text-muted-foreground">No activity yet. Ratings, saves, uses and comments on your beats show up here.</p>)}
         {P && t === 2 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
         {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No releases yet. Save a freestyle as public.</p>)}
         {!P && t === 1 && (

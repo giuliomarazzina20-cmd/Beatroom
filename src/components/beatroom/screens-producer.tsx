@@ -57,11 +57,9 @@ export function ProducerHome() {
         <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Studio</h1>
         <div className="flex items-center gap-2">
-          <ModeSwitch className="hidden sm:flex" />
           <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface"><Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}</button>
         </div>
       </header>
-      <ModeSwitch className="mx-5 mb-2 w-fit sm:hidden" />
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6 lg:px-8">
         <div className="min-w-0">
@@ -117,7 +115,7 @@ export function AnalyticsScreen() {
   const days = ["M", "T", "W", "T", "F", "S", "S"];
   return (
     <div className="px-5 pb-8 animate-fade-up md:px-8 lg:pt-4">
-      <div className="flex items-center justify-between pt-2"><h1 className="font-display text-3xl font-bold tracking-tight">Analytics</h1><ModeSwitch /></div>
+      <div className="flex items-center justify-between pt-2"><h1 className="font-display text-3xl font-bold tracking-tight">Analytics</h1></div>
       <div className="mt-5 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <StatBox v={mine.length} l="Beats published" /><StatBox v={kfmt(t.uses)} l="Total uses" red /><StatBox v={kfmt(t.plays)} l="Total plays" />
         <StatBox v={kfmt(t.saves)} l="Saves" /><StatBox v={t.ratings ? `${t.avg.toFixed(1)} ★` : "—"} l="Average rating" /><StatBox v={s.myFollowers.length} l="Followers" />
