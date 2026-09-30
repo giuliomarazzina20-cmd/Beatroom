@@ -16,7 +16,8 @@ function Brand() {
 
 /** Sign in / sign up with email or Google */
 export function AuthScreen() {
-  const [mode, setMode] = useState<"in" | "up">("up");
+  const [mode, setMode] = useState<"in" | "up" | "forgot">("up");
+  const [resetSent, setResetSent] = useState(false);
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,6 +39,15 @@ export function AuthScreen() {
     }
     setBusy(false);
   };
+  const sendReset = async () => {
+    setErr(null);
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setErr("Enter a valid email");
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+    setBusy(false);
+    if (error) setErr(/rate/i.test(error.message) ? "Too many attempts. Wait a minute and try again." : "Couldn't send the email. Try again.");
+    else setResetSent(true);
+  };
   const google = async () => {
     setErr(null);
     const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
@@ -50,7 +60,24 @@ export function AuthScreen() {
         <Brand />
         <h1 className="mt-10 font-display text-4xl font-bold tracking-tight">Beat the <span className="text-primary">distance.</span></h1>
         <p className="mt-2 text-sm text-muted-foreground">{mode === "up" ? "Create your account and start freestyling with anyone, anywhere." : "Welcome back. Sign in to your Beat Room."}</p>
-        {sent ? (
+        {mode === "forgot" ? (
+          resetSent ? (
+            <div className="mt-8 rounded-3xl border border-border bg-surface p-5">
+              <p className="font-display text-lg font-bold">Check your email</p>
+              <p className="mt-1 text-sm text-muted-foreground">If an account exists for <span className="text-foreground">{email}</span>, we sent a password reset link. Open it on this device to choose a new password.</p>
+              <button onClick={() => { setResetSent(false); setMode("in"); }} className="press mt-4 w-full rounded-full bg-surface-2 py-3 font-semibold">Back to sign in</button>
+            </div>
+          ) : (
+            <div className="mt-8">
+              <p className="font-display text-xl font-bold">Forgot password?</p>
+              <p className="mt-1 text-sm text-muted-foreground">Enter your account email and we'll send you a reset link.</p>
+              <label className="mt-4 block"><span className={label}>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendReset()} autoCapitalize="none" placeholder="you@email.com" className={input} /></label>
+              {err && <p className="mt-3 text-sm text-primary">{err}</p>}
+              <button disabled={busy} onClick={sendReset} className="press glow-red mt-6 w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-60">{busy ? "…" : "Send reset link"}</button>
+              <button onClick={() => { setMode("in"); setErr(null); }} className="press mt-4 w-full text-center text-sm text-muted-foreground">Back to sign in</button>
+            </div>
+          )
+        ) : sent ? (
           <div className="mt-8 rounded-3xl border border-border bg-surface p-5">
             <p className="font-display text-lg font-bold">Check your email</p>
             <p className="mt-1 text-sm text-muted-foreground">We sent a confirmation link to <span className="text-foreground">{email}</span>. Open it to activate your account, then come back here.</p>
@@ -67,6 +94,7 @@ export function AuthScreen() {
               <label className="block"><span className={label}>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" placeholder="you@email.com" className={input} /></label>
               <label className="block"><span className={label}>Password</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="At least 6 characters" className={input} /></label>
             </div>
+            {mode === "in" && <button onClick={() => { setMode("forgot"); setErr(null); }} className="press mt-2 text-sm font-semibold text-muted-foreground hover:text-foreground">Forgot password?</button>}
             {err && <p className="mt-3 text-sm text-primary">{err}</p>}
             <button disabled={busy} onClick={submit} className="press glow-red mt-6 w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-60">{busy ? "…" : mode === "up" ? "Create account" : "Sign in"}</button>
             <button onClick={() => { setMode(mode === "up" ? "in" : "up"); setErr(null); }} className="press mt-4 w-full text-center text-sm text-muted-foreground">
