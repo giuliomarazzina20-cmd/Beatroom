@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
-import { ROOM_BEATS, fmt, turnSecs, durSecs } from "./data";
+import { ROOM_BEATS, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, CAM_MSG, camHelp } from "./camera";
 import { useStore, type SessionCfg, type Summary } from "./store";
-import { useRoom } from "./realtime";
+import { useRoom, type BeatState } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 const LS = { perm: "br_perm_ok" };
@@ -282,7 +282,12 @@ function MockWaiting({ cfg }: { cfg: SessionCfg }) {
 export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
   const ps = cfg.participants;
-  const barMs = 240000 / cfg.beat.bpm;
+  const meName = ps[0]!;
+  const other0 = cfg.room ? ps[1] : undefined;
+  const [bs, setBs] = useState<BeatState>(() => ({ beat: cfg.beat.id, playing: true, host: cfg.room && !cfg.host && other0 ? other0 : meName, rev: 0 }));
+  const beat = beatById(bs.beat);
+  const beatOn = bs.playing;
+  const barMs = 240000 / beat.bpm;
   const turnMs = barMs * cfg.bars;
   const [secs, setSecs] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -290,8 +295,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [video, setVideo] = useState(true);
   const cam = useCamera(video);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream);
+  const applyBeat = (p: Partial<BeatState>) => { const n = { ...bs, ...p, rev: Math.max(Date.now(), bs.rev + 1) }; setBs(n); rtc.sendBeat(n); };
+  useEffect(() => { if (rtc.beatIn && rtc.beatIn.rev > bs.rev) setBs(rtc.beatIn); }, [rtc.beatIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [picker, setPicker] = useState(false);
   useEffect(() => { if (rtc.left && other) s.toast(`${other} left the room`); }, [rtc.left]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [beatOn, setBeatOn] = useState(true);
   const [panel, setPanel] = useState(false);
   const [exit, setExit] = useState(false);
   const [vol, setVol] = useState(70);
@@ -316,6 +323,28 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const bar = Math.min(cfg.bars, Math.floor(turn.el / barMs) + 1);
   const activeName = ps[turn.idx]!;
   const mine = cfg.turnOn && turn.idx === 0;
+  // Beat control follows the freestyle turn when turns are on; otherwise it is passed by hand
+  const beatHost = cfg.turnOn ? activeName : bs.host;
+  const isBeatHost = beatHost === meName;
+  const firstHost = useRef(true);
+  useEffect(() => { if (firstHost.current) { firstHost.current = false; return; } if (isBeatHost) s.toast("You control the beat now"); }, [isBeatHost]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstBeat = useRef(true);
+  useEffect(() => { if (firstBeat.current) { firstBeat.current = false; return; } s.toast(`Beat changed to ${beat.title}`); }, [bs.beat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Real uploaded beats play their actual audio through the shared player; demo beats stay simulated
+  useEffect(() => {
+    if (!isDbBeat(beat)) { if (s.playing) s.setPlaying(false); return; }
+    if (s.current?.id !== beat.id) { if (bs.playing) s.play(beat); }
+    else if (s.playing !== bs.playing) s.setPlaying(bs.playing);
+  }, [bs.beat, bs.playing, s.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { s.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Demo partner: when they hold the beat, they pick one and hand control back after a few seconds
+  useEffect(() => {
+    if (cfg.room || cfg.turnOn || bs.host === meName) return;
+    const t = window.setTimeout(() => { const pool = ROOM_BEATS.filter((x) => x.id !== bs.beat); const nb = pool[Math.floor(Math.random() * pool.length)] ?? beat; applyBeat({ beat: nb.id, playing: true, host: meName }); }, 4000);
+    return () => clearTimeout(t);
+  }, [bs.host, cfg.room, cfg.turnOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const passTo = ps.find((x) => x !== meName) ?? meName;
+  const hostLabel = isBeatHost ? "You control the beat" : `@${beatHost} controls the beat`;
   const feed = (i: number) => {
     if (i === 0) {
       if (cam.stream) return <VideoEl stream={cam.stream} mirror />;
@@ -328,24 +357,39 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={i === 0 ? s.me.photo : s.real(ps[i]!)?.profile.avatar_url ?? null} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
-  const end = () => { const sum: Summary = { cfg, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per }; s.replace({ k: "end", sum }); };
+  const end = () => { const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per }; s.replace({ k: "end", sum }); };
   const n = ps.length;
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
   const avSize = n <= 2 ? 120 : n <= 4 ? 96 : 78;
-  const beatDur = durSecs(cfg.beat.duration);
+  const beatDur = durSecs(beat.duration);
+  const realBeat = isDbBeat(beat) && s.current?.id === beat.id;
+  const pos = realBeat ? s.audio.time : beatPos.current % beatDur;
+  const dur = realBeat ? s.audio.dur || beatDur : beatDur;
   const desk = useIsDesktop();
   const [side, setSide] = useState(true);
   const tileW = n <= 2 ? "w-[calc(50%-0.5rem)] max-w-md" : n === 4 ? "w-[calc(50%-0.5rem)] max-w-sm" : "w-[calc(33.333%-0.7rem)] max-w-xs";
   const beatPanel = (
     <>
       <div className="flex items-center gap-4">
-        <Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={desk ? 64 : 84} rounded="rounded-2xl" />
-        <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{cfg.beat.title}</p><p className="text-sm text-muted-foreground">{cfg.beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{cfg.beat.bpm} BPM · {cfg.beat.genre}</span></div>
+        <Cover index={beatIdx(beat)} title={beat.title} size={desk ? 64 : 84} rounded="rounded-2xl" />
+        <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{beat.title}</p><p className="text-sm text-muted-foreground">{beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{beat.bpm} BPM · {beat.genre}</span></div>
       </div>
-      <div className="mt-5 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${((beatPos.current % beatDur) / beatDur) * 100}%` }} /></div>
-      <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(beatPos.current % beatDur)}</span><span>{cfg.beat.duration}</span></div>
-      <div className="mt-4 flex justify-center"><button onClick={() => setBeatOn((b) => !b)} className="press grid h-14 w-14 place-items-center rounded-full bg-foreground text-background">{beatOn ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="h-6 w-6 translate-x-0.5" fill="currentColor" />}</button></div>
-      <p className="mt-2 text-center text-xs text-muted-foreground">{beatOn ? "Pausing will also pause the turn" : "Turn paused"}</p>
+      <div className="mt-3 flex items-center gap-2">
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${isBeatHost ? "bg-primary/15 text-primary" : "bg-purple/15 text-purple-light"}`}>{hostLabel}</span>
+      </div>
+      <div className="mt-4 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (pos / (dur || 1)) * 100)}%` }} /></div>
+      <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(pos)}</span><span>{fmt(dur)}</span></div>
+      <div className="mt-4 flex items-center justify-center gap-3">
+        <button disabled={!isBeatHost} onClick={() => applyBeat({ playing: !bs.playing })} aria-label={beatOn ? "Pause beat" : "Play beat"} className="press grid h-14 w-14 place-items-center rounded-full bg-foreground text-background disabled:opacity-40">{beatOn ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="h-6 w-6 translate-x-0.5" fill="currentColor" />}</button>
+      </div>
+      {isBeatHost ? (
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button onClick={() => setPicker(true)} className="press rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Change beat</button>
+          {!cfg.turnOn ? <button onClick={() => applyBeat({ host: passTo })} className="press rounded-full bg-surface-2 py-2.5 text-sm font-semibold">Pass beat control</button>
+            : <span className="grid place-items-center text-center text-[11px] text-muted-foreground">Passes with the turn</span>}
+        </div>
+      ) : <p className="mt-3 text-center text-xs text-muted-foreground">Only @{beatHost} can play, pause or change the beat.</p>}
+      <p className="mt-2 text-center text-xs text-muted-foreground">{beatOn ? "Pausing will also pause the turn" : "Turn paused"}{cfg.room ? " · Beat timing between devices is approximate" : ""}</p>
       <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
     </>
   );
@@ -415,8 +459,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       </div>
 
       <button onClick={() => setPanel(true)} className="mx-4 mb-2 flex lg:hidden items-center gap-3 rounded-2xl border border-border bg-surface/90 p-2.5 text-left backdrop-blur">
-        <Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={40} rounded="rounded-lg" />
-        <div className="min-w-0"><p className="font-display text-sm font-bold">{cfg.beat.title}</p><p className="text-xs text-muted-foreground">{cfg.beat.bpm} BPM</p></div>
+        <Cover index={beatIdx(beat)} title={beat.title} size={40} rounded="rounded-lg" />
+        <div className="min-w-0"><p className="truncate font-display text-sm font-bold">{beat.title}</p><p className="truncate text-xs text-muted-foreground">{beat.bpm} BPM · {isBeatHost ? "You control the beat" : `@${beatHost} controls`}</p></div>
         <Wave playing={beatOn} bars={14} className="flex-1 justify-center" />
       </button>
       <div className="flex items-start justify-around px-4 pt-1 safe-bottom lg:justify-center lg:gap-8 lg:pb-2">
@@ -453,6 +497,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       {panel && !desk && (
         <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>
       )}
+      {picker && <BeatPicker desk={desk} current={beat.id} onClose={() => setPicker(false)} onPick={(nb) => { setPicker(false); if (nb.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: nb.id, playing: true }); } }} />}
       {exit && (
         <Modal onClose={() => setExit(false)}>
           <h2 className="text-center font-display text-2xl font-bold">Do you want to leave the Beat Room?</h2>
@@ -573,5 +618,39 @@ export function EndScreen({ sum }: { sum: Summary }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Beat choice inside a room: the user's real Saved beats or the whole catalog, with search. */
+function BeatPicker({ desk, current, onPick, onClose }: { desk: boolean; current: string; onPick: (b: Beat) => void; onClose: () => void }) {
+  const s = useStore();
+  const [tab, setTab] = useState<"saved" | "explore">(s.saved.size ? "saved" : "explore");
+  const [q, setQ] = useState("");
+  const base = tab === "saved" ? BEATS.filter((b) => s.saved.has(b.id)) : BEATS;
+  const t = q.trim().toLowerCase();
+  const list = t ? base.filter((b) => [b.title, b.producer, b.genre].some((x) => x.toLowerCase().includes(t))) : base;
+  const body = (
+    <div className="flex max-h-[70vh] flex-col">
+      <p className="font-display text-xl font-bold">Choose the next beat</p>
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm font-semibold">
+        {(["saved", "explore"] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={`press rounded-full py-2 ${tab === k ? "bg-foreground text-background" : "text-muted-foreground"}`}>{k === "saved" ? "Saved" : "Explore"}</button>)}
+      </div>
+      <div className="relative mt-3"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, producer or genre" className="w-full rounded-full bg-surface-2 py-2.5 pl-9 pr-4 text-sm outline-none" /></div>
+      <div className="no-scrollbar mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
+        {list.length ? list.map((b) => <BeatRowSelect key={b.id} b={b} on={b.id === current} onClick={() => onPick(b)} />)
+          : <p className="py-6 text-center text-sm text-muted-foreground">{tab === "saved" && !t ? "No saved beats yet. Try Explore." : "No beats found."}</p>}
+      </div>
+    </div>
+  );
+  return desk ? <Modal onClose={onClose}>{body}</Modal> : <Sheet onClose={onClose}>{body}</Sheet>;
+}
+
+function BeatRowSelect({ b, on, onClick }: { b: Beat; on: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className={`press flex w-full items-center gap-3 rounded-2xl p-2 text-left ${on ? "bg-primary/10" : "hover:bg-surface-2"}`}>
+      <Cover index={beatIdx(b)} title={b.title} size={44} rounded="rounded-lg" />
+      <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{b.title}</p><p className="truncate text-xs text-muted-foreground">{b.producer} · {b.bpm} BPM · {b.genre}{isDbBeat(b) ? "" : " · demo"}</p></div>
+      {on && <Check className="h-4 w-4 shrink-0 text-primary" />}
+    </button>
   );
 }
