@@ -2,7 +2,7 @@ import { notifTarget } from "./notifications";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut } from "lucide-react";
-import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWERS, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
+import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { ROLE_LABEL, type Role } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
@@ -258,7 +258,8 @@ export function ProfileScreen() {
   const savedS = allSessions.filter((x) => s.savedSessions.has(x.id));
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
-  const hours = 24 + Math.floor(s.mySessions.reduce((a, x) => a + x.secs, 0) / 3600);
+  const mins = Math.round(s.mySessions.reduce((a, x) => a + x.secs, 0) / 60);
+  const hours = mins >= 60 ? `${Math.floor(mins / 60)} h` : `${mins} min`;
   const P = s.mode === "producer";
   const [settings, setSettings] = useState(false);
   const act = s.notifs.filter((n) => ["beat_rating", "beat_used", "saved_beat", "beat_comment"].includes(n.type)).slice(0, 12);
@@ -291,8 +292,8 @@ export function ProfileScreen() {
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">{s.me.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
         </div></div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={`${hours} h`} l="Freestyle" red /><Stat v={s.mySessions.length + 38} l="Sessions" /></>}
-          <Stat v={s.myFollowers.length + FOLLOWERS.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
+          {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
+          <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
           <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
           {P ? <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" /> : <Stat v={s.buddies.length} l="Buddy" onClick={() => s.push({ k: "follows", mode: "buddies" })} />}
         </div>
@@ -359,7 +360,7 @@ export function QrModal({ onClose }: { onClose: () => void }) {
 
 export function FollowsScreen({ mode }: { mode: "followers" | "following" | "buddies" }) {
   const s = useStore();
-  const list = mode === "followers" ? [...s.myFollowers, ...FOLLOWERS.filter((n) => !s.myFollowers.includes(n))] : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name);
+  const list = mode === "followers" ? [...s.myFollowers] : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name);
   const sub = mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
   return (
     <Screen onBack={s.pop} title={mode === "followers" ? "Followers" : mode === "following" ? "Following" : "Buddy"} sub={sub}>

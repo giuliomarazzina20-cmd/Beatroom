@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, AudioLines, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
 import { audioUrl, uploadAudio, AUDIO_BUCKET } from "./audio";
-import { INITIAL_BUDDIES, MY_SESSIONS, FOLLOWING, baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
+import { baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
 import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mode } from "./store";
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
@@ -29,12 +29,12 @@ export default function BeatRoomApp() {
   const [stack, setStack] = useState<Scr[]>([]);
   const [current, setCurrent] = useState<Beat | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [saved, setSaved] = useState<Set<string>>(new Set(["nosignal", "rosso", "midnightrun", "purplesmoke"]));
-  const [downloads, setDownloads] = useState<Set<string>>(new Set(["nightline", "concretedreams"]));
+  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const [downloads, setDownloads] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<string | null>(null);
-  const [savedSessions, setSavedSessions] = useState<Set<string>>(new Set(["x1", "x2"]));
-  const [following, setFollowing] = useState<Set<string>>(new Set(FOLLOWING));
-  const [buddies, setBuddies] = useState<Buddy[]>(INITIAL_BUDDIES);
+  const [savedSessions, setSavedSessions] = useState<Set<string>>(new Set());
+  const [following, setFollowing] = useState<Set<string>>(new Set());
+  const [buddies, setBuddies] = useState<Buddy[]>([]);
   const [me, setMe] = useState<Me | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [mySessions, setMySessions] = useState<Session[]>([]);
@@ -96,15 +96,17 @@ export default function BeatRoomApp() {
   const refreshSocial = useCallback(async (id: string) => {
     const r = await loadSocial();
     registerBeats(r.beats); setBeatsVer((v) => v + 1);
-    const [rt, sv, nt] = await Promise.all([
+    const [rt, sv, nt, fs] = await Promise.all([
       supabase.from("beat_ratings").select("beat_id,rating").limit(10000),
       supabase.from("saved_beats").select("beat_key").eq("user_id", id),
       loadNotifications(id),
+      supabase.from("freestyles").select("id,title,participants,beat_key,secs,visibility,created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(500),
     ]);
+    if (fs.data) setMySessions(fs.data.map((x) => ({ id: x.id, title: x.title, participants: x.participants, beat: x.beat_key, secs: x.secs, date: new Date(x.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), visibility: x.visibility as "public" | "private" })));
     const m = new Map<string, number[]>();
     for (const x of rt.data ?? []) { const k = "db:" + x.beat_id; m.set(k, [...(m.get(k) ?? []), x.rating]); }
     setDbRatings(m); setNotifs(nt);
-    if (sv.data) setSaved((cur) => new Set([...[...cur].filter((k) => !isDbBeat({ id: k } as never)), ...sv.data.map((x) => x.beat_key)]));
+    if (sv.data) setSaved(new Set(sv.data.map((x) => x.beat_key)));
     setProfiles(r.profiles); setFollows(r.follows);
     const mine = r.profiles.find((p) => p.id === id);
     if (mine) {
@@ -114,7 +116,7 @@ export default function BeatRoomApp() {
   }, []);
   useEffect(() => {
     if (uid === undefined) return;
-    if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); return; }
+    if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); setMySessions([]); setSaved(new Set()); setNotifs([]); return; }
     refreshSocial(uid);
     const unsub = subscribeNotifications(uid, () => { loadNotifications(uid).then(setNotifs); });
     const onFocus = () => refreshSocial(uid);
@@ -122,26 +124,31 @@ export default function BeatRoomApp() {
     return () => { window.removeEventListener("focus", onFocus); unsub(); };
   }, [uid, refreshSocial]);
 
-  // Load local data (localStorage)
+  // Device-only extras (downloads, demo follows/Buddies, local ratings) are stored per account
+  const [localFor, setLocalFor] = useState<string | null>(null);
+  useEffect(() => { setHydrated(true); const md = localStorage.getItem("br_mode"); if (md) try { setModeState(JSON.parse(md) as Mode); } catch { setModeState(md as Mode); } }, []);
   useEffect(() => {
-    const get = <T,>(k: string): T | null => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
-    setMySessions(get<Session[]>("br_sessions") ?? []);
-    const md = get<Mode>("br_mode"); if (md) setModeState(md);
-    const sv = get<string[]>("br_saved_beats"); if (sv) setSaved(new Set(sv));
+    setLocalFor(null);
+    setDownloads(new Set()); setSavedSessions(new Set()); setFollowing(new Set()); setBuddies([]); setBeatRatings([]); setUserRatings([]);
+    if (!uid) return;
+    const get = <T,>(k: string): T | null => { try { const v = localStorage.getItem(`${k}:${uid}`) ?? localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
     const dl = get<string[]>("br_downloads"); if (dl) setDownloads(new Set(dl));
     const ss = get<string[]>("br_saved_sessions"); if (ss) setSavedSessions(new Set(ss));
     const fo = get<string[]>("br_following"); if (fo) setFollowing(new Set(fo));
     const bu = get<Buddy[]>("br_buddies"); if (bu) setBuddies(bu);
     const r = get<{ beats: BeatRatingRec[]; users: UserRatingRec[] }>("br_ratings"); if (r) { setBeatRatings(r.beats); setUserRatings(r.users); }
-    setHydrated(true);
-  }, []);
+    // One-time move of old device data (from before accounts) into the first account that signs in here
+    const old = get<Session[]>("br_sessions");
+    if (old?.length) void supabase.from("freestyles").upsert(old.map((x) => ({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public" }))).then(({ error }) => { if (!error) refreshSocial(uid); });
+    for (const k of ["br_sessions", "br_saved_beats", "br_downloads", "br_saved_sessions", "br_following", "br_buddies", "br_ratings"]) localStorage.removeItem(k);
+    setLocalFor(uid);
+  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!hydrated) return;
-    const put = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota */ } };
-    put("br_sessions", mySessions); put("br_saved_beats", [...saved]); put("br_downloads", [...downloads]);
-    put("br_saved_sessions", [...savedSessions]); put("br_following", [...following]); put("br_buddies", buddies);
+    if (!localFor || localFor !== uid) return;
+    const put = (k: string, v: unknown) => { try { localStorage.setItem(`${k}:${localFor}`, JSON.stringify(v)); } catch { /* quota */ } };
+    put("br_downloads", [...downloads]); put("br_saved_sessions", [...savedSessions]); put("br_following", [...following]); put("br_buddies", buddies);
     put("br_ratings", { beats: beatRatings, users: userRatings });
-  }, [hydrated, mySessions, saved, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
+  }, [localFor, uid, downloads, savedSessions, following, buddies, beatRatings, userRatings]);
 
   const role = me?.role ?? "freestyler";
   const mode: Mode = role === "producer" ? "producer" : role === "both" ? modePref : "freestyler";
@@ -290,8 +297,11 @@ export default function BeatRoomApp() {
     },
     audio: { time: aTime, dur: aDur, err: aErr, loading: aLoading, vol: aVol, seek: (t) => { const a = audioRef.current; if (a && Number.isFinite(t)) { a.currentTime = t; setATime(t); } }, setVol: (v) => { setAVol(v); if (audioRef.current) audioRef.current.volume = v; } },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
-    logout: async () => { await supabase.auth.signOut(); localStorage.removeItem("br_profile"); window.location.reload(); },
-    addSession: (s) => setMySessions((x) => (x.some((y) => y.id === s.id) ? x : [s, ...x])),
+    logout: async () => { setCurrent(null); setPlaying(false); setStack([]); await supabase.auth.signOut(); localStorage.removeItem("br_profile"); localStorage.removeItem("br_mode"); window.location.reload(); },
+    addSession: (x) => {
+      setMySessions((l) => (l.some((y) => y.id === x.id) ? l : [x, ...l]));
+      if (uid) void supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public" }).then(({ error }) => { if (error) { console.error("[freestyles]", error); toast("Couldn't save to your account"); } });
+    },
     toast,
     openShare: async () => {
       const url = `https://beatroom.app/u/${me?.username}`;
@@ -352,7 +362,7 @@ export default function BeatRoomApp() {
         )}
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
           {hydrated && uid === null && <AuthScreen />}
-          {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); if (!mySessions.length) setMySessions(MY_SESSIONS.map((x) => ({ ...x, participants: x.participants.map((p) => (p === "Stefano" ? m.name : p)) }))); }} />}
+          {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); }} />}
           {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-x-none pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
