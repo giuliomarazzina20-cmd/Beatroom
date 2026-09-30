@@ -22,4 +22,4 @@
 ## Brief "DESKTOP POLISH + REAL ACCOUNT + REAL BEAT AUDIO"
 - [ ] Step A: real beat audio upload (WAV/MP3, storage, playback, real duration, edit/delete beat, error handling)
 - [ ] Step B: real account everywhere (Record needs sign-in, Record/Profile/Posts/Saved from account)
-- [ ] Step C: desktop layouts (Record, Search, Profile, Posts, Saved, Publish) + full QA + final report
+- [x] Step C (layouts part): desktop layouts (Record, Search, Profile, Posts, Saved, Publish) + full QA + final report
