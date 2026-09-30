@@ -333,7 +333,7 @@ export function BeatDetail({ id }: { id: string }) {
   return (
     <Screen onBack={s.pop}>
       <div className="mx-auto max-w-4xl px-5 pb-40 md:grid md:grid-cols-[260px_minmax(0,1fr)] md:gap-8">
-        <div className="mx-auto aspect-square w-full max-w-[260px]"><Cover index={beatIdx(b)} title={b.title} size="100%" rounded="rounded-3xl" big /></div>
+        <button onClick={() => { if (s.current?.id !== b.id) s.play(b); s.push({ k: "player" }); }} aria-label="Open player" className="press mx-auto block aspect-square w-full max-w-[260px]"><Cover index={beatIdx(b)} title={b.title} size="100%" rounded="rounded-3xl" big /></button>
         <div className="mt-5 min-w-0 md:mt-0">
           <h1 className="line-clamp-2 break-words font-display text-3xl font-bold">{b.title}</h1>
           <ProducerLink b={b} />

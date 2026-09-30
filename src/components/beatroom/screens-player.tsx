@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, SkipBack, SkipForward, Bookmark, Download, Share2, Volume2, Check } from "lucide-react";
-import { BEATS, beatById, durSecs, isDbBeat, producerByName } from "./data";
+import { BEATS, durSecs, isDbBeat, producerByName } from "./data";
 import { useStore } from "./store";
 import { Avatar, Cover, PlayBtn, beatIdx } from "./ui";
 
@@ -101,4 +101,3 @@ export function FullPlayer() {
   );
 }
 
-export { beatById };

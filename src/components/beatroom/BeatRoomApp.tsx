@@ -8,6 +8,7 @@ import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScre
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
 import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
+import { FullPlayer } from "./screens-player";
 import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
 import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
@@ -18,7 +19,7 @@ import { beatById } from "./data";
 import { Avatar } from "./ui";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
-const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live"];
+const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "player"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
@@ -336,6 +337,7 @@ export default function BeatRoomApp() {
       case "end": return <EndScreen sum={s.sum} />;
       case "publish": return <PublishScreen />;
       case "beat": return <BeatDetail id={s.id} />;
+      case "player": return <FullPlayer />;
       case "beatlives": return <BeatLivesScreen />;
     }
   };
@@ -376,8 +378,8 @@ export default function BeatRoomApp() {
 
           {showNav && current && (
             <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] z-30 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-2 pr-3 backdrop-blur animate-fade-up md:inset-x-auto md:right-6 md:w-[420px] lg:bottom-6">
-              <Cover index={beatIdx(current)} title={current.title} size={42} rounded="rounded-lg" />
-              <button onClick={() => store.push({ k: "producer", name: current.producer })} className="min-w-0 flex-1 text-left">
+              <button onClick={() => store.push({ k: "player" })} aria-label="Open player" className="shrink-0"><Cover index={beatIdx(current)} title={current.title} size={42} rounded="rounded-lg" /></button>
+              <button onClick={() => store.push({ k: "player" })} aria-label="Open player" className="min-w-0 flex-1 text-left">
                 <p className="truncate font-display text-sm font-bold">{current.title}</p>
                 <p className="truncate text-xs text-muted-foreground">{current.producer}</p>
               </button>
