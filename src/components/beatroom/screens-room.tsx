@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
 import { ROOM_BEATS, fmt, turnSecs, durSecs } from "./data";
+import { useCamera, CAM_MSG, camHelp } from "./camera";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
@@ -114,7 +115,8 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
   useEffect(() => { if (lsGet(LS.perm)) afterPerm(); else setStep("perm"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = async () => {
     try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      // Permission test only: this temporary stream is closed on purpose; the room opens its own live camera
+      const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user" } });
       st.getTracks().forEach((t) => t.stop());
       lsSet(LS.perm, "1");
       afterPerm();
@@ -285,9 +287,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [secs, setSecs] = useState(0);
   const [muted, setMuted] = useState(false);
   const other = cfg.room ? ps[1] : undefined;
-  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host);
-  const [video, setVideo] = useState(!!cfg.room);
-  useEffect(() => { rtc.setVideoOn(video); }, [video, rtc.local]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [video, setVideo] = useState(true);
+  const cam = useCamera(video);
+  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream);
   useEffect(() => { if (rtc.left && other) s.toast(`${other} left the room`); }, [rtc.left]); // eslint-disable-line react-hooks/exhaustive-deps
   const [beatOn, setBeatOn] = useState(true);
   const [panel, setPanel] = useState(false);
@@ -315,10 +317,16 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const activeName = ps[turn.idx]!;
   const mine = cfg.turnOn && turn.idx === 0;
   const feed = (i: number) => {
-    if (!cfg.room) return <Silhouette />;
-    const st = i === 0 ? rtc.local : rtc.remote;
-    if (st && (i !== 0 || video)) return <VideoEl stream={st} mirror={i === 0} />;
-    return <div className="absolute inset-0 grid place-items-center bg-surface"><div className="flex flex-col items-center gap-2"><Avatar name={ps[i]!} photo={i === 0 ? s.me.photo : s.real(ps[i]!)?.profile.avatar_url ?? null} size={72} /><span className="text-xs text-muted-foreground">{i === 0 ? (rtc.camError ? "Camera not available" : video ? "Starting camera…" : "Camera off") : rtc.left ? "Left the room" : rtc.present.has(ps[i]!) ? "Connecting video…" : "Joining…"}</span></div></div>;
+    if (i === 0) {
+      if (cam.stream) return <VideoEl stream={cam.stream} mirror />;
+    } else {
+      if (!cfg.room) return <Silhouette />;
+      if (rtc.remote && rtc.remoteCam && !rtc.left) return <VideoEl stream={rtc.remote} />;
+    }
+    const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
+      : rtc.left ? "Left the room" : !rtc.present.has(ps[i]!) ? "Joining…" : !rtc.remoteCam ? "Camera off" : rtc.failed ? "Video connection unavailable" : "Connecting video…";
+    return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={i === 0 ? s.me.photo : s.real(ps[i]!)?.profile.avatar_url ?? null} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
+      {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
   const end = () => { const sum: Summary = { cfg, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per }; s.replace({ k: "end", sum }); };
   const n = ps.length;
@@ -459,9 +467,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   );
 }
 
-function VideoEl({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
+export function VideoEl({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
   const r = useRef<HTMLVideoElement>(null);
-  useEffect(() => { if (r.current && r.current.srcObject !== stream) r.current.srcObject = stream; }, [stream]);
+  useEffect(() => { const v = r.current; if (!v) return; if (v.srcObject !== stream) v.srcObject = stream; void v.play().catch(() => {}); }, [stream]);
   return <video ref={r} autoPlay playsInline muted className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
 }
 

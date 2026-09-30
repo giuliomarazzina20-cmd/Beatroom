@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Search, Video, VideoOff, Check, Square } from "lucide-react";
 import { BEATS, fmt, type Beat } from "./data";
 import { useStore } from "./store";
-import { Cover, Wave, BeatRow, beatIdx, Silhouette } from "./ui";
+import { useCamera, CAM_MSG, camHelp } from "./camera";
+import { VideoEl } from "./screens-room";
+import { Cover, Wave, BeatRow, beatIdx } from "./ui";
 
 export function RecScreen() {
   const s = useStore();
   const [phase, setPhase] = useState<"setup" | "rec" | "done">("setup");
   const [video, setVideo] = useState(false);
+  const cam = useCamera(video);
+  const camView = cam.stream ? <VideoEl stream={cam.stream} mirror /> : <div className="absolute inset-0 grid place-items-center p-4 text-center"><div><p className="text-sm text-muted-foreground">{cam.error ? CAM_MSG[cam.error] : "Starting camera…"}</p>{cam.error === "denied" && <p className="mt-1 text-xs text-muted-foreground">{camHelp()}</p>}{cam.error && <button onClick={cam.retry} className="press mt-2 rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button>}</div></div>;
   const [src, setSrc] = useState<"saved" | "explore">("saved");
   const [q, setQ] = useState("");
   const [beat, setBeat] = useState<Beat | null>(BEATS.find((b) => s.saved.has(b.id)) ?? null);
@@ -21,7 +25,7 @@ export function RecScreen() {
       <div className="mx-auto flex min-h-full max-w-xl flex-col items-center px-5 animate-fade-up lg:pt-4">
         <h1 className="self-start pt-2 font-display text-3xl font-bold tracking-tight">Record</h1>
         <div className="relative mt-4 aspect-[3/4] w-full overflow-hidden rounded-3xl border border-border bg-surface">
-          {video ? <Silhouette /> : <div className="absolute inset-0 grid place-items-center"><Wave playing={phase === "rec"} bars={30} tall={80} /></div>}
+          {video ? camView : <div className="absolute inset-0 grid place-items-center"><Wave playing={phase === "rec"} bars={30} tall={80} /></div>}
           <span className={`absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${phase === "rec" ? "bg-primary" : "bg-surface-2"}`}><span className={`h-2 w-2 rounded-full bg-primary-foreground ${phase === "rec" ? "animate-pulse" : ""}`} />{phase === "rec" ? "REC" : "Saved"} {fmt(t)}</span>
           {beat && <span className="absolute bottom-3 left-3 rounded-full bg-background/70 px-3 py-1 text-xs font-semibold backdrop-blur">{beat.title} · {beat.bpm} BPM</span>}
         </div>
@@ -49,7 +53,7 @@ export function RecScreen() {
       <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10 xl:mx-auto xl:max-w-6xl">
         <section>
           <div className="relative mt-6 hidden aspect-video overflow-hidden rounded-2xl border border-border bg-surface lg:block">
-            {video ? <Silhouette /> : <div className="absolute inset-0 grid place-items-center"><Wave playing={false} bars={24} tall={56} /></div>}
+            {video ? camView : <div className="absolute inset-0 grid place-items-center"><Wave playing={false} bars={24} tall={56} /></div>}
             <span className="absolute left-3 top-3 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{video ? "Camera preview" : "Audio only"}</span>
           </div>
           <p className={label}>Video</p>
