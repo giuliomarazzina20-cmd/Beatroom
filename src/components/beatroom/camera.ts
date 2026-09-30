@@ -1,0 +1,65 @@
+import { useEffect, useRef, useState } from "react";
+
+/** Why the camera could not start — each case gets its own message. */
+export type CamError = "unsupported" | "insecure" | "denied" | "notfound" | "busy" | "unknown";
+
+export const CAM_MSG: Record<CamError, string> = {
+  unsupported: "Camera is not supported in this browser.",
+  insecure: "Camera needs a secure (https) connection.",
+  denied: "Camera access is blocked.",
+  notfound: "No camera was found on this device.",
+  busy: "The camera may be in use by another app.",
+  unknown: "Camera couldn't start. Try again.",
+};
+
+export function camHelp(): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua)) return "On iPhone: Settings › Safari › Camera › Allow, then reload Beat Room. If you use the Home Screen app, check Settings › Beat Room.";
+  if (/Android/.test(ua)) return "Tap the lock icon next to the address, open Permissions and allow Camera, then reload.";
+  return "Click the camera or lock icon in the address bar, allow Camera for this site, then reload.";
+}
+
+function classify(e: unknown): CamError {
+  const n = (e as { name?: string })?.name ?? "";
+  if (n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError") return "denied";
+  if (n === "NotFoundError" || n === "DevicesNotFoundError" || n === "OverconstrainedError") return "notfound";
+  if (n === "NotReadableError" || n === "TrackStartError" || n === "AbortError") return "busy";
+  return "unknown";
+}
+
+/**
+ * Live front camera (video only). Keeps the stream open while `on` is true and
+ * stops every track when turned off or unmounted — no LED left on, no duplicates.
+ */
+export function useCamera(on: boolean) {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [error, setError] = useState<CamError | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const cur = useRef<MediaStream | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    setError(null);
+    if (typeof window !== "undefined" && !window.isSecureContext) { setError("insecure"); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { setError("unsupported"); return; }
+    (async () => {
+      let st: MediaStream | null = null;
+      try {
+        st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } });
+      } catch (e) {
+        // Retry with the loosest constraints before giving up (some devices reject facingMode/size)
+        const k = classify(e);
+        if (k === "notfound" || k === "unknown") { try { st = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); } catch (e2) { if (alive) setError(classify(e2)); return; } }
+        else { if (alive) setError(k); return; }
+      }
+      if (!alive) { st.getTracks().forEach((t) => t.stop()); return; }
+      cur.current = st; setStream(st);
+    })();
+    return () => {
+      alive = false;
+      cur.current?.getTracks().forEach((t) => t.stop());
+      cur.current = null; setStream(null);
+    };
+  }, [on, nonce]);
+  return { stream, error, retry: () => setNonce((n) => n + 1) };
+}
