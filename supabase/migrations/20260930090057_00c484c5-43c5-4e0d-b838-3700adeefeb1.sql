@@ -1,0 +1,1 @@
+revoke execute on function public.on_beat_delete() from public, anon, authenticated;

@@ -2,6 +2,8 @@ export type Beat = {
   id: string; title: string; producer: string; bpm: number; genre: string; mood: string; duration: string;
   /** Only for beats published by real accounts (id starts with "db:") */
   cover?: string | null; producerId?: string; description?: string; created?: string; plays?: number; uses?: number; saves?: number;
+  /** Storage path of the real uploaded audio (real beats only) */
+  audioPath?: string | null; mime?: string | null;
 };
 
 export const isDbBeat = (b: Beat) => b.id.startsWith("db:");

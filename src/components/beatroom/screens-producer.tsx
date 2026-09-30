@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, Pencil } from "lucide-react";
+import { AUDIO_ACCEPT, validateAudio, detectDuration, fmtBytes } from "./audio";
 import { supabase } from "@/integrations/supabase/client";
 import { ago } from "./notifications";
 import { producerByName } from "./data";
 import { Bell, Eye, Upload, Monitor, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
 import { BEATS, LIVES, GENRES, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, type Beat } from "./data";
 import { useStore } from "./store";
-import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, useIsDesktop, fileToDataUrl, PlayBtn } from "./ui";
+import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, useIsDesktop, fileToDataUrl, PlayBtn, Sheet } from "./ui";
 import { SessionCard } from "./screens-social";
 
 /** Freestyler / Producer switch, only for accounts with both roles */
@@ -159,62 +160,54 @@ export function PublishScreen() {
   const s = useStore();
   const desk = useIsDesktop();
   const fileRef = useRef<HTMLInputElement>(null);
-  const coverRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [prog, setProg] = useState(0);
-  const [title, setTitle] = useState("");
-  const [cover, setCover] = useState<string | null>(null);
-  const [bpm, setBpm] = useState("90");
-  const [genre, setGenre] = useState("Boom Bap");
-  const [mood, setMood] = useState("");
-  const [desc, setDesc] = useState("");
-  const [dur, setDur] = useState("3:00");
+  const [fileInfo, setFileInfo] = useState<{ mime: string; ext: "wav" | "mp3" } | null>(null);
+  const [fileErr, setFileErr] = useState<string | null>(null);
+  const [secs, setSecs] = useState<number | null>(null);
+  const [stage, setStage] = useState<{ k: "preparing" | "uploading" | "processing"; p?: number | undefined } | null>(null);
+  const [f, setF] = useState<BeatForm>(emptyForm());
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const busy = !!stage;
 
   if (!desk) return (
     <Screen onBack={s.pop}>
       <div className="flex flex-col items-center px-8 pb-40 pt-16 text-center">
         <span className="grid h-20 w-20 place-items-center rounded-full bg-purple/20"><Monitor className="h-9 w-9 text-purple-light" /></span>
         <h1 className="mt-6 font-display text-3xl font-bold">Publish beats from desktop</h1>
-        <p className="mt-3 text-sm text-muted-foreground">Beat publishing is currently available from the desktop version of Beat Room.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Uploading audio files works best on a computer. Open Beat Room on your desktop to publish a beat.</p>
         <button onClick={s.pop} className="press mt-8 w-full max-w-xs rounded-full bg-primary py-3.5 font-semibold text-primary-foreground">Got it</button>
       </div>
     </Screen>
   );
 
-  const pick = (f: File) => {
-    setFile(f); setProg(0);
-    if (!title) setTitle(f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60).toUpperCase());
-    let p = 0; const iv = window.setInterval(() => { p += 7 + Math.random() * 12; if (p >= 100) { p = 100; window.clearInterval(iv); } setProg(p); }, 120);
+  const pick = async (x: File) => {
+    const v = validateAudio(x);
+    if (!v.ok) { setFile(null); setFileInfo(null); setFileErr(v.error); return; }
+    setFileErr(null); setFile(x); setFileInfo(v); setSecs(null);
+    if (!f.title) setF((o) => ({ ...o, title: x.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60).toUpperCase() }));
+    setSecs(await detectDuration(x));
   };
-  const m = /^(\d{1,2}):([0-5]\d)$/.exec(dur.trim());
-  const secs = m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
-  const bpmN = Number(bpm);
-  const errs = { title: !title.trim() ? "Add a title" : null, bpm: !(bpmN >= 40 && bpmN <= 220) ? "BPM between 40 and 220" : null, dur: !(secs >= 10 && secs <= 1200) ? "Use m:ss, e.g. 3:05" : null };
+  const errs = formErrors(f);
   const publish = async () => {
     setTried(true);
-    if (errs.title || errs.bpm || errs.dur || !file || prog < 100) return;
-    setBusy(true);
-    const ok = await s.publishBeat({ title: title.trim(), cover, bpm: Math.round(bpmN), genre, mood, description: desc.trim(), durationSecs: secs, fileName: file.name });
-    setBusy(false);
-    if (ok) { setDone(title.trim()); s.toast("Beat published"); }
+    if (busy || errs.title || errs.bpm || !file || !fileInfo) return;
+    const id = await s.publishBeat({ ...formOut(f), durationSecs: secs ?? 0, file, mime: fileInfo.mime, ext: fileInfo.ext }, (k, p) => setStage({ k, p }));
+    setStage(null);
+    if (id) { setDone(id); s.toast("Beat published"); }
   };
-  const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-sm outline-none focus:border-purple";
-  const label = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
 
   if (done) {
-    const b = BEATS.find((x) => isDbBeat(x) && x.title === done);
+    const b = BEATS.find((x) => x.id === done);
     return (
       <Screen onBack={s.pop}>
         <div className="mx-auto flex max-w-md flex-col items-center px-6 pb-40 pt-12 text-center">
           <span className="grid h-20 w-20 place-items-center rounded-full bg-primary/20"><Check className="h-10 w-10 text-primary" /></span>
           <h1 className="mt-6 font-display text-3xl font-bold">Beat published</h1>
-          <p className="mt-2 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{done}</span> is now visible to everyone on Beat Room.</p>
+          <p className="mt-2 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{b?.title}</span> is now playable by everyone on Beat Room.</p>
           {b && <div className="mt-6 w-full text-left"><BeatRow b={b} pill /></div>}
           <div className="mt-8 flex w-full gap-2">
-            <button onClick={() => { setDone(null); setFile(null); setTitle(""); setCover(null); setDesc(""); setTried(false); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Publish another</button>
+            <button onClick={() => { setDone(null); setFile(null); setFileInfo(null); setF(emptyForm()); setTried(false); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Publish another</button>
             <button onClick={() => s.goTab("profile")} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground">View my beats</button>
           </div>
         </div>
@@ -222,39 +215,112 @@ export function PublishScreen() {
     );
   }
 
+  const stageLabel = stage?.k === "preparing" ? "Preparing…" : stage?.k === "uploading" ? `Uploading… ${Math.round(stage.p ?? 0)}%` : stage?.k === "processing" ? "Processing…" : null;
   return (
-    <Screen onBack={s.pop} title="Publish beat" sub="Your beat becomes available to every freestyler on Beat Room.">
-      <div className="mx-auto grid max-w-5xl gap-8 px-5 pb-40 pt-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <Screen onBack={busy ? () => s.toast("Wait for the upload to finish") : s.pop} title="Publish beat" sub="Your beat becomes playable for every freestyler on Beat Room.">
+      <div className="mx-auto grid max-w-5xl gap-8 px-5 pb-40 pt-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <div className="space-y-4">
-          <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ""; }} />
-          <button onClick={() => fileRef.current?.click()} className={`press flex w-full flex-col items-center gap-2 rounded-3xl border-2 border-dashed p-6 text-center ${tried && !file ? "border-primary" : "border-border"} bg-surface hover:bg-surface-2`}>
+          <input ref={fileRef} type="file" accept={AUDIO_ACCEPT} className="hidden" onChange={(e) => { const x = e.target.files?.[0]; if (x) void pick(x); e.target.value = ""; }} />
+          <button disabled={busy} onClick={() => fileRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const x = e.dataTransfer.files[0]; if (x && !busy) void pick(x); }}
+            className={`press flex w-full flex-col items-center gap-2 rounded-3xl border-2 border-dashed p-6 text-center ${(tried && !file) || fileErr ? "border-primary" : "border-border"} bg-surface hover:bg-surface-2 disabled:opacity-80`}>
             <Upload className="h-7 w-7 text-muted-foreground" />
-            {file ? <><p className="max-w-full truncate font-semibold">{file.name}</p>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-primary transition-all" style={{ width: `${prog}%` }} /></div>
-              <p className="text-xs text-muted-foreground">{prog < 100 ? `Preparing… ${Math.round(prog)}%` : "Ready ✓ · click to replace"}</p></>
-              : <><p className="font-semibold">Choose audio file</p><p className="text-xs text-muted-foreground">MP3, WAV, M4A…</p></>}
+            {file && fileInfo ? <>
+              <p className="max-w-full truncate font-semibold" title={file.name}>{file.name}</p>
+              <p className="text-xs text-muted-foreground">{fileInfo.ext.toUpperCase()} · {fmtBytes(file.size)} · {secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "Reading duration…"}</p>
+              {stage ? <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-primary transition-all" style={{ width: `${stage.k === "uploading" ? stage.p ?? 0 : stage.k === "processing" ? 100 : 3}%` }} /></div>
+                : <p className="text-xs text-muted-foreground">Click or drop to replace</p>}
+            </> : <><p className="font-semibold">Choose or drop an audio file</p><p className="text-xs text-muted-foreground">WAV or MP3 · up to 200 MB</p></>}
           </button>
-          <input ref={coverRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) fileToDataUrl(f, 480).then(setCover).catch(() => s.toast("Invalid image")); e.target.value = ""; }} />
-          <button onClick={() => coverRef.current?.click()} className="press relative mx-auto block aspect-square w-full overflow-hidden rounded-3xl border border-border bg-surface">
-            {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground"><ImagePlus className="h-7 w-7" />Add cover (optional)</span>}
-          </button>
+          {fileErr && <p className="text-sm text-primary">{fileErr}</p>}
+          {stageLabel && <p className="text-center text-sm font-semibold text-purple-light">{stageLabel}</p>}
+          <CoverPicker cover={f.cover} onChange={(c) => setF({ ...f, cover: c })} />
         </div>
         <div className="space-y-4">
-          <label className="block"><span className={label}>Beat title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="BLUE ROOM" className={input} />{tried && errs.title && <span className="mt-1 block text-xs text-primary">{errs.title}</span>}</label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block"><span className={label}>BPM</span><input value={bpm} inputMode="numeric" onChange={(e) => setBpm(e.target.value.replace(/\D/g, ""))} className={input} />{tried && errs.bpm && <span className="mt-1 block text-xs text-primary">{errs.bpm}</span>}</label>
-            <label className="block"><span className={label}>Duration</span><input value={dur} onChange={(e) => setDur(e.target.value)} placeholder="3:00" className={input} />{tried && errs.dur && <span className="mt-1 block text-xs text-primary">{errs.dur}</span>}</label>
-          </div>
-          <div><span className={label}>Genre</span><div className="mt-2 flex flex-wrap gap-2">{PUB_GENRES.map((g) => <button key={g} onClick={() => setGenre(g)} className={`press rounded-full border px-3 py-1.5 text-sm ${genre === g ? "border-primary bg-primary/15" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
-          <div><span className={label}>Mood <span className="normal-case tracking-normal">(optional)</span></span><div className="mt-2 flex flex-wrap gap-2">{MOODS.map((g) => <button key={g} onClick={() => setMood(mood === g ? "" : g)} className={`press rounded-full border px-3 py-1.5 text-sm ${mood === g ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
-          <label className="block"><span className={label}>Description <span className="normal-case tracking-normal">(optional)</span></span><textarea value={desc} maxLength={280} onChange={(e) => setDesc(e.target.value)} rows={3} className={`${input} resize-none`} /></label>
-          {tried && !file && <p className="text-sm text-primary">Choose an audio file first.</p>}
-          <button disabled={busy || (!!file && prog < 100)} onClick={publish} className="press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-60">{busy ? "Publishing…" : "Publish beat"}</button>
-          <p className="text-center text-[11px] text-muted-foreground">Prototype: the audio file stays on your computer, only the beat details are published.</p>
+          <BeatFields f={f} setF={setF} tried={tried} />
+          {tried && !file && !fileErr && <p className="text-sm text-primary">Choose a WAV or MP3 file first.</p>}
+          <button disabled={busy} onClick={publish} className="press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-60">{stageLabel ?? "Publish beat"}</button>
         </div>
       </div>
     </Screen>
   );
+}
+
+type BeatForm = { title: string; cover: string | null; bpm: string; genre: string; mood: string; desc: string };
+const emptyForm = (): BeatForm => ({ title: "", cover: null, bpm: "90", genre: "Boom Bap", mood: "", desc: "" });
+const formErrors = (f: BeatForm) => ({ title: !f.title.trim() ? "Add a title" : null, bpm: !(Number(f.bpm) >= 40 && Number(f.bpm) <= 220) ? "BPM between 40 and 220" : null });
+const formOut = (f: BeatForm) => ({ title: f.title.trim(), cover: f.cover, bpm: Math.round(Number(f.bpm)), genre: f.genre, mood: f.mood, description: f.desc.trim() });
+const inputCls = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-sm outline-none focus:border-purple";
+const labelCls = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
+
+function CoverPicker({ cover, onChange }: { cover: string | null; onChange: (c: string | null) => void }) {
+  const s = useStore();
+  const ref = useRef<HTMLInputElement>(null);
+  return <>
+    <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => { const x = e.target.files?.[0]; if (x) fileToDataUrl(x, 480).then(onChange).catch(() => s.toast("Invalid image")); e.target.value = ""; }} />
+    <button onClick={() => ref.current?.click()} className="press relative mx-auto block aspect-square w-full max-w-[340px] overflow-hidden rounded-3xl border border-border bg-surface">
+      {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground"><ImagePlus className="h-7 w-7" />Add cover (optional)</span>}
+    </button>
+  </>;
+}
+
+function BeatFields({ f, setF, tried }: { f: BeatForm; setF: (f: BeatForm) => void; tried: boolean }) {
+  const e = formErrors(f);
+  return <>
+    <label className="block"><span className={labelCls}>Beat title</span><input value={f.title} maxLength={60} onChange={(x) => setF({ ...f, title: x.target.value })} placeholder="BLUE ROOM" className={inputCls} />{tried && e.title && <span className="mt-1 block text-xs text-primary">{e.title}</span>}</label>
+    <label className="block max-w-[180px]"><span className={labelCls}>BPM</span><input value={f.bpm} inputMode="numeric" onChange={(x) => setF({ ...f, bpm: x.target.value.replace(/\D/g, "") })} className={inputCls} />{tried && e.bpm && <span className="mt-1 block text-xs text-primary">{e.bpm}</span>}</label>
+    <div><span className={labelCls}>Genre</span><div className="mt-2 flex flex-wrap gap-2">{PUB_GENRES.map((g) => <button key={g} onClick={() => setF({ ...f, genre: g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.genre === g ? "border-primary bg-primary/15" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
+    <div><span className={labelCls}>Mood <span className="normal-case tracking-normal">(optional)</span></span><div className="mt-2 flex flex-wrap gap-2">{MOODS.map((g) => <button key={g} onClick={() => setF({ ...f, mood: f.mood === g ? "" : g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.mood === g ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
+    <label className="block"><span className={labelCls}>Description <span className="normal-case tracking-normal">(optional)</span></span><textarea value={f.desc} maxLength={280} onChange={(x) => setF({ ...f, desc: x.target.value })} rows={3} className={`${inputCls} resize-none`} /></label>
+  </>;
+}
+
+function BeatPlayer({ b }: { b: Beat }) {
+  const s = useStore();
+  const cur = s.current?.id === b.id;
+  const on = cur && s.playing;
+  if (!isDbBeat(b)) return <div className="mt-4 flex items-center gap-3"><PlayBtn on={on} onClick={() => s.play(b)} size={52} /><span className="text-xs text-muted-foreground">Preview</span></div>;
+  const unavailable = !b.audioPath || (cur && s.audio.err);
+  const m = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  return (
+    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-border bg-surface p-3">
+      <PlayBtn on={on} onClick={() => (unavailable ? s.toast("Audio unavailable") : s.play(b))} size={48} />
+      {unavailable ? <p className="text-sm font-semibold text-primary">Audio unavailable</p> : <>
+        <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{cur ? m(s.audio.time) : "0:00"}</span>
+        <input type="range" aria-label="Seek" disabled={!cur} min={0} max={cur ? s.audio.dur || 0 : 0} step={0.1} value={cur ? s.audio.time : 0} onChange={(e) => s.audio.seek(Number(e.target.value))} className="h-1 min-w-0 flex-1 accent-primary" />
+        <span className="w-10 text-xs tabular-nums text-muted-foreground">{cur && s.audio.dur ? m(s.audio.dur) : b.duration}</span>
+        <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={s.audio.vol} onChange={(e) => s.audio.setVol(Number(e.target.value))} className="hidden h-1 w-20 accent-purple md:block" />
+        {cur && s.audio.loading && s.playing && <span className="text-[11px] text-muted-foreground">Loading…</span>}
+      </>}
+    </div>
+  );
+}
+
+function ManageBeat({ b }: { b: Beat }) {
+  const s = useStore();
+  const [edit, setEdit] = useState(false);
+  const [del, setDel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState<BeatForm>({ title: b.title, cover: b.cover ?? null, bpm: String(b.bpm), genre: b.genre, mood: b.mood, desc: b.description ?? "" });
+  return <>
+    <div className="mt-3 flex gap-2">
+      <button onClick={() => setEdit(true)} className="press flex items-center gap-1.5 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold"><Pencil className="h-4 w-4" />Edit beat</button>
+      <button onClick={() => setDel(true)} className="press flex items-center gap-1.5 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold text-primary"><Trash2 className="h-4 w-4" />Delete</button>
+    </div>
+    {edit && <Sheet title="Edit beat" onClose={() => setEdit(false)}>
+      <div className="space-y-4">
+        <div className="mx-auto w-40"><CoverPicker cover={f.cover} onChange={(c) => setF({ ...f, cover: c })} /></div>
+        <BeatFields f={f} setF={setF} tried />
+        <p className="text-xs text-muted-foreground">The audio file stays the same.</p>
+        <button disabled={busy} onClick={async () => { const e = formErrors(f); if (e.title || e.bpm) return; setBusy(true); const ok = await s.updateBeat(b.id, formOut(f)); setBusy(false); if (ok) setEdit(false); }} className="press w-full rounded-full bg-primary py-3.5 font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Saving…" : "Save changes"}</button>
+      </div>
+    </Sheet>}
+    {del && <Sheet title="Delete this beat?" onClose={() => setDel(false)}>
+      <p className="text-sm text-muted-foreground">The beat, its audio file, ratings and comments will be removed for everyone. This can't be undone.</p>
+      <button disabled={busy} onClick={async () => { setBusy(true); const ok = await s.deleteBeat(b); setBusy(false); if (ok) { setDel(false); s.pop(); } }} className="press mt-4 w-full rounded-full bg-primary py-3.5 font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Deleting…" : "Delete beat"}</button>
+      <button onClick={() => setDel(false)} className="press mt-2 w-full rounded-full bg-surface-2 py-3.5 font-semibold">Cancel</button>
+    </Sheet>}
+  </>;
 }
 
 export function BeatDetail({ id }: { id: string }) {
@@ -262,7 +328,6 @@ export function BeatDetail({ id }: { id: string }) {
   const b = beatById(id);
   const st = beatStats(b);
   const r = s.beatRating(b);
-  const on = s.current?.id === b.id && s.playing;
   const sessions = SAVED_SESSIONS.slice(0, isDbBeat(b) ? 0 : 3).map((x, i) => ({ ...x, id: `${b.id}-s${i}`, beat: b.id }));
   const mine = [...s.mySessions.filter((x) => x.beat === b.id && x.visibility !== "private"), ...sessions];
   return (
@@ -282,8 +347,9 @@ export function BeatDetail({ id }: { id: string }) {
           </div>
           {isDbBeat(b) && r.count > 0 && <div className="mt-3 space-y-1 rounded-2xl border border-border bg-surface p-3">{s.beatDist(b).map((d) => (
             <div key={d.v} className="flex items-center gap-2 text-[11px] tabular-nums"><span className="w-6">{d.v}★</span><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-primary" style={{ width: `${d.total ? (d.n / d.total) * 100 : 0}%` }} /></div><span className="w-9 text-right text-muted-foreground">{d.total ? Math.round((d.n / d.total) * 100) : 0}%</span></div>))}</div>}
-          <div className="mt-4 flex items-center gap-3">
-            <PlayBtn on={on} onClick={() => s.play(b)} size={52} />
+          <BeatPlayer b={b} />
+          {isDbBeat(b) && b.producerId && b.producerId === s.me.id && <ManageBeat b={b} />}
+          <div className="mt-3 flex items-center gap-3">
             <button onClick={() => s.toggleSave(b)} className={`press flex-1 rounded-full py-3 font-semibold ${s.saved.has(b.id) ? "bg-surface-2" : "bg-primary text-primary-foreground"}`}>{s.saved.has(b.id) ? "Saved" : "Save beat"}</button>
           </div>
           {isDbBeat(b) ? <BeatComments beatId={b.id.slice(3)} /> : <p className="mt-8 rounded-2xl border border-border bg-surface p-4 text-sm text-muted-foreground">Comments are available on beats published by Beat Room producers.</p>}

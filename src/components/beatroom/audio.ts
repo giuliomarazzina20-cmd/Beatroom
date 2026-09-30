@@ -1,0 +1,67 @@
+import { supabase } from "@/integrations/supabase/client";
+
+export const AUDIO_BUCKET = "beat-audio";
+export const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
+export const AUDIO_ACCEPT = "audio/wav,audio/x-wav,audio/wave,audio/mpeg,.wav,.mp3";
+
+const WAV_MIME = ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"];
+const MP3_MIME = ["audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg-3"];
+
+/** Returns the canonical MIME + extension, or an error message. Checks extension AND browser MIME. */
+export function validateAudio(f: File): { ok: true; mime: string; ext: "wav" | "mp3" } | { ok: false; error: string } {
+  const ext = f.name.toLowerCase().split(".").pop();
+  const t = f.type.toLowerCase();
+  if (ext === "wav" && (!t || WAV_MIME.includes(t))) return size(f) ?? { ok: true, mime: "audio/wav", ext: "wav" };
+  if (ext === "mp3" && (!t || MP3_MIME.includes(t))) return size(f) ?? { ok: true, mime: "audio/mpeg", ext: "mp3" };
+  return { ok: false, error: "Unsupported audio format. Upload a WAV or MP3 file." };
+}
+function size(f: File) {
+  return f.size > MAX_AUDIO_BYTES ? { ok: false as const, error: "This file is too large. Maximum size is 200 MB." } : null;
+}
+
+export const fmtBytes = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Reads real duration from the file's metadata; null if the browser can't decode it. */
+export function detectDuration(f: File): Promise<number | null> {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(f);
+    const a = new Audio();
+    const done = (v: number | null) => { URL.revokeObjectURL(url); res(v); };
+    a.preload = "metadata";
+    a.onloadedmetadata = () => done(Number.isFinite(a.duration) && a.duration > 0 ? Math.round(a.duration) : null);
+    a.onerror = () => done(null);
+    setTimeout(() => done(null), 8000);
+    a.src = url;
+  });
+}
+
+/** Streams the file to storage with real progress (the file is not read into memory). */
+export async function uploadAudio(path: string, f: File, mime: string, onProgress: (p: number) => void): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Not signed in");
+  const url = `${import.meta.env['VITE_SUPABASE_URL']}/storage/v1/object/${AUDIO_BUCKET}/${path}`;
+  await new Promise<void>((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.setRequestHeader("Authorization", `Bearer ${token}`);
+    x.setRequestHeader("apikey", import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] as string);
+    x.setRequestHeader("Content-Type", mime);
+    x.setRequestHeader("x-upsert", "false");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress((e.loaded / e.total) * 100); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(`Upload failed (${x.status}): ${x.responseText}`)));
+    x.onerror = () => reject(new Error("Network error during upload"));
+    x.send(f);
+  });
+}
+
+const cache = new Map<string, { url: string; exp: number }>();
+/** Signed playback URL (bucket is private; any signed-in user may read). */
+export async function audioUrl(path: string): Promise<string | null> {
+  const c = cache.get(path);
+  if (c && c.exp > Date.now()) return c.url;
+  const { data, error } = await supabase.storage.from(AUDIO_BUCKET).createSignedUrl(path, 60 * 60 * 6);
+  if (error || !data) { console.error("[audio] signed URL failed", path, error); return null; }
+  cache.set(path, { url: data.signedUrl, exp: Date.now() + 1000 * 60 * 60 * 5 });
+  return data.signedUrl;
+}
