@@ -102,7 +102,7 @@ export function SearchScreen() {
             {tab === "c" && <Ranking />}
           </div>
         </div>
-        <aside className="mt-4 hidden self-start rounded-3xl border border-border bg-surface/50 p-4 lg:block">
+        <aside className="mt-4 hidden self-start rounded-3xl border border-border bg-surface/50 p-4 lg:sticky lg:top-4 lg:block lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto no-scrollbar">
           <h2 className="mb-3 font-display text-lg font-bold">Leaderboard</h2>
           <Ranking />
         </aside>
@@ -191,7 +191,7 @@ function MockUserProfile({ name }: { name: string }) {
         </div>
       </div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Releases</h2>
-      <div className="grid grid-cols-1 gap-2 px-4 pb-40 lg:grid-cols-2">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 lg:grid-cols-2 2xl:grid-cols-3">{sessions.map((x) => <SessionCard key={x.id} s={x} />)}</div>
     </Screen>
   );
 }
@@ -238,7 +238,7 @@ export function SessionCard({ s: x }: { s: Session }) {
     <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
       <button onClick={() => s.push({ k: "session", s: x })} className="press relative"><Cover index={beatIdx(b) + 3} title={b.title} size={56} /><span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
       <button onClick={() => s.push({ k: "session", s: x })} className="min-w-0 flex-1 text-left">
-        <p className="truncate font-semibold" title={x.title}>{x.title}</p>
+        <p className="line-clamp-1 break-all font-semibold" title={x.title}>{x.title}</p>
         <p className="truncate text-xs text-muted-foreground">{x.visibility === "private" && <Lock className="mr-1 inline h-3 w-3 align-[-1px]" />}{x.participants.join(", ")} · {b.title}</p>
         <p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p>
       </button>
@@ -298,14 +298,14 @@ export function ProfileScreen() {
         </div>
         <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold lg:mt-0 lg:py-3">Edit profile</button>
       </div>
-      <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-10 lg:max-w-lg">
-        {(P ? ["Beats", "Activity", "Saved"] : ["Releases", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
+      <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-6 lg:max-w-lg">
+        {(P ? ["Beats", "Activity", "Saved"] : ["Posts", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
       </div>
-      <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 2xl:grid-cols-3 [&>p]:col-span-full">
         {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
         {P && t === 1 && (act.length ? act.map((n) => <button key={n.id} onClick={() => { const to = notifTarget(n); if (to) s.push(to); }} className="press rounded-2xl border border-border bg-surface px-4 py-3 text-left text-sm">{n.body}</button>) : <p className="px-1 text-sm text-muted-foreground">No activity yet. Ratings, saves, uses and comments on your beats show up here.</p>)}
         {P && t === 2 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
-        {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No releases yet. Save a freestyle as public.</p>)}
+        {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.goTab("rec")} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Record a freestyle</button></div>)}
         {!P && t === 1 && (
           <>
             {privs.length > 0 && <>

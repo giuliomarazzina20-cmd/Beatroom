@@ -46,8 +46,12 @@ export function RecScreen() {
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Record</h1>
       <p className="text-muted-foreground">Freestyle. Listen back. Improve.</p>
-      <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
+      <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10 xl:mx-auto xl:max-w-6xl">
         <section>
+          <div className="relative mt-6 hidden aspect-video overflow-hidden rounded-2xl border border-border bg-surface lg:block">
+            {video ? <Silhouette /> : <div className="absolute inset-0 grid place-items-center"><Wave playing={false} bars={24} tall={56} /></div>}
+            <span className="absolute left-3 top-3 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{video ? "Camera preview" : "Audio only"}</span>
+          </div>
           <p className={label}>Video</p>
           <div className="grid grid-cols-2 gap-2">
             {[{ v: true, l: "Video ON", I: Video }, { v: false, l: "Video OFF", I: VideoOff }].map(({ v, l, I }) => (
@@ -65,7 +69,7 @@ export function RecScreen() {
           </div>
           {cta("mt-6 hidden lg:block")}
         </section>
-        <section ref={listRef} className="scroll-mt-4">
+        <section ref={listRef} className="scroll-mt-4 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:flex-col">
           <p className={label}>Beat selection</p>
           <div className="flex rounded-full bg-surface p-1 text-sm font-semibold">
             {([["saved", "Saved"], ["explore", "Explore"]] as const).map(([k, l]) => <button key={k} onClick={() => setSrc(k)} className={`flex-1 rounded-full py-2 ${src === k ? "bg-foreground text-background" : "text-muted-foreground"}`}>{l}</button>)}
@@ -73,7 +77,7 @@ export function RecScreen() {
           {src === "explore" && (
             <div className="mt-3 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3"><Search className="h-5 w-5 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search beats, producers, genres" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" /></div>
           )}
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-4 no-scrollbar">
             <button onClick={() => setBeat(null)} className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${!beat ? "border-purple" : "border-border"}`}><span className="flex-1 font-semibold">No beat (a cappella)</span>{!beat && <Check className="h-5 w-5 text-purple-light" />}</button>
             {list.map((b) => <BeatRow key={b.id} b={b} pill selected={beat?.id === b.id} onSelect={() => setBeat(b)} />)}
             {src === "saved" && list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No saved beats. Try “Explore”.</p>}
