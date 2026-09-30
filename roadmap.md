@@ -18,3 +18,8 @@
 - [x] Step 1: forgot/reset password, Sign out in Profile → Account, beat comments (+ notification), producer link on beat page, mode switch only top-left of Profile, real producer Activity
 - [x] Step 2: real-time room presence + real 1-to-1 video (video only, mic later)
 - [x] Step 3: iPhone room review (beat sheet, chat, tiles), full signed-in tests, final report
+
+## Brief "DESKTOP POLISH + REAL ACCOUNT + REAL BEAT AUDIO"
+- [ ] Step A: real beat audio upload (WAV/MP3, storage, playback, real duration, edit/delete beat, error handling)
+- [ ] Step B: real account everywhere (Record needs sign-in, Record/Profile/Posts/Saved from account)
+- [ ] Step C: desktop layouts (Record, Search, Profile, Posts, Saved, Publish) + full QA + final report
