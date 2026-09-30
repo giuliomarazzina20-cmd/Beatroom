@@ -48,19 +48,23 @@ export function useLobby(username: string | undefined): Lobby {
   };
 }
 
-type Signal = { from: string; to: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit };
+type Signal = { from: string; to: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean };
 
 /**
- * Room presence + 1-to-1 video (no audio yet). The host creates the offer when
- * the other person shows up in the room; signaling goes over a broadcast channel.
+ * Room presence + 1-to-1 video (no audio yet). The camera stream comes from useCamera
+ * (owned by the room screen); here it is only attached to the peer connection with
+ * replaceTrack, so toggling the camera never renegotiates or closes the call.
  */
-export function useRoom(room: string | undefined, me: string, other: string | undefined, host: boolean) {
-  const [local, setLocal] = useState<MediaStream | null>(null);
+export function useRoom(room: string | undefined, me: string, other: string | undefined, host: boolean, local: MediaStream | null) {
   const [remote, setRemote] = useState<MediaStream | null>(null);
+  const [remoteCam, setRemoteCam] = useState(true);
   const [present, setPresent] = useState<Set<string>>(new Set());
   const [left, setLeft] = useState(false);
-  const [camError, setCamError] = useState(false);
-  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const [failed, setFailed] = useState(false);
+  const senderRef = useRef<RTCRtpSender | null>(null);
+  const sigRef = useRef<((s: Omit<Signal, "from" | "to">) => void) | null>(null);
+  const localRef = useRef(local);
+  localRef.current = local;
   useEffect(() => {
     if (!room || !other) return;
     let cleanup = () => {};
@@ -68,54 +72,59 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     return () => { clearTimeout(t); cleanup(); };
     function start() {
     let alive = true, seen = false, offered = false;
-    let stream: MediaStream | null = null;
     const pending: RTCIceCandidateInit[] = [];
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    pcRef.current = pc;
+    const tr = pc.addTransceiver("video", { direction: "sendrecv" });
+    senderRef.current = tr.sender;
+    const lt = localRef.current?.getVideoTracks()[0];
+    if (lt) void tr.sender.replaceTrack(lt);
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
     const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
+    sigRef.current = sig;
     pc.onicecandidate = (e) => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
-    pc.ontrack = (e) => { if (alive) setRemote(e.streams[0] ?? new MediaStream([e.track])); };
-    const ready = (async () => {
-      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }); }
-      catch { if (alive) setCamError(true); }
-      if (!alive) { stream?.getTracks().forEach((t) => t.stop()); return; }
-      if (stream) { setLocal(stream); stream.getTracks().forEach((t) => pc.addTrack(t, stream!)); }
-      else pc.addTransceiver("video", { direction: "recvonly" });
-    })();
+    pc.ontrack = (e) => { if (alive) { setRemote(e.streams[0] ?? new MediaStream([e.track])); setFailed(false); } };
+    pc.onconnectionstatechange = () => { if (alive && pc.connectionState === "failed") setFailed(true); };
     const offer = async () => {
       if (offered) return; offered = true;
-      await ready;
-      const o = await pc.createOffer(); await pc.setLocalDescription(o); sig({ sdp: o });
+      try { const o = await pc.createOffer(); await pc.setLocalDescription(o); sig({ sdp: o }); } catch (e) { console.warn("[room] offer", e); setFailed(true); }
     };
     c.on("presence", { event: "sync" }, () => {
       const keys = new Set(Object.keys(c.presenceState()));
       setPresent(keys);
-      if (keys.has(other2)) { seen = true; setLeft(false); if (host) void offer(); }
+      if (keys.has(other2)) { seen = true; setLeft(false); sig({ cam: !!localRef.current }); if (host) void offer(); }
       else if (seen) { setLeft(true); setRemote(null); }
     }).on("broadcast", { event: "signal" }, async ({ payload }) => {
       const p = payload as Signal;
       if (p.to !== me || p.from !== other) return;
       try {
+        if (typeof p.cam === "boolean") setRemoteCam(p.cam);
         if (p.sdp) {
-          await ready;
           await pc.setRemoteDescription(p.sdp);
           while (pending.length) await pc.addIceCandidate(pending.shift()!);
-          if (p.sdp.type === "offer") { const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig({ sdp: a }); }
+          if (p.sdp.type === "offer") {
+            const rt = pc.getTransceivers()[0];
+            if (rt) { rt.direction = "sendrecv"; senderRef.current = rt.sender; const l = localRef.current?.getVideoTracks()[0]; if (l) await rt.sender.replaceTrack(l); }
+            const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig({ sdp: a });
+          }
         } else if (p.ice) {
           if (pc.remoteDescription) await pc.addIceCandidate(p.ice); else pending.push(p.ice);
         }
       } catch (e) { console.warn("[room] signal", e); }
     }).subscribe((st) => { if (st === "SUBSCRIBED") void c.track({ at: Date.now() }); });
+    const failT = window.setTimeout(() => { if (alive && seen && pc.connectionState !== "connected") setFailed(true); }, 25000);
     return () => {
-      alive = false;
+      alive = false; clearTimeout(failT);
       void c.untrack().finally(() => supabase.removeChannel(c));
-      pc.close(); pcRef.current = null;
-      stream?.getTracks().forEach((t) => t.stop());
+      pc.close(); senderRef.current = null; sigRef.current = null;
     };
     }
   }, [room, me, other, host]);
-  const setVideoOn = useCallback((on: boolean) => { local?.getVideoTracks().forEach((t) => (t.enabled = on)); }, [local]);
-  return { local, remote, present, left, camError, setVideoOn, connected: !!remote };
+  // Camera on/off: swap the outgoing track without renegotiating, and tell the other side
+  useEffect(() => {
+    const t = local?.getVideoTracks()[0] ?? null;
+    void senderRef.current?.replaceTrack(t).catch(() => {});
+    sigRef.current?.({ cam: !!t });
+  }, [local]);
+  return { remote, remoteCam, present, left, failed, connected: !!remote };
 }
