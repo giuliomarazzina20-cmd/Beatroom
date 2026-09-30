@@ -262,6 +262,7 @@ export function ProfileScreen() {
   const hours = mins >= 60 ? `${Math.floor(mins / 60)} h` : `${mins} min`;
   const P = s.mode === "producer";
   const [settings, setSettings] = useState(false);
+  const [roleBusy, setRoleBusy] = useState(false);
   const act = s.notifs.filter((n) => ["beat_rating", "beat_used", "saved_beat", "beat_comment"].includes(n.type)).slice(0, 12);
   const mb = s.myBeats;
   const pUses = mb.reduce((a, b) => a + beatStats(b).uses, 0);
@@ -277,6 +278,23 @@ export function ProfileScreen() {
       </div>
       {settings && <Sheet onClose={() => setSettings(false)} title="Account">
         <p className="text-sm text-muted-foreground">Signed in as <span className="text-foreground">@{s.me.username}</span></p>
+        <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Account role</p>
+          <p className="mt-1 font-display text-lg font-bold">{ROLE_LABEL[s.me.role ?? "freestyler"]}</p>
+          {(s.me.role ?? "freestyler") !== "both" ? (
+            <>
+              <p className="mt-1 text-xs text-muted-foreground">{s.me.role === "producer" ? "Add Freestyler mode to join Beat Rooms and post freestyles." : "Add Producer mode to get Analytics, Publish beat and producer stats."}</p>
+              <button disabled={roleBusy} onClick={async () => {
+                setRoleBusy(true);
+                const target = s.me.role === "producer" ? "freestyler" : "producer";
+                const ok = await s.setMe({ ...s.me, role: "both" });
+                setRoleBusy(false);
+                if (ok) { s.setMode(target); s.toast(target === "producer" ? "Producer mode added" : "Freestyler mode added"); setSettings(false); }
+                else s.toast("Couldn't change your role. Try again.");
+              }} className="press glow-red mt-3 w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60">{roleBusy ? "…" : s.me.role === "producer" ? "Add Freestyler mode" : "Add Producer mode"}</button>
+            </>
+          ) : <p className="mt-1 text-xs text-muted-foreground">You have both modes. Use the switch at the top left of your profile. To change role, open Edit profile.</p>}
+        </div>
         <button onClick={() => { setSettings(false); s.push({ k: "edit" }); }} className="press mt-4 w-full rounded-full bg-surface-2 py-3 font-semibold">Edit profile</button>
         <button onClick={() => s.logout()} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground"><LogOut className="h-4 w-4" />Sign out</button>
         <p className="mt-3 text-center text-xs text-muted-foreground">Your profile, beats and follows stay saved. Sign in again anytime.</p>
