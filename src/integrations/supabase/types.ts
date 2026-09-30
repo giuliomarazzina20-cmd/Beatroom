@@ -253,6 +253,7 @@ export type Database = {
           created_at: string
           entity_id: string | null
           id: string
+          pushed_at: string | null
           read: boolean
           recipient_id: string
           title: string
@@ -264,6 +265,7 @@ export type Database = {
           created_at?: string
           entity_id?: string | null
           id?: string
+          pushed_at?: string | null
           read?: boolean
           recipient_id: string
           title: string
@@ -275,6 +277,7 @@ export type Database = {
           created_at?: string
           entity_id?: string | null
           id?: string
+          pushed_at?: string | null
           read?: boolean
           recipient_id?: string
           title?: string
@@ -336,6 +339,48 @@ export type Database = {
         }
         Relationships: []
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          is_active: boolean
+          last_used_at: string | null
+          p256dh: string
+          platform: string | null
+          updated_at: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          is_active?: boolean
+          last_used_at?: string | null
+          p256dh: string
+          platform?: string | null
+          updated_at?: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          is_active?: boolean
+          last_used_at?: string | null
+          p256dh?: string
+          platform?: string | null
+          updated_at?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       saved_beats: {
         Row: {
           beat_key: string
@@ -383,6 +428,16 @@ export type Database = {
       }
       record_beat_play: { Args: { _beat: string }; Returns: undefined }
       record_beat_use: { Args: { _beat: string }; Returns: undefined }
+      register_push: {
+        Args: {
+          _auth: string
+          _endpoint: string
+          _p256dh: string
+          _platform: string
+          _ua: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       user_role: "freestyler" | "producer" | "both"
