@@ -16,5 +16,5 @@
 
 ## Next update (brief "NEXT UPDATE") — 3 steps
 - [x] Step 1: forgot/reset password, Sign out in Profile → Account, beat comments (+ notification), producer link on beat page, mode switch only top-left of Profile, real producer Activity
-- [ ] Step 2: real-time room presence + real 1-to-1 video (video only, mic later)
+- [x] Step 2: real-time room presence + real 1-to-1 video (video only, mic later)
 - [ ] Step 3: iPhone room review (beat sheet, chat, tiles), full signed-in tests, final report

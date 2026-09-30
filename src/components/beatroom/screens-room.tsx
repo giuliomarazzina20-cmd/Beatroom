@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
 import { ROOM_BEATS, fmt, turnSecs, durSecs } from "./data";
 import { useStore, type SessionCfg, type Summary } from "./store";
+import { useRoom } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 const LS = { perm: "br_perm_ok" };
@@ -108,7 +109,7 @@ export function BuddiesScreen() {
 export function Preflight({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
   const [step, setStep] = useState<"perm" | "denied" | "hp" | null>(null);
-  const next = () => s.replace(cfg.mode === "random" ? { k: "random", cfg } : { k: "waiting", cfg });
+  const next = () => s.replace(cfg.mode === "random" ? { k: "random", cfg } : cfg.room && !cfg.host ? { k: "call", cfg } : { k: "waiting", cfg });
   const afterPerm = () => setStep("hp");
   useEffect(() => { if (lsGet(LS.perm)) afterPerm(); else setStep("perm"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = async () => {
@@ -191,6 +192,55 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
 
 export function WaitingScreen({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
+  const realInv = cfg.invited.filter((n) => s.real(n));
+  if (realInv.length) return <RealWaiting cfg={cfg} real={realInv} />;
+  return <MockWaiting cfg={cfg} />;
+}
+
+/** Real Buddies: send invites over the lobby, first one who joins enters the room. */
+function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
+  const s = useStore();
+  const room = useMemo(() => crypto.randomUUID(), []);
+  const [st, setSt] = useState<Record<string, "sent" | "in" | "no" | "off">>(() => Object.fromEntries(cfg.invited.map((n) => [n, real.includes(n) ? (s.lobby.online.has(n) ? "sent" : "off") : "no"])));
+  const [chosen, setChosen] = useState<string | null>(null);
+  useEffect(() => {
+    real.forEach((n) => s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }));
+    const off = s.lobby.onReply((r) => {
+      if (r.room !== room) return;
+      setSt((x) => ({ ...x, [r.from]: r.ok ? "in" : "no" }));
+      if (r.ok) setChosen((c) => c ?? r.from);
+    });
+    return off;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // resend once the lobby is connected, in case the first send was too early
+  useEffect(() => { const t = setTimeout(() => real.forEach((n) => { if (!chosen) s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }); }), 1500); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cancel = () => { real.forEach((n) => s.lobby.cancelInvite(n, room)); s.pop(); };
+  const go = (who: string) => { real.filter((n) => n !== who).forEach((n) => s.lobby.cancelInvite(n, room)); s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
+  useEffect(() => { if (!chosen) return; const t = setTimeout(() => go(chosen), 900); return () => clearTimeout(t); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allNo = !chosen && Object.values(st).every((v) => v === "no");
+  const label = { sent: "Invite sent", in: "Joined", no: "Not joined", off: "Offline · invite sent" } as const;
+  return (
+    <div className="absolute inset-0 z-20 flex flex-col items-center overflow-x-hidden bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
+      <div className="mt-2 flex w-full"><button onClick={cancel} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
+      <div className="mt-6 scale-75"><LoaderLogo /></div>
+      <p className="font-display text-2xl font-bold">{chosen ? `${chosen} joined` : allNo ? "Nobody joined" : "Waiting for your Buddies…"}</p>
+      <p className="text-sm text-muted-foreground">{chosen ? "Opening the room…" : "They get the invite in the app right now"}</p>
+      <div className="no-scrollbar mt-5 w-full flex-1 space-y-2 overflow-y-auto">
+        {cfg.invited.map((n) => { const v = st[n] ?? "no"; const ok = v === "in"; return (
+          <div key={n} className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-all duration-500 ${ok ? "border-purple/60 bg-purple/10" : "border-border bg-surface"}`}>
+            <Avatar name={n} photo={s.real(n)?.profile.avatar_url ?? null} size={38} /><span className="min-w-0 flex-1 truncate font-semibold">{n}</span>
+            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-purple-light" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{v === "sent" && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{label[v]}</>}</span>
+          </div>); })}
+      </div>
+      <div className="w-full pt-3 safe-bottom">
+        <button disabled={!chosen} onClick={() => chosen && go(chosen)} className={`press w-full rounded-full py-4 font-display text-lg font-bold ${chosen ? "bg-primary glow-red" : "bg-surface-2 text-muted-foreground"}`}>Start now</button>
+      </div>
+    </div>
+  );
+}
+
+function MockWaiting({ cfg }: { cfg: SessionCfg }) {
+  const s = useStore();
   // Prototipo: entra sempre un solo invitato (preferibilmente online, scelto in modo deterministico)
   const chosen = useMemo(() => cfg.invited.find((n) => s.buddies.find((b) => b.name === n)?.online) ?? cfg.invited[0]!, [cfg.invited]); // eslint-disable-line react-hooks/exhaustive-deps
   const [st, setSt] = useState<Record<string, "sent" | "seen" | "in" | "no">>(() => Object.fromEntries(cfg.invited.map((n) => [n, "sent"])));
@@ -234,12 +284,16 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const turnMs = barMs * cfg.bars;
   const [secs, setSecs] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [video, setVideo] = useState(false);
+  const other = cfg.room ? ps[1] : undefined;
+  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host);
+  const [video, setVideo] = useState(!!cfg.room);
+  useEffect(() => { rtc.setVideoOn(video); }, [video, rtc.local]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rtc.left && other) s.toast(`${other} left the room`); }, [rtc.left]); // eslint-disable-line react-hooks/exhaustive-deps
   const [beatOn, setBeatOn] = useState(true);
   const [panel, setPanel] = useState(false);
   const [exit, setExit] = useState(false);
   const [vol, setVol] = useState(70);
-  const [turn, setTurn] = useState({ idx: 0, el: 0, count: 1, per: { [ps[0]!]: 1 } as Record<string, number> });
+  const [turn, setTurn] = useState(() => { const i0 = cfg.room && !cfg.host ? 1 : 0; return { idx: i0, el: 0, count: 1, per: { [ps[i0]!]: 1 } as Record<string, number> }; });
   const beatPos = useRef(0);
   const [, force] = useState(0);
   useEffect(() => { s.setPlaying(false); const i = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(i); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -260,6 +314,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const bar = Math.min(cfg.bars, Math.floor(turn.el / barMs) + 1);
   const activeName = ps[turn.idx]!;
   const mine = cfg.turnOn && turn.idx === 0;
+  const feed = (i: number) => {
+    if (!cfg.room) return <Silhouette />;
+    const st = i === 0 ? rtc.local : rtc.remote;
+    if (st && (i !== 0 || video)) return <VideoEl stream={st} mirror={i === 0} />;
+    return <div className="absolute inset-0 grid place-items-center bg-surface"><div className="flex flex-col items-center gap-2"><Avatar name={ps[i]!} photo={i === 0 ? s.me.photo : s.real(ps[i]!)?.profile.avatar_url ?? null} size={72} /><span className="text-xs text-muted-foreground">{i === 0 ? (rtc.camError ? "Camera not available" : video ? "Starting camera…" : "Camera off") : rtc.left ? "Left the room" : rtc.present.has(ps[i]!) ? "Connecting video…" : "Joining…"}</span></div></div>;
+  };
   const end = () => { const sum: Summary = { cfg, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per }; s.replace({ k: "end", sum }); };
   const n = ps.length;
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
@@ -306,7 +366,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           const label = i === 0 ? (muted ? "You · muted" : "You") : p;
           if (video) return (
             <div key={p} className={`relative overflow-hidden rounded-3xl border-2 ${span} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`} style={{ minHeight: n <= 2 ? 200 : n <= 4 ? 170 : 130 }}>
-              <Silhouette />
+              {feed(i)}
               <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{label}{active && <Wave playing bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
               {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
             </div>
@@ -331,7 +391,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             const tag = <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{micOff ? <MicOff className="h-3.5 w-3.5 text-primary" /> : <Mic className="h-3.5 w-3.5 text-muted-foreground" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>;
             return video ? (
               <div key={p} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
-                <Silhouette />
+                {feed(i)}
                 <div className="absolute bottom-2 left-2">{tag}</div>
                 {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
               </div>
@@ -397,6 +457,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       )}
     </div>
   );
+}
+
+function VideoEl({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
+  const r = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (r.current && r.current.srcObject !== stream) r.current.srcObject = stream; }, [stream]);
+  return <video ref={r} autoPlay playsInline muted className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
 }
 
 function Ctl({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
