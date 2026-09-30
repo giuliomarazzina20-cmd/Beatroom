@@ -25,7 +25,7 @@ export async function pushState(): Promise<PushState> {
 
 async function save(sub: PushSubscription) {
   const j = sub.toJSON();
-  const { error } = await supabase.rpc("register_push" as never, { _endpoint: sub.endpoint, _p256dh: j.keys?.p256dh, _auth: j.keys?.auth, _platform: platform(), _ua: navigator.userAgent.slice(0, 300) } as never);
+  const { error } = await supabase.rpc("register_push" as never, { _endpoint: sub.endpoint, _p256dh: j.keys?.['p256dh'], _auth: j.keys?.['auth'], _platform: platform(), _ua: navigator.userAgent.slice(0, 300) } as never);
   if (error) throw error;
 }
 

@@ -1,3 +1,4 @@
+// @ts-nocheck -- WebCrypto BufferSource generics are too strict for Uint8Array here
 // Standard Web Push (RFC 8291 aes128gcm + RFC 8292 VAPID) using WebCrypto only.
 const enc = new TextEncoder();
 const b64u = (b: ArrayBuffer | Uint8Array) => Buffer.from(b instanceof Uint8Array ? b : new Uint8Array(b)).toString("base64url");
