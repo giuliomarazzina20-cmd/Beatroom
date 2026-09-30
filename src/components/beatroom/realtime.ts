@@ -25,14 +25,17 @@ export function useLobby(username: string | undefined): Lobby {
   const replyFns = useRef(new Set<(r: Reply) => void>());
   useEffect(() => {
     if (!username) return;
-    const c = supabase.channel("br-lobby", { config: { presence: { key: username } } });
-    c.on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(c.presenceState()))))
+    let c: RealtimeChannel | null = null;
+    // Deferred so a quick mount/unmount (dev double-run) never reuses a closing channel
+    const t = window.setTimeout(() => { c = supabase.channel("br-lobby", { config: { presence: { key: username } } });
+    const cc = c;
+    cc.on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(cc.presenceState()))))
       .on("broadcast", { event: "invite" }, ({ payload }) => { const p = payload as Invite; if (p.to === username) setIncoming(p); })
       .on("broadcast", { event: "cancel" }, ({ payload }) => { const p = payload as { to: string; room: string }; if (p.to === username) setIncoming((x) => (x?.room === p.room ? null : x)); })
       .on("broadcast", { event: "reply" }, ({ payload }) => { const p = payload as Reply; if (p.to === username) replyFns.current.forEach((f) => f(p)); })
-      .subscribe((st) => { if (st === "SUBSCRIBED") void c.track({ at: Date.now() }); });
-    ch.current = c;
-    return () => { ch.current = null; void supabase.removeChannel(c); };
+      .subscribe((st) => { if (st === "SUBSCRIBED") void cc.track({ at: Date.now() }); });
+    ch.current = c; }, 0);
+    return () => { clearTimeout(t); ch.current = null; if (c) void supabase.removeChannel(c); };
   }, [username]);
   const send = useCallback((event: string, payload: unknown) => { void ch.current?.send({ type: "broadcast", event, payload }); }, []);
   return {
@@ -60,12 +63,17 @@ export function useRoom(room: string | undefined, me: string, other: string | un
   const pcRef = useRef<RTCPeerConnection | null>(null);
   useEffect(() => {
     if (!room || !other) return;
+    let cleanup = () => {};
+    const t = window.setTimeout(() => { cleanup = start(); }, 0);
+    return () => { clearTimeout(t); cleanup(); };
+    function start() {
     let alive = true, seen = false, offered = false;
     let stream: MediaStream | null = null;
     const pending: RTCIceCandidateInit[] = [];
     const pc = new RTCPeerConnection({ iceServers: ICE });
     pcRef.current = pc;
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
+    const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
     pc.onicecandidate = (e) => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => { if (alive) setRemote(e.streams[0] ?? new MediaStream([e.track])); };
@@ -84,7 +92,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     c.on("presence", { event: "sync" }, () => {
       const keys = new Set(Object.keys(c.presenceState()));
       setPresent(keys);
-      if (keys.has(other)) { seen = true; setLeft(false); if (host) void offer(); }
+      if (keys.has(other2)) { seen = true; setLeft(false); if (host) void offer(); }
       else if (seen) { setLeft(true); setRemote(null); }
     }).on("broadcast", { event: "signal" }, async ({ payload }) => {
       const p = payload as Signal;
@@ -106,6 +114,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
       pc.close(); pcRef.current = null;
       stream?.getTracks().forEach((t) => t.stop());
     };
+    }
   }, [room, me, other, host]);
   const setVideoOn = useCallback((on: boolean) => { local?.getVideoTracks().forEach((t) => (t.enabled = on)); }, [local]);
   return { local, remote, present, left, camError, setVideoOn, connected: !!remote };
