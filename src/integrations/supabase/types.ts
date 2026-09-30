@@ -97,52 +97,64 @@ export type Database = {
       }
       beats: {
         Row: {
+          audio_mime_type: string | null
+          audio_path: string | null
           bpm: number
           cover_url: string | null
           created_at: string
           description: string
           duration_secs: number
           file_name: string
+          file_size: number | null
           genre: string
           id: string
           mood: string
           plays: number
           producer_id: string
           saves: number
+          source_type: string
           title: string
           updated_at: string
           uses: number
         }
         Insert: {
+          audio_mime_type?: string | null
+          audio_path?: string | null
           bpm: number
           cover_url?: string | null
           created_at?: string
           description?: string
           duration_secs?: number
           file_name?: string
+          file_size?: number | null
           genre: string
           id?: string
           mood?: string
           plays?: number
           producer_id: string
           saves?: number
+          source_type?: string
           title: string
           updated_at?: string
           uses?: number
         }
         Update: {
+          audio_mime_type?: string | null
+          audio_path?: string | null
           bpm?: number
           cover_url?: string | null
           created_at?: string
           description?: string
           duration_secs?: number
           file_name?: string
+          file_size?: number | null
           genre?: string
           id?: string
           mood?: string
           plays?: number
           producer_id?: string
           saves?: number
+          source_type?: string
           title?: string
           updated_at?: string
           uses?: number

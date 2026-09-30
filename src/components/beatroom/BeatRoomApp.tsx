@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, AudioLines, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
+import { audioUrl, uploadAudio, AUDIO_BUCKET } from "./audio";
 import { INITIAL_BUDDIES, MY_SESSIONS, FOLLOWING, baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
 import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mode } from "./store";
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
@@ -18,6 +19,8 @@ import { Avatar } from "./ui";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live"];
+
+const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
 export default function BeatRoomApp() {
   const [splash, setSplash] = useState<"on" | "fade" | "done">("on");
@@ -52,6 +55,33 @@ export default function BeatRoomApp() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [dbRatings, setDbRatings] = useState<Map<string, number[]>>(new Map());
   const playedRef = useRef<Set<string>>(new Set());
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [aTime, setATime] = useState(0);
+  const [aDur, setADur] = useState(0);
+  const [aErr, setAErr] = useState(false);
+  const [aLoading, setALoading] = useState(false);
+  const [aVol, setAVol] = useState(1);
+  const real = !!current && isDbBeat(current);
+
+  // One shared <audio> element: real uploaded beats play actual audio, never demo sound
+  useEffect(() => {
+    const a = audioRef.current; if (!a) return;
+    setATime(0); setADur(0); setAErr(false);
+    if (!current || !isDbBeat(current)) { a.pause(); a.removeAttribute("src"); a.load(); return; }
+    if (!current.audioPath) { setAErr(true); console.warn("[audio] beat has no uploaded file", current.id); return; }
+    let off = false; setALoading(true);
+    audioUrl(current.audioPath).then((u) => {
+      if (off) return;
+      if (!u) { setAErr(true); setALoading(false); setPlaying(false); return; }
+      a.src = u; a.load();
+      if (playing) a.play().catch((e) => console.error("[audio] play failed", e));
+    });
+    return () => { off = true; };
+  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const a = audioRef.current; if (!a || !real || aErr || !a.src) return;
+    if (playing) a.play().catch((e) => console.error("[audio] play failed", e)); else a.pause();
+  }, [playing, real, aErr]);
 
   // Account session
   useEffect(() => {
@@ -162,7 +192,7 @@ export default function BeatRoomApp() {
     replace: (s) => setStack((x) => [...x.slice(0, -1), s]),
     reset: () => setStack([]),
     current, playing,
-    play: (b) => { if (isDbBeat(b) && uid && !playedRef.current.has(b.id)) { playedRef.current.add(b.id); void supabase.rpc("record_beat_play", { _beat: b.id.slice(3) }); } if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
+    play: (b) => { if (current?.id === b.id && aErr) { toast("Audio unavailable"); return; } if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
     setPlaying, stop: () => { setCurrent(null); setPlaying(false); },
     saved,
     toggleSave: (b) => {
@@ -232,12 +262,33 @@ export default function BeatRoomApp() {
     beatRating: (b) => { if (isDbBeat(b)) { const l = dbRatings.get(b.id) ?? []; return { avg: l.length ? l.reduce((a, x) => a + x, 0) / l.length : 0, count: l.length }; } const base = baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: count ? (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count : 0, count }; },
     mode, setMode: (m) => { setModeState(m); setStack([]); setTab("home"); try { localStorage.setItem("br_mode", m); } catch { /* */ } toast(m === "producer" ? "Producer mode" : "Freestyler mode"); },
     myBeats: BEATS.filter((b) => isDbBeat(b) && b.producerId === uid),
-    publishBeat: async (d) => {
-      if (!uid) return false;
-      const { error } = await supabase.from("beats").insert({ producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, duration_secs: d.durationSecs, file_name: d.fileName });
-      if (error) { toast("Couldn't publish the beat. Try again."); return false; }
-      await refreshSocial(uid); return true;
+    publishBeat: async (d, onStage) => {
+      if (!uid) return null;
+      onStage("preparing");
+      const id = crypto.randomUUID();
+      const path = `${uid}/${id}/${crypto.randomUUID()}.${d.ext}`;
+      try { await uploadAudio(path, d.file, d.mime, (p) => onStage("uploading", p)); }
+      catch (e) { console.error("[publish] upload", e); toast(String(e).includes("413") ? "This file is too large." : "Upload failed. Check your connection and try again."); return null; }
+      onStage("processing");
+      const { error } = await supabase.from("beats").insert({ id, producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, duration_secs: d.durationSecs, file_name: d.file.name, audio_path: path, audio_mime_type: d.mime, file_size: d.file.size, source_type: "uploaded" });
+      if (error) { console.error("[publish] insert", error); await supabase.storage.from(AUDIO_BUCKET).remove([path]); toast("Couldn't publish the beat. Try again."); return null; }
+      if (!(await audioUrl(path))) toast("Published, but the audio can't be played yet.");
+      await refreshSocial(uid); return "db:" + id;
     },
+    updateBeat: async (id, d) => {
+      const { error } = await supabase.from("beats").update({ title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description }).eq("id", id.slice(3));
+      if (error) { toast("Couldn't save changes."); return false; }
+      if (uid) await refreshSocial(uid); toast("Beat updated"); return true;
+    },
+    deleteBeat: async (b) => {
+      if (current?.id === b.id) { setCurrent(null); setPlaying(false); }
+      const { error } = await supabase.from("beats").delete().eq("id", b.id.slice(3));
+      if (error) { toast("Couldn't delete the beat."); return false; }
+      if (b.audioPath) await supabase.storage.from(AUDIO_BUCKET).remove([b.audioPath]);
+      setSaved((x) => { const n = new Set(x); n.delete(b.id); return n; });
+      if (uid) await refreshSocial(uid); toast("Beat deleted"); return true;
+    },
+    audio: { time: aTime, dur: aDur, err: aErr, loading: aLoading, vol: aVol, seek: (t) => { const a = audioRef.current; if (a && Number.isFinite(t)) { a.currentTime = t; setATime(t); } }, setVol: (v) => { setAVol(v); if (audioRef.current) audioRef.current.volume = v; } },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
     logout: async () => { await supabase.auth.signOut(); localStorage.removeItem("br_profile"); window.location.reload(); },
     addSession: (s) => setMySessions((x) => (x.some((y) => y.id === s.id) ? x : [s, ...x])),
@@ -249,7 +300,7 @@ export default function BeatRoomApp() {
       }
       setShare(true);
     },
-  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, lobby, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, aTime, aDur, aErr, aLoading, aVol, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, lobby, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
@@ -320,11 +371,23 @@ export default function BeatRoomApp() {
                 <p className="truncate font-display text-sm font-bold">{current.title}</p>
                 <p className="truncate text-xs text-muted-foreground">{current.producer}</p>
               </button>
-              <Wave playing={playing} bars={10} />
+              {real ? (aErr ? <span className="shrink-0 text-xs font-semibold text-primary">Audio unavailable</span> : <div className="hidden w-40 shrink-0 items-center gap-2 sm:flex">
+                <span className="text-[10px] tabular-nums text-muted-foreground">{mmssT(aTime)}</span>
+                <input type="range" aria-label="Seek" min={0} max={aDur || 0} step={0.1} value={aTime} onChange={(e) => store.audio.seek(Number(e.target.value))} className="h-1 min-w-0 flex-1 accent-primary" />
+                <span className="text-[10px] tabular-nums text-muted-foreground">{aDur ? mmssT(aDur) : "--:--"}</span>
+              </div>) : <Wave playing={playing} bars={10} />}
               <PlayBtn on={playing} onClick={() => setPlaying((p) => !p)} size={36} />
               <button aria-label="Close player" className="press text-muted-foreground" onClick={store.stop}><X className="h-4 w-4" /></button>
             </div>
           )}
+
+          <audio ref={audioRef} preload="auto" className="hidden"
+            onTimeUpdate={(e) => setATime(e.currentTarget.currentTime)}
+            onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
+            onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}
+            onWaiting={() => setALoading(true)}
+            onEnded={() => setPlaying(false)}
+            onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
 
           {showNav && (
             <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
