@@ -23,3 +23,10 @@
 - [x] Step A: real beat audio upload (WAV/MP3, storage, playback, real duration, edit/delete beat, error handling)
 - [x] Step B: real account everywhere (Record needs sign-in, Record/Profile/Posts/Saved from account)
 - [x] Step C (layouts part): desktop layouts (Record, Search, Profile, Posts, Saved, Publish) + full QA + final report
+
+## Notification tests tweaks
+- [x] 3 test buttons in Profile → gear → Notifications (real Web Push, no fake local notify)
+- [x] Delay: Test 1 = 8s, Test 3 = 8s, Test 2 = exactly 15s after Test 1 is sent
+- [x] All notification text in English; Test 1 body uses lowercase "weste"
+- [x] Verified in-app timings (temp account, cleaned up): Test 1 sent at +8.04s, Test 2 at +23.04s (= +15.00s after Test 1)
+- [ ] Real phone delivery check (needs user's iPhone)
