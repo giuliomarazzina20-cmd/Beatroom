@@ -3,6 +3,12 @@ import { z } from "zod";
 
 // Called by the database right after a notification row is created.
 // The caller is not trusted: we only push a real, fresh notification once.
+const PREF: Record<string, "freestyle_invites" | "beat_ratings" | "followed_producer_new_beats"> = {
+  beatroom_invite: "freestyle_invites",
+  beat_rating: "beat_ratings",
+  producer_new_beat: "followed_producer_new_beats",
+};
+
 export const Route = createFileRoute("/api/public/push")({
   server: {
     handlers: {
@@ -18,21 +24,34 @@ export const Route = createFileRoute("/api/public/push")({
           .update({ pushed_at: new Date().toISOString() })
           .eq("id", parsed.data.id).is("pushed_at", null).gte("created_at", since)
           .select("id,recipient_id,actor_id,type,entity_id,title,body").maybeSingle();
-        if (!n) return new Response("ok");
-        if (n.actor_id && n.actor_id === n.recipient_id) return new Response("ok");
+        if (!n) return Response.json({ skipped: "not fresh or already pushed" });
+        if (n.actor_id && n.actor_id === n.recipient_id) return Response.json({ skipped: "self" });
+
+        // Server-side preferences (missing row = all on)
+        const { data: pref } = await supabaseAdmin.from("notification_preferences").select("*").eq("user_id", n.recipient_id).maybeSingle();
+        const key = PREF[n.type];
+        if (pref && (!pref.push_enabled || (key && !pref[key]))) return Response.json({ skipped: "preference off" });
+
+        const { count } = await supabaseAdmin.from("notifications").select("id", { count: "exact", head: true }).eq("recipient_id", n.recipient_id).eq("read", false);
         const { data: subs } = await supabaseAdmin.from("push_subscriptions")
           .select("id,endpoint,p256dh,auth").eq("user_id", n.recipient_id).eq("is_active", true);
-        const go = !n.entity_id ? "notifs" : n.type === "new_follower" || n.type === "new_buddy" ? `user:${n.entity_id}` : `beat:${n.entity_id}`;
-        const payload = JSON.stringify({ title: n.title || "Beat Room", body: n.body, url: `/?go=${encodeURIComponent(go)}`, tag: n.id });
-        let sent = 0;
+        const go = n.type === "beatroom_invite" ? `invite:${n.entity_id}` : !n.entity_id ? "notifs" : n.type === "new_follower" || n.type === "new_buddy" ? `user:${n.entity_id}` : `beat:${n.entity_id}`;
+        const payload = JSON.stringify({
+          notificationId: n.id, type: n.type, title: n.title || "Beat Room", body: n.body,
+          url: `/?go=${encodeURIComponent(go)}`, tag: n.id, badgeCount: count ?? 0,
+          ...(n.type === "beatroom_invite" ? { inviteId: n.entity_id } : n.entity_id?.startsWith("db:") ? { beatId: n.entity_id } : {}),
+        });
+        let sent = 0, failed = 0, removed = 0;
         for (const s of subs ?? []) {
           try {
             const st = await sendWebPush(s, payload, jwk);
-            if (st === 404 || st === 410) await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id);
+            if (st === 404 || st === 410) { removed++; await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id); }
             else if (st < 300) { sent++; await supabaseAdmin.from("push_subscriptions").update({ last_used_at: new Date().toISOString() }).eq("id", s.id); }
-          } catch (e) { console.error("push error", e); }
+            else failed++;
+          } catch (e) { failed++; console.error("push error", e); }
         }
-        return Response.json({ sent });
+        console.log(`push ${n.type} → ${n.recipient_id}: sent ${sent}, failed ${failed}, removed ${removed}`);
+        return Response.json({ sent, failed, removed });
       },
     },
   },

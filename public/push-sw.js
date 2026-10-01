@@ -6,10 +6,12 @@ self.addEventListener("push", (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data && event.data.text() }; }
   event.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const focused = wins.find((c) => c.focused && c.visibilityState === "visible");
-    // App open and in front: the bell updates live, skip the OS alert (except iOS, which requires one).
-    if (focused && !/iPhone|iPad/.test(self.navigator.userAgent)) return;
+    try {
+      if (typeof d.badgeCount === "number" && self.navigator.setAppBadge) {
+        d.badgeCount > 0 ? await self.navigator.setAppBadge(d.badgeCount) : await self.navigator.clearAppBadge();
+      }
+    } catch { /* badging unsupported */ }
+    // Always visible: these are user-facing events.
     await self.registration.showNotification(d.title || "Beat Room", {
       body: d.body || "", icon: "/icon-192.png", badge: "/icon-192.png", tag: d.tag, data: { url: d.url || "/" },
     });
