@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { pushState, enablePush, disablePush, type PushState } from "./push";
 
 const MSG: Record<PushState, string> = {
@@ -14,7 +15,33 @@ const MSG: Record<PushState, string> = {
 export function PushSettings({ toast }: { toast: (m: string) => void }) {
   const [st, setSt] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void pushState().then(setSt); }, []);
+  type Prefs = { freestyle_invites: boolean; beat_ratings: boolean; followed_producer_new_beats: boolean };
+  const [prefs, setPrefs] = useState<Prefs>({ freestyle_invites: true, beat_ratings: true, followed_producer_new_beats: true });
+  const [uid, setUid] = useState<string | null>(null);
+  const [producer, setProducer] = useState(false);
+  useEffect(() => {
+    void pushState().then(setSt);
+    void (async () => {
+      const { data: u } = await supabase.auth.getUser(); const id = u.user?.id; if (!id) return; setUid(id);
+      const [{ data: p }, { data: pr }] = await Promise.all([
+        supabase.from("notification_preferences" as never).select("freestyle_invites,beat_ratings,followed_producer_new_beats").eq("user_id", id).maybeSingle(),
+        supabase.from("profiles").select("role").eq("id", id).maybeSingle(),
+      ]);
+      if (p) setPrefs(p as Prefs);
+      setProducer(pr?.role === "producer" || pr?.role === "both");
+    })();
+  }, []);
+  const setPref = async (k: keyof Prefs, v: boolean) => {
+    if (!uid) return; const next = { ...prefs, [k]: v }; setPrefs(next);
+    const { error } = await supabase.from("notification_preferences" as never).upsert({ user_id: uid, ...next } as never);
+    if (error) { setPrefs(prefs); toast("Couldn't save. Try again."); }
+  };
+  const Row = ({ k, t, d }: { k: keyof Prefs; t: string; d: string }) => (
+    <label className="mt-3 flex items-start gap-3">
+      <span className="flex-1"><span className="block text-sm font-semibold">{t}</span><span className="block text-xs text-muted-foreground">{d}</span></span>
+      <input type="checkbox" checked={prefs[k]} onChange={(e) => void setPref(k, e.target.checked)} className="mt-1 h-5 w-5 accent-[var(--color-primary)]" />
+    </label>
+  );
   if (!st) return null;
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -24,9 +51,13 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   return (
     <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
       <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Notifications</p>
+      <p className="mt-2 text-sm font-semibold">Push notifications · <span className={st === "on" ? "text-primary" : "text-muted-foreground"}>{st === "on" ? "Enabled on this device" : st === "denied" ? "Blocked" : "Disabled"}</span></p>
       <p className="mt-1 text-xs text-muted-foreground">{MSG[st]}</p>
       {st === "off" && <button disabled={busy} onClick={() => run(async () => { const r = await enablePush(); if (r === "on") toast("Notifications on"); })} className="press glow-red mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Enable notifications"}</button>}
       {st === "on" && <button disabled={busy} onClick={() => run(async () => { await disablePush(); toast("Notifications off on this device"); })} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3 font-semibold disabled:opacity-60"><BellOff className="h-4 w-4" />{busy ? "…" : "Turn off on this device"}</button>}
+      <Row k="freestyle_invites" t="Freestyle invites" d="Notify me when someone invites me to a Beat Room." />
+      {producer && <Row k="beat_ratings" t="Beat ratings" d="Notify me when someone rates one of my beats." />}
+      <Row k="followed_producer_new_beats" t="New beats from Producers I follow" d="Notify me when a Producer I follow publishes a new beat." />
     </div>
   );
 }
