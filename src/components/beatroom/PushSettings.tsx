@@ -18,6 +18,7 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   const sendTest = useServerFn(sendTestPush);
   const [st, setSt] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<1 | 2 | 3 | null>(null);
   type Prefs = { freestyle_invites: boolean; beat_ratings: boolean; followed_producer_new_beats: boolean };
   const [prefs, setPrefs] = useState<Prefs>({ freestyle_invites: true, beat_ratings: true, followed_producer_new_beats: true });
   const [uid, setUid] = useState<string | null>(null);
@@ -51,19 +52,26 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
     try { await f(); } catch (e) { toast(`Couldn't change notifications: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160)); }
     const n = await pushState(); setSt(n); setBusy(false);
   };
-  const test = () => run(async () => {
-    const r = await sendTest();
-    if (!r.devices) toast("This device isn't registered yet. Tap Enable notifications again.");
-    else if (r.sent) toast("Test sent — close Beat Room to see it on your Lock Screen.");
-    else toast(`Push service refused (${(r.codes ?? []).join(", ") || r.error}). Turn notifications off and on again.`);
-  });
+  const test = async (variant: 1 | 2 | 3) => {
+    if (sending) return;
+    setSending(variant);
+    try {
+      const r = await sendTest({ data: { variant } });
+      if (!r.devices) toast("This device isn't registered yet. Tap Enable notifications again.");
+      else if (r.sent) toast("Notification sent.");
+      else toast(`Push service refused (${(r.codes ?? []).join(", ") || r.error}). Turn notifications off and on again.`);
+    } catch (e) { toast(`Couldn't send: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160)); }
+    setSending(null);
+  };
   return (
     <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
       <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Notifications</p>
       <p className="mt-2 text-sm font-semibold">Push notifications · <span className={st === "on" ? "text-primary" : "text-muted-foreground"}>{st === "on" ? "Enabled on this device" : st === "denied" ? "Blocked" : "Disabled"}</span></p>
       <p className="mt-1 text-xs text-muted-foreground">{MSG[st]}</p>
       {st === "off" && <button disabled={busy} onClick={() => run(async () => { const r = await enablePush(); if (r === "on") toast("Notifications on"); else if (r === "denied") toast("Notifications were blocked."); })} className="press glow-red mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Enable notifications"}</button>}
-      {st === "on" && <button disabled={busy} onClick={test} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Send test notification"}</button>}
+      {st === "on" && <div className="mt-3 grid gap-2">{([1, 2, 3] as const).map((v) => (
+        <button key={v} disabled={busy || sending !== null} onClick={() => void test(v)} className="press flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{sending === v ? "Sending…" : `Test Notification ${v}`}</button>
+      ))}</div>}
       {st === "on" && <button disabled={busy} onClick={() => run(async () => { await disablePush(); toast("Notifications off on this device"); })} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3 font-semibold disabled:opacity-60"><BellOff className="h-4 w-4" />{busy ? "…" : "Turn off on this device"}</button>}
       <Row k="freestyle_invites" t="Freestyle invites" d="Notify me when someone invites me to a Beat Room." />
       {producer && <Row k="beat_ratings" t="Beat ratings" d="Notify me when someone rates one of my beats." />}
