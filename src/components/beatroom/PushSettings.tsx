@@ -56,7 +56,7 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   const test = async (variant: 1 | 2 | 3) => {
     if (sending) return;
     setSending(variant);
-    for (let s = 3; s > 0; s--) { setCount(s); await new Promise((r) => setTimeout(r, 1000)); }
+    for (let s = 8; s > 0; s--) { setCount(s); await new Promise((r) => setTimeout(r, 1000)); }
     setCount(0);
     try {
       const r = await sendTest({ data: { variant } });
