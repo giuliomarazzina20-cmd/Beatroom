@@ -19,6 +19,7 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   const [st, setSt] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState<1 | 2 | 3 | null>(null);
+  const [count, setCount] = useState(0);
   type Prefs = { freestyle_invites: boolean; beat_ratings: boolean; followed_producer_new_beats: boolean };
   const [prefs, setPrefs] = useState<Prefs>({ freestyle_invites: true, beat_ratings: true, followed_producer_new_beats: true });
   const [uid, setUid] = useState<string | null>(null);
@@ -55,6 +56,8 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   const test = async (variant: 1 | 2 | 3) => {
     if (sending) return;
     setSending(variant);
+    for (let s = 3; s > 0; s--) { setCount(s); await new Promise((r) => setTimeout(r, 1000)); }
+    setCount(0);
     try {
       const r = await sendTest({ data: { variant } });
       if (!r.devices) toast("This device isn't registered yet. Tap Enable notifications again.");
@@ -70,7 +73,7 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
       <p className="mt-1 text-xs text-muted-foreground">{MSG[st]}</p>
       {st === "off" && <button disabled={busy} onClick={() => run(async () => { const r = await enablePush(); if (r === "on") toast("Notifications on"); else if (r === "denied") toast("Notifications were blocked."); })} className="press glow-red mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Enable notifications"}</button>}
       {st === "on" && <div className="mt-3 grid gap-2">{([1, 2, 3] as const).map((v) => (
-        <button key={v} disabled={busy || sending !== null} onClick={() => void test(v)} className="press flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{sending === v ? "Sending…" : `Test Notification ${v}`}</button>
+        <button key={v} disabled={busy || sending !== null} onClick={() => void test(v)} className="press flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{sending === v ? (count ? `Sending in ${count}s…` : "Sending…") : `Test Notification ${v} · ${["New beat", "Freestyle invite", "Beat rating"][v - 1]}`}</button>
       ))}</div>}
       {st === "on" && <button disabled={busy} onClick={() => run(async () => { await disablePush(); toast("Notifications off on this device"); })} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3 font-semibold disabled:opacity-60"><BellOff className="h-4 w-4" />{busy ? "…" : "Turn off on this device"}</button>}
       <Row k="freestyle_invites" t="Freestyle invites" d="Notify me when someone invites me to a Beat Room." />
