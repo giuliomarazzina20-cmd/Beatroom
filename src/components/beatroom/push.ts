@@ -29,32 +29,35 @@ async function save(sub: PushSubscription) {
   if (error) throw error;
 }
 
-/** Call from a tap only. */
+async function subscribe(): Promise<PushSubscription> {
+  await navigator.serviceWorker.register(SW, { scope: "/" });
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, r) => setTimeout(() => r(new Error("Notification worker didn't start. Close and reopen Beat Room.")), 15000)),
+  ]);
+  return (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(VAPID_PUBLIC) }));
+}
+
+/** Call from a tap only. Permission is requested first so iOS keeps the tap gesture. */
 export async function enablePush(): Promise<PushState> {
-  const st = await pushState();
-  if (st !== "off" && st !== "on") return st;
+  if (typeof window === "undefined" || window.top !== window.self) return "open-in-tab";
+  if (isIOS() && !standalone()) return "install-ios";
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "unsupported";
   const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   if (perm !== "granted") return perm === "denied" ? "denied" : "off";
-  const reg = await navigator.serviceWorker.register(SW);
-  await navigator.serviceWorker.ready;
-  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(VAPID_PUBLIC) }));
+  const sub = await subscribe();
   await save(sub);
   return "on";
 }
 
-export async function disablePush() {
-  const reg = await navigator.serviceWorker?.getRegistration(SW);
-  const sub = await reg?.pushManager.getSubscription();
-  if (sub) { await supabase.from("push_subscriptions" as never).delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
-}
-
-/** On sign-in: if this device already allows notifications, attach it to the current account. */
+/** On open/sign-in: attach this device to the current account; if permission is granted but the
+ *  subscription was lost (iOS sometimes drops it), silently create a new one. */
 export async function syncPush() {
   try {
-    if ((await pushState()) !== "on") return;
-    const reg = await navigator.serviceWorker.getRegistration(SW);
-    const sub = await reg?.pushManager.getSubscription();
-    if (sub) await save(sub);
+    if (window.top !== window.self || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+    if (isIOS() && !standalone()) return;
+    if (Notification.permission !== "granted") return;
+    await save(await subscribe());
   } catch { /* ignore */ }
 }
 
@@ -65,4 +68,10 @@ export async function detachPush() {
     const sub = await reg?.pushManager.getSubscription();
     if (sub) await supabase.from("push_subscriptions" as never).delete().eq("endpoint", sub.endpoint);
   } catch { /* ignore */ }
+}
+
+export async function disablePush() {
+  const reg = await navigator.serviceWorker?.getRegistration(SW);
+  const sub = await reg?.pushManager.getSubscription();
+  if (sub) { await supabase.from("push_subscriptions" as never).delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
 }

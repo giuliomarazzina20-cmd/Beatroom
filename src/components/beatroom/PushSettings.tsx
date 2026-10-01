@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
 import { pushState, enablePush, disablePush, type PushState } from "./push";
+import { sendTestPush } from "@/lib/push.functions";
 
 const MSG: Record<PushState, string> = {
   on: "Notifications are on for this device. You'll get follows, Buddies, new beats, ratings, saves, uses and comments even when Beat Room is closed.",
@@ -13,6 +15,7 @@ const MSG: Record<PushState, string> = {
 };
 
 export function PushSettings({ toast }: { toast: (m: string) => void }) {
+  const sendTest = useServerFn(sendTestPush);
   const [st, setSt] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   type Prefs = { freestyle_invites: boolean; beat_ratings: boolean; followed_producer_new_beats: boolean };
@@ -45,16 +48,23 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   if (!st) return null;
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
-    try { await f(); } catch { toast("Couldn't change notifications. Try again."); }
+    try { await f(); } catch (e) { toast(`Couldn't change notifications: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160)); }
     const n = await pushState(); setSt(n); setBusy(false);
   };
+  const test = () => run(async () => {
+    const r = await sendTest();
+    if (!r.devices) toast("This device isn't registered yet. Tap Enable notifications again.");
+    else if (r.sent) toast("Test sent — close Beat Room to see it on your Lock Screen.");
+    else toast(`Push service refused (${(r.codes ?? []).join(", ") || r.error}). Turn notifications off and on again.`);
+  });
   return (
     <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
       <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Notifications</p>
       <p className="mt-2 text-sm font-semibold">Push notifications · <span className={st === "on" ? "text-primary" : "text-muted-foreground"}>{st === "on" ? "Enabled on this device" : st === "denied" ? "Blocked" : "Disabled"}</span></p>
       <p className="mt-1 text-xs text-muted-foreground">{MSG[st]}</p>
-      {st === "off" && <button disabled={busy} onClick={() => run(async () => { const r = await enablePush(); if (r === "on") toast("Notifications on"); })} className="press glow-red mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Enable notifications"}</button>}
-      {st === "on" && <button disabled={busy} onClick={() => run(async () => { await disablePush(); toast("Notifications off on this device"); })} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3 font-semibold disabled:opacity-60"><BellOff className="h-4 w-4" />{busy ? "…" : "Turn off on this device"}</button>}
+      {st === "off" && <button disabled={busy} onClick={() => run(async () => { const r = await enablePush(); if (r === "on") toast("Notifications on"); else if (r === "denied") toast("Notifications were blocked."); })} className="press glow-red mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Enable notifications"}</button>}
+      {st === "on" && <button disabled={busy} onClick={test} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60"><Bell className="h-4 w-4" />{busy ? "…" : "Send test notification"}</button>}
+      {st === "on" && <button disabled={busy} onClick={() => run(async () => { await disablePush(); toast("Notifications off on this device"); })} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-surface-2 py-3 font-semibold disabled:opacity-60"><BellOff className="h-4 w-4" />{busy ? "…" : "Turn off on this device"}</button>}
       <Row k="freestyle_invites" t="Freestyle invites" d="Notify me when someone invites me to a Beat Room." />
       {producer && <Row k="beat_ratings" t="Beat ratings" d="Notify me when someone rates one of my beats." />}
       <Row k="followed_producer_new_beats" t="New beats from Producers I follow" d="Notify me when a Producer I follow publishes a new beat." />
