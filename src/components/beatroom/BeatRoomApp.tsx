@@ -113,6 +113,13 @@ export default function BeatRoomApp() {
     return () => { clearTimeout(t); navigator.serviceWorker?.removeEventListener("message", onMsg); };
   }, [uid]);
 
+  // App icon badge = real unread count (installed app, where supported)
+  const unreadCount = notifs.filter((n) => !n.read).length;
+  useEffect(() => {
+    const n = navigator as Navigator & { setAppBadge?: (c: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    try { if (unreadCount > 0) void n.setAppBadge?.(unreadCount).catch(() => {}); else void n.clearAppBadge?.().catch(() => {}); } catch { /* unsupported */ }
+  }, [unreadCount]);
+
   const refreshSocial = useCallback(async (id: string) => {
     const r = await loadSocial();
     registerBeats(r.beats); setBeatsVer((v) => v + 1);
@@ -357,7 +364,7 @@ export default function BeatRoomApp() {
       case "publish": return <PublishScreen />;
       case "beat": return <BeatDetail id={s.id} />;
       case "player": return <FullPlayer />;
-      case "invite": return <InviteScreen id={cur.id} />;
+      case "invite": return <InviteScreen id={s.id} />;
       case "beatlives": return <BeatLivesScreen />;
     }
   };
