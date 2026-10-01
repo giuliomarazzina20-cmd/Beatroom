@@ -301,7 +301,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [secs, setSecs] = useState(0);
   const [muted, setMuted] = useState(false);
   const other = cfg.room ? ps[1] : undefined;
-  const [video, setVideo] = useState(true);
+  const [video, setVideo] = useState(false);
   const cam = useCamera(video);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream);
   const applyBeat = (p: Partial<BeatState>) => { const n = { ...bs, ...p, rev: Math.max(Date.now(), bs.rev + 1) }; setBs(n); rtc.sendBeat(n); };
