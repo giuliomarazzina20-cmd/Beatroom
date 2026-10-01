@@ -1,3 +1,4 @@
+import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
 import { ROOM_BEATS, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
@@ -206,6 +207,8 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   const [st, setSt] = useState<Record<string, "sent" | "in" | "no" | "off">>(() => Object.fromEntries(cfg.invited.map((n) => [n, real.includes(n) ? (s.lobby.online.has(n) ? "sent" : "off") : "no"])));
   const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
+    // Persistent invite: creates the notification + phone push even if the Buddy's app is closed
+    real.forEach((n) => { void supabase.rpc("send_invite" as never, { _to_username: n, _room: room, _beat: cfg.beat.id, _bars: cfg.bars, _turn_on: cfg.turnOn } as never); });
     real.forEach((n) => s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }));
     const off = s.lobby.onReply((r) => {
       if (r.room !== room) return;
@@ -216,8 +219,8 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // resend once the lobby is connected, in case the first send was too early
   useEffect(() => { const t = setTimeout(() => real.forEach((n) => { if (!chosen) s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }); }), 1500); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const cancel = () => { real.forEach((n) => s.lobby.cancelInvite(n, room)); s.pop(); };
-  const go = (who: string) => { real.filter((n) => n !== who).forEach((n) => s.lobby.cancelInvite(n, room)); s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
+  const cancel = () => { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.forEach((n) => s.lobby.cancelInvite(n, room)); s.pop(); };
+  const go = (who: string) => { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.filter((n) => n !== who).forEach((n) => s.lobby.cancelInvite(n, room)); s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
   useEffect(() => { if (!chosen) return; const t = setTimeout(() => go(chosen), 900); return () => clearTimeout(t); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
   const allNo = !chosen && Object.values(st).every((v) => v === "no");
   const label = { sent: "Invite sent", in: "Joined", no: "Not joined", off: "Offline · invite sent" } as const;

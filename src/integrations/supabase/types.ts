@@ -95,6 +95,60 @@ export type Database = {
           },
         ]
       }
+      beatroom_invites: {
+        Row: {
+          bars: number
+          beat_key: string
+          created_at: string
+          expires_at: string
+          id: string
+          recipient_id: string
+          room_id: string
+          sender_id: string
+          status: string
+          turn_on: boolean
+        }
+        Insert: {
+          bars?: number
+          beat_key: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          recipient_id: string
+          room_id: string
+          sender_id: string
+          status?: string
+          turn_on?: boolean
+        }
+        Update: {
+          bars?: number
+          beat_key?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          recipient_id?: string
+          room_id?: string
+          sender_id?: string
+          status?: string
+          turn_on?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beatroom_invites_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "beatroom_invites_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       beats: {
         Row: {
           audio_mime_type: string | null
@@ -241,6 +295,41 @@ export type Database = {
             foreignKeyName: "freestyles_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_preferences: {
+        Row: {
+          beat_ratings: boolean
+          followed_producer_new_beats: boolean
+          freestyle_invites: boolean
+          push_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          beat_ratings?: boolean
+          followed_producer_new_beats?: boolean
+          freestyle_invites?: boolean
+          push_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          beat_ratings?: boolean
+          followed_producer_new_beats?: boolean
+          freestyle_invites?: boolean
+          push_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -415,6 +504,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cancel_room_invites: { Args: { _room: string }; Returns: undefined }
       notify: {
         Args: {
           _actor: string
@@ -437,6 +527,20 @@ export type Database = {
           _ua: string
         }
         Returns: undefined
+      }
+      respond_invite: {
+        Args: { _id: string; _status: string }
+        Returns: string
+      }
+      send_invite: {
+        Args: {
+          _bars: number
+          _beat: string
+          _room: string
+          _to_username: string
+          _turn_on: boolean
+        }
+        Returns: string
       }
     }
     Enums: {

@@ -15,6 +15,7 @@ import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { useLobby } from "./realtime";
+import { InviteScreen, respondInvite } from "./invite";
 import { syncPush, detachPush } from "./push";
 import { beatById } from "./data";
 import { Avatar } from "./ui";
@@ -103,7 +104,7 @@ export default function BeatRoomApp() {
       const go = new URL(href, window.location.origin).searchParams.get("go");
       if (!go) return;
       const [k, ...rest] = go.split(":"); const v = rest.join(":");
-      setStack((x) => [...x, k === "user" ? { k: "user", name: v } : k === "beat" ? { k: "beat", id: v } : { k: "notifs" }] as Scr[]);
+      setStack((x) => [...x, k === "invite" ? { k: "invite", id: v } : k === "user" ? { k: "user", name: v } : k === "beat" ? { k: "beat", id: v } : { k: "notifs" }] as Scr[]);
       window.history.replaceState(null, "", "/");
     };
     const t = setTimeout(() => open(window.location.href), 300);
@@ -111,6 +112,13 @@ export default function BeatRoomApp() {
     navigator.serviceWorker?.addEventListener("message", onMsg);
     return () => { clearTimeout(t); navigator.serviceWorker?.removeEventListener("message", onMsg); };
   }, [uid]);
+
+  // App icon badge = real unread count (installed app, where supported)
+  const unreadCount = notifs.filter((n) => !n.read).length;
+  useEffect(() => {
+    const n = navigator as Navigator & { setAppBadge?: (c: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    try { if (unreadCount > 0) void n.setAppBadge?.(unreadCount).catch(() => {}); else void n.clearAppBadge?.().catch(() => {}); } catch { /* unsupported */ }
+  }, [unreadCount]);
 
   const refreshSocial = useCallback(async (id: string) => {
     const r = await loadSocial();
@@ -356,6 +364,7 @@ export default function BeatRoomApp() {
       case "publish": return <PublishScreen />;
       case "beat": return <BeatDetail id={s.id} />;
       case "player": return <FullPlayer />;
+      case "invite": return <InviteScreen id={s.id} />;
       case "beatlives": return <BeatLivesScreen />;
     }
   };
@@ -451,8 +460,8 @@ export default function BeatRoomApp() {
               <p className="mt-3 font-display text-xl font-bold">@{iv.from} invited you to a Beat Room</p>
               <p className="mt-1 text-sm text-muted-foreground">{b.title} · {b.bpm} BPM · {iv.bars} bars</p>
               <div className="mt-5 flex gap-2">
-                <button onClick={() => { lobby.reply({ to: iv.from, from: me.username, room: iv.room, ok: false }); lobby.clearIncoming(); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
-                <button onClick={() => { lobby.reply({ to: iv.from, from: me.username, room: iv.room, ok: true }); lobby.clearIncoming(); setStack([{ k: "preflight", cfg: { mode: "buddy", beat: b, bars: iv.bars, turnOn: iv.turnOn, invited: [], participants: [me.name, iv.from], room: iv.room, host: false } }]); }} className="press glow-red flex-1 rounded-full bg-primary py-3.5 font-semibold">Join</button>
+                <button onClick={() => { lobby.reply({ to: iv.from, from: me.username, room: iv.room, ok: false }); lobby.clearIncoming(); if (uid) void respondInvite(iv, uid, "declined"); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
+                <button onClick={async () => { lobby.clearIncoming(); const r = uid ? await respondInvite(iv, uid, "accepted") : "accepted"; if (r !== "accepted") { toast("Invite expired · This Beat Room invitation is no longer active."); return; } lobby.reply({ to: iv.from, from: me.username, room: iv.room, ok: true }); setStack([{ k: "preflight", cfg: { mode: "buddy", beat: b, bars: iv.bars, turnOn: iv.turnOn, invited: [], participants: [me.name, iv.from], room: iv.room, host: false } }]); }} className="press glow-red flex-1 rounded-full bg-primary py-3.5 font-semibold">Join</button>
               </div>
             </div>
           </div>); })()}
