@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const VARIANTS = {
-  1: { title: "New beat", body: "West has just published a new beat." },
+  1: { title: "New beat", body: "weste has just published a new beat." },
   2: { title: "Freestyle invite", body: "spipox77 has invited you to freestyle." },
   3: { title: "Beat rating", body: "Your beat has been rated 5 stars ⭐️" },
 } as const;
