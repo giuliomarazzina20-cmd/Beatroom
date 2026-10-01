@@ -38,7 +38,8 @@ export type Scr =
   | { k: "publish" }
   | { k: "beat"; id: string }
   | { k: "beatlives" }
-  | { k: "player" };
+  | { k: "player" }
+  | { k: "invite"; id: string };
 
 export type Mode = "freestyler" | "producer";
 export type Tab = "home" | "rec" | "search" | "profile";

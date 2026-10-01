@@ -3,12 +3,13 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Room invite sent between real accounts over the lobby channel. */
-export type Invite = { to: string; from: string; room: string; beat: string; bars: 4 | 8 | 16; turnOn: boolean };
+export type Invite = { id?: string; to: string; from: string; room: string; beat: string; bars: 4 | 8 | 16; turnOn: boolean };
 export type Reply = { to: string; from: string; room: string; ok: boolean };
 export type Lobby = {
   online: Set<string>;
   incoming: Invite | null;
   clearIncoming: () => void;
+  show: (i: Invite) => void;
   sendInvite: (i: Invite) => void;
   cancelInvite: (to: string, room: string) => void;
   reply: (r: Reply) => void;
@@ -41,6 +42,7 @@ export function useLobby(username: string | undefined): Lobby {
   return {
     online, incoming,
     clearIncoming: useCallback(() => setIncoming(null), []),
+    show: useCallback((i: Invite) => setIncoming(i), []),
     sendInvite: useCallback((i: Invite) => send("invite", i), [send]),
     cancelInvite: useCallback((to: string, room: string) => send("cancel", { to, room }), [send]),
     reply: useCallback((r: Reply) => send("reply", r), [send]),

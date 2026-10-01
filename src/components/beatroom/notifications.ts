@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** Central notification service. Rows are created by the database (triggers / record_beat_use),
  *  never by components, so a future Web Push sender can reuse the same types. */
-export type NotifType = "new_follower" | "new_buddy" | "producer_new_beat" | "beat_rating" | "beat_used" | "saved_beat" | "beat_comment";
+export type NotifType = "new_follower" | "new_buddy" | "producer_new_beat" | "beat_rating" | "beat_used" | "saved_beat" | "beat_comment" | "beatroom_invite";
 export type Notif = { id: string; type: NotifType; actor_id: string | null; entity_id: string | null; title: string; body: string; read: boolean; created_at: string };
 
 export async function loadNotifications(uid: string): Promise<Notif[]> {
@@ -24,8 +24,9 @@ export function subscribeNotifications(uid: string, onChange: () => void) {
 }
 
 /** Where tapping a notification leads */
-export function notifTarget(n: Notif): { k: "user"; name: string } | { k: "beat"; id: string } | null {
+export function notifTarget(n: Notif): { k: "user"; name: string } | { k: "beat"; id: string } | { k: "invite"; id: string } | null {
   if (!n.entity_id) return null;
+  if (n.type === "beatroom_invite") return { k: "invite", id: n.entity_id };
   if (n.type === "new_follower" || n.type === "new_buddy") return { k: "user", name: n.entity_id };
   return { k: "beat", id: n.entity_id };
 }
