@@ -2,9 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const VARIANTS = {
-  1: { title: "New beat", body: "weste ha pubblicato un nuovo beat" },
-  2: { title: "Freestyle invite", body: "spipox77 ti ha invitato a fare freestyle" },
-  3: { title: "Beat rating", body: "Il tuo beat è stato valutato 5 stelle ⭐️" },
+  1: { title: "New beat", body: "West has just published a new beat." },
+  2: { title: "Freestyle invite", body: "spipox77 has invited you to freestyle." },
+  3: { title: "Beat rating", body: "Your beat has been rated 5 stars ⭐️" },
 } as const;
 
 /** Sends a test push (one of three variants) to the signed-in user's own devices only. */
