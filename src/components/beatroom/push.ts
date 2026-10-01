@@ -69,3 +69,9 @@ export async function detachPush() {
     if (sub) await supabase.from("push_subscriptions" as never).delete().eq("endpoint", sub.endpoint);
   } catch { /* ignore */ }
 }
+
+export async function disablePush() {
+  const reg = await navigator.serviceWorker?.getRegistration(SW);
+  const sub = await reg?.pushManager.getSubscription();
+  if (sub) { await supabase.from("push_subscriptions" as never).delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+}
