@@ -208,7 +208,13 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
     // Persistent invite: creates the notification + phone push even if the Buddy's app is closed
-    real.forEach((n) => { void supabase.rpc("send_invite" as never, { _to_username: n, _room: room, _beat: cfg.beat.id, _bars: cfg.bars, _turn_on: cfg.turnOn } as never); });
+    real.forEach((n) => {
+      void supabase.rpc("send_invite" as never, { _to_username: n, _room: room, _beat: cfg.beat.id, _bars: cfg.bars, _turn_on: cfg.turnOn } as never)
+        .then(({ data, error }) => {
+          if (error) { console.error("send_invite failed", error); s.toast(`Couldn't send the invite notification to @${n}.`); }
+          else if (!data) s.toast(`@${n} can't receive Beat Room invites.`);
+        });
+    });
     real.forEach((n) => s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }));
     const off = s.lobby.onReply((r) => {
       if (r.room !== room) return;
