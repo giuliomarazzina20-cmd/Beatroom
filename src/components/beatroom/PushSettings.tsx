@@ -39,7 +39,7 @@ export function PushSettings({ toast }: { toast: (m: string) => void }) {
   const Row = ({ k, t, d }: { k: keyof Prefs; t: string; d: string }) => (
     <label className="mt-3 flex items-start gap-3">
       <span className="flex-1"><span className="block text-sm font-semibold">{t}</span><span className="block text-xs text-muted-foreground">{d}</span></span>
-      <input type="checkbox" checked={prefs[k]} onChange={(e) => void setPref(k, e.target.checked)} className="mt-1 h-5 w-5 accent-[var(--color-primary)]" />
+      <input type="checkbox" checked={prefs[k]} onChange={(e) => void setPref(k, e.target.checked)} className="mt-1 h-5 w-5 accent-primary" />
     </label>
   );
   if (!st) return null;
