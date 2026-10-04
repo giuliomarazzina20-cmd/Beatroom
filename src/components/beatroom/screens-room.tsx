@@ -85,7 +85,7 @@ export function BuddiesScreen() {
           <div className="flex items-center gap-3"><div className="flex -space-x-2">{[...sel].slice(0, 6).map((n) => <Avatar key={n} name={n} size={28} />)}</div><span className="text-xs text-muted-foreground">{sel.size} {sel.size === 1 ? "invite" : "invites"}</span></div>
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Beat</p>
           <button onClick={() => setPickBeat(true)} className="press flex w-full items-center gap-3 rounded-2xl border border-purple bg-purple/10 p-2 text-left">
-            <Cover index={beatIdx(beat)} title={beat.title} src={beat.cover} size={44} rounded="rounded-lg" />
+            <Cover index={beatIdx(beat)} title={beat.title} src={beat.cover ?? null} size={44} rounded="rounded-lg" />
             <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{beat.title}</p><p className="truncate text-xs text-muted-foreground">{beat.producer} · {beat.bpm} BPM · {beat.genre}</p></div>
             <span className="shrink-0 rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Change</span>
           </button>
@@ -659,7 +659,7 @@ function BeatPicker({ desk, current, onPick, onClose, title = "Choose the next b
 function BeatRowSelect({ b, on, onClick }: { b: Beat; on: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} className={`press flex w-full items-center gap-3 rounded-2xl p-2 text-left ${on ? "bg-primary/10" : "hover:bg-surface-2"}`}>
-      <Cover index={beatIdx(b)} title={b.title} src={b.cover} size={44} rounded="rounded-lg" />
+      <Cover index={beatIdx(b)} title={b.title} src={b.cover ?? null} size={44} rounded="rounded-lg" />
       <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{b.title}</p><p className="truncate text-xs text-muted-foreground">{b.producer} · {b.bpm} BPM · {b.genre} · {b.duration}{isDbBeat(b) ? "" : " · demo"}</p></div>
       {on && <Check className="h-4 w-4 shrink-0 text-primary" />}
     </button>
