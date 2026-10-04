@@ -1,0 +1,1 @@
+INSERT INTO public.demo_accounts (user_id) VALUES ('13880eee-3b1e-46da-ab2d-7336ee4a9ac6') ON CONFLICT DO NOTHING;

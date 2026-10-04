@@ -8,6 +8,13 @@
       "when": 1791103566835,
       "tag": "0000_demo_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791104459144,
+      "tag": "0001_add_fulafour_demo",
+      "breakpoints": true
     }
   ]
 }
