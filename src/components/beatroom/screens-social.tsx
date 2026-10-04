@@ -1,6 +1,7 @@
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
+import { DemoSwitchButton } from "./DemoSwitch";
 import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
@@ -416,6 +417,7 @@ export function EditProfile() {
           </div>
         </div>
         {field("Instagram", "instagram")}
+        <DemoSwitchButton />
       </div>
     </Screen>
   );

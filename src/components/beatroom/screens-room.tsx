@@ -8,6 +8,8 @@ import { useRoom, type BeatState } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 const LS = { perm: "br_perm_ok" };
+/** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
+const photoOf = (s: ReturnType<typeof useStore>, name: string, i: number) => (i === 0 ? s.me.photo : s.real(name.replace(/^@/, ""))?.profile.avatar_url ?? null);
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
 
@@ -42,7 +44,9 @@ export function BuddiesScreen() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState(false);
-  const [beat, setBeat] = useState(ROOM_BEATS[0]!);
+  const [beat, setBeat] = useState<Beat>(() => BEATS.find((b) => s.saved.has(b.id)) ?? ROOM_BEATS[0]!);
+  const [pickBeat, setPickBeat] = useState(false);
+  const desk = useIsDesktop();
   const [bars, setBars] = useState<4 | 8 | 16>(16);
   const [turnOn, setTurnOn] = useState(true);
   const online = s.buddies.filter((b) => b.online);
@@ -80,14 +84,11 @@ export function BuddiesScreen() {
         <Sheet onClose={() => setSheet(false)} title="Prepare the Beat Room">
           <div className="flex items-center gap-3"><div className="flex -space-x-2">{[...sel].slice(0, 6).map((n) => <Avatar key={n} name={n} size={28} />)}</div><span className="text-xs text-muted-foreground">{sel.size} {sel.size === 1 ? "invite" : "invites"}</span></div>
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Beat</p>
-          <div className="grid grid-cols-2 gap-2">
-            {ROOM_BEATS.slice(0, 6).map((b) => (
-              <button key={b.id} onClick={() => setBeat(b)} className={`press flex items-center gap-2 rounded-xl border p-2 text-left ${beat.id === b.id ? "border-purple bg-purple/15" : "border-border"}`}>
-                <Cover index={beatIdx(b)} title={b.title} size={36} rounded="rounded-lg" />
-                <div className="min-w-0"><p className="truncate text-sm font-bold">{b.title}</p><p className="text-[11px] text-muted-foreground">{b.bpm} BPM</p></div>
-              </button>
-            ))}
-          </div>
+          <button onClick={() => setPickBeat(true)} className="press flex w-full items-center gap-3 rounded-2xl border border-purple bg-purple/10 p-2 text-left">
+            <Cover index={beatIdx(beat)} title={beat.title} src={beat.cover} size={44} rounded="rounded-lg" />
+            <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{beat.title}</p><p className="truncate text-xs text-muted-foreground">{beat.producer} · {beat.bpm} BPM · {beat.genre}</p></div>
+            <span className="shrink-0 rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Change</span>
+          </button>
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Turn duration</p>
           <div className="grid grid-cols-3 gap-2">
             {([4, 8, 16] as const).map((n) => (
@@ -103,6 +104,7 @@ export function BuddiesScreen() {
           <button onClick={start} className="press glow-red mt-5 w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground">Start</button>
         </Sheet>
       )}
+      {pickBeat && <BeatPicker desk={desk} title="Choose a beat" current={beat.id} onClose={() => setPickBeat(false)} onPick={(b) => { setBeat(b); setPickBeat(false); }} />}
     </Screen>
   );
 }
@@ -363,7 +365,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     }
     const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
       : rtc.left ? "Left the room" : !rtc.present.has(ps[i]!) ? "Joining…" : !rtc.remoteCam ? "Camera off" : rtc.failed ? "Video connection unavailable" : "Connecting video…";
-    return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={i === 0 ? s.me.photo : s.real(ps[i]!)?.profile.avatar_url ?? null} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
+    return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
   const end = () => { const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per }; s.replace({ k: "end", sum }); };
@@ -434,8 +436,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           );
           return (
             <div key={p} className={`flex flex-col items-center gap-2 ${span}`}>
-              {active ? <ProgressRing size={avSize + 16} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={i === 0 ? s.me.photo : null} size={avSize} /></ProgressRing>
-                : <div className="grid place-items-center" style={{ width: avSize + 16, height: avSize + 16 }}><Avatar name={p} photo={i === 0 ? s.me.photo : null} size={avSize} className="opacity-70" /></div>}
+              {active ? <ProgressRing size={avSize + 16} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} /></ProgressRing>
+                : <div className="grid place-items-center" style={{ width: avSize + 16, height: avSize + 16 }}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} className="opacity-70" /></div>}
               <span className="flex h-5 items-center gap-2 font-display font-bold">{label}{active && <Wave playing={beatOn} bars={5} tall={14} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
             </div>
           );
@@ -458,8 +460,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
               </div>
             ) : (
               <div key={p} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
-                {active ? <ProgressRing size={112} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={i === 0 ? s.me.photo : null} size={96} /></ProgressRing>
-                  : <div className="grid h-28 w-28 place-items-center"><Avatar name={p} photo={i === 0 ? s.me.photo : null} size={96} className="opacity-70" /></div>}
+                {active ? <ProgressRing size={112} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={96} /></ProgressRing>
+                  : <div className="grid h-28 w-28 place-items-center"><Avatar name={p} photo={photoOf(s, p, i)} size={96} className="opacity-70" /></div>}
                 {tag}
               </div>
             );
@@ -495,7 +497,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Participants ({n})</p>
             {ps.map((p, i) => (
               <div key={p} className="flex items-center gap-3 py-1.5">
-                <Avatar name={p} photo={i === 0 ? s.me.photo : null} size={30} active={cfg.turnOn && i === turn.idx} />
+                <Avatar name={p} photo={photoOf(s, p, i)} size={30} active={cfg.turnOn && i === turn.idx} />
                 <span className="flex-1 truncate text-sm font-semibold">{i === 0 ? "You" : p}</span>
                 {i === 0 && muted ? <MicOff className="h-4 w-4 text-primary" /> : <Mic className="h-4 w-4 text-muted-foreground" />}
               </div>
@@ -565,7 +567,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
     <div className="no-scrollbar absolute inset-0 z-20 flex flex-col overflow-y-auto overflow-x-hidden bg-background px-5 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <p className="mt-4 text-center text-xs font-semibold uppercase tracking-[0.3em] text-primary">Beat the distance</p>
       <h1 className="mt-2 text-center font-display text-3xl font-bold">Session ended</h1>
-      <div className="mt-4 flex justify-center -space-x-3">{cfg.participants.map((p, i) => <Avatar key={p} name={p} photo={i === 0 ? s.me.photo : null} size={60} active={i === 0} className="border-2 border-background" />)}</div>
+      <div className="mt-4 flex justify-center -space-x-3">{cfg.participants.map((p, i) => <Avatar key={p} name={p} photo={photoOf(s, p, i)} size={60} active={i === 0} className="border-2 border-background" />)}</div>
       <div className="mt-4 rounded-2xl border border-border bg-surface px-4">
         <Row l="Duration" v={<span className="font-display text-xl tabular-nums">{fmt(sum.secs)}</span>} />
         <Row l="Beat" v={`${cfg.beat.title} — Prod. ${cfg.beat.producer.replace("@", "")}`} />
@@ -576,7 +578,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
       {other && (
         <div className={card}>
           <p className="font-display text-lg font-bold">Rate the freestyler</p>
-          <div className="mt-2 flex items-center gap-3"><Avatar name={other} size={36} /><span className="min-w-0 flex-1 truncate font-semibold">{other}</span></div>
+          <div className="mt-2 flex items-center gap-3"><Avatar name={other} photo={photoOf(s, other, 1)} size={36} /><span className="min-w-0 flex-1 truncate font-semibold">{other}</span></div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rUser} onChange={done ? undefined : setRUser} /><span className="font-display text-xl font-bold tabular-nums">{rUser ? `${rUser}/5` : "–/5"}</span></div>
         </div>
       )}
@@ -631,7 +633,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
 }
 
 /** Beat choice inside a room: the user's real Saved beats or the whole catalog, with search. */
-function BeatPicker({ desk, current, onPick, onClose }: { desk: boolean; current: string; onPick: (b: Beat) => void; onClose: () => void }) {
+function BeatPicker({ desk, current, onPick, onClose, title = "Choose the next beat" }: { desk: boolean; current: string; title?: string; onPick: (b: Beat) => void; onClose: () => void }) {
   const s = useStore();
   const [tab, setTab] = useState<"saved" | "explore">(s.saved.size ? "saved" : "explore");
   const [q, setQ] = useState("");
@@ -640,11 +642,11 @@ function BeatPicker({ desk, current, onPick, onClose }: { desk: boolean; current
   const list = t ? base.filter((b) => [b.title, b.producer, b.genre].some((x) => x.toLowerCase().includes(t))) : base;
   const body = (
     <div className="flex max-h-[70vh] flex-col">
-      <p className="font-display text-xl font-bold">Choose the next beat</p>
+      <p className="font-display text-xl font-bold">{title}</p>
       <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm font-semibold">
         {(["saved", "explore"] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={`press rounded-full py-2 ${tab === k ? "bg-foreground text-background" : "text-muted-foreground"}`}>{k === "saved" ? "Saved" : "Explore"}</button>)}
       </div>
-      <div className="relative mt-3"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, producer or genre" className="w-full rounded-full bg-surface-2 py-2.5 pl-9 pr-4 text-sm outline-none" /></div>
+      <div className="relative mt-3"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search beats" className="w-full rounded-full bg-surface-2 py-2.5 pl-9 pr-4 text-sm outline-none" /></div>
       <div className="no-scrollbar mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
         {list.length ? list.map((b) => <BeatRowSelect key={b.id} b={b} on={b.id === current} onClick={() => onPick(b)} />)
           : <p className="py-6 text-center text-sm text-muted-foreground">{tab === "saved" && !t ? "No saved beats yet. Try Explore." : "No beats found."}</p>}
@@ -657,8 +659,8 @@ function BeatPicker({ desk, current, onPick, onClose }: { desk: boolean; current
 function BeatRowSelect({ b, on, onClick }: { b: Beat; on: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} className={`press flex w-full items-center gap-3 rounded-2xl p-2 text-left ${on ? "bg-primary/10" : "hover:bg-surface-2"}`}>
-      <Cover index={beatIdx(b)} title={b.title} size={44} rounded="rounded-lg" />
-      <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{b.title}</p><p className="truncate text-xs text-muted-foreground">{b.producer} · {b.bpm} BPM · {b.genre}{isDbBeat(b) ? "" : " · demo"}</p></div>
+      <Cover index={beatIdx(b)} title={b.title} src={b.cover} size={44} rounded="rounded-lg" />
+      <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{b.title}</p><p className="truncate text-xs text-muted-foreground">{b.producer} · {b.bpm} BPM · {b.genre} · {b.duration}{isDbBeat(b) ? "" : " · demo"}</p></div>
       {on && <Check className="h-4 w-4 shrink-0 text-primary" />}
     </button>
   );
