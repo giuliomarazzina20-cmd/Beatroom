@@ -528,7 +528,16 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
 
 export function RemoteAudio({ stream }: { stream: MediaStream }) {
   const r = useRef<HTMLAudioElement>(null);
-  useEffect(() => { const a = r.current; if (!a) return; a.srcObject = stream; void a.play().catch(() => {}); }, [stream]);
+  useEffect(() => {
+    const a = r.current; if (!a) return;
+    a.srcObject = stream; a.muted = false; a.volume = 1;
+    const kick = () => { void a.play().catch(() => {}); };
+    kick();
+    // Phones may block autoplay: retry on the next tap, and when the track starts flowing
+    document.addEventListener("pointerdown", kick);
+    stream.getAudioTracks().forEach((t) => t.addEventListener("unmute", kick));
+    return () => { document.removeEventListener("pointerdown", kick); stream.getAudioTracks().forEach((t) => t.removeEventListener("unmute", kick)); };
+  }, [stream]);
   return <audio ref={r} autoPlay playsInline className="hidden" />;
 }
 

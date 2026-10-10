@@ -86,14 +86,18 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     let alive = true, seen = false, offered = false;
     const pending: RTCIceCandidateInit[] = [];
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    const tr = pc.addTransceiver("video", { direction: "sendrecv" });
-    senderRef.current = tr.sender;
-    const lt = localRef.current?.getVideoTracks()[0];
-    if (lt) void tr.sender.replaceTrack(lt);
-    const atr = pc.addTransceiver("audio", { direction: "sendrecv" });
-    audioSender.current = atr.sender;
-    const la = micRef.current?.getAudioTracks()[0];
-    if (la) void atr.sender.replaceTrack(la);
+    // Only the host creates the transceivers; the guest reuses the ones from the offer
+    // (Chrome/Safari never match pre-added transceivers, which left the audio unsent).
+    if (host) {
+      const tr = pc.addTransceiver("video", { direction: "sendrecv" });
+      senderRef.current = tr.sender;
+      const lt = localRef.current?.getVideoTracks()[0];
+      if (lt) void tr.sender.replaceTrack(lt);
+      const atr = pc.addTransceiver("audio", { direction: "sendrecv" });
+      audioSender.current = atr.sender;
+      const la = micRef.current?.getAudioTracks()[0];
+      if (la) void atr.sender.replaceTrack(la);
+    }
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
     const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
@@ -124,7 +128,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
           while (pending.length) await pc.addIceCandidate(pending.shift()!);
           if (p.sdp.type === "offer") {
             for (const rt of pc.getTransceivers()) {
-              const kind = rt.receiver.track?.kind;
+              const kind = rt.receiver.track?.kind; if (rt.mid == null && !rt.currentDirection) continue;
               rt.direction = "sendrecv";
               if (kind === "video") { senderRef.current = rt.sender; const l = localRef.current?.getVideoTracks()[0]; if (l) await rt.sender.replaceTrack(l); }
               else if (kind === "audio") { audioSender.current = rt.sender; const m = micRef.current?.getAudioTracks()[0]; if (m) await rt.sender.replaceTrack(m); }
