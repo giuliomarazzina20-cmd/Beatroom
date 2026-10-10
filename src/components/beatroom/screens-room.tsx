@@ -409,6 +409,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top lg:flex-row lg:pt-0">
+      {rtc.remoteAudio && !rtc.left && <RemoteAudio stream={rtc.remoteAudio} />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:px-8 lg:py-5">
       <div className="flex items-center justify-between px-5 py-2 lg:px-0">
         <div className="flex items-center gap-2"><Logo className="h-7 w-7" /><span className="font-display font-bold">Beat Room</span></div>
