@@ -60,7 +60,11 @@ type Signal = { from: string; to: string; sdp?: RTCSessionDescriptionInit; ice?:
  * (owned by the room screen); here it is only attached to the peer connection with
  * replaceTrack, so toggling the camera never renegotiates or closes the call.
  */
-export function useRoom(room: string | undefined, me: string, other: string | undefined, host: boolean, local: MediaStream | null) {
+export function useRoom(room: string | undefined, me: string, other: string | undefined, host: boolean, local: MediaStream | null, mic: MediaStream | null = null) {
+  const [remoteAudio, setRemoteAudio] = useState<MediaStream | null>(null);
+  const audioSender = useRef<RTCRtpSender | null>(null);
+  const micRef = useRef(mic);
+  micRef.current = mic;
   const [remote, setRemote] = useState<MediaStream | null>(null);
   const [remoteCam, setRemoteCam] = useState(true);
   const [present, setPresent] = useState<Set<string>>(new Set());
@@ -86,13 +90,17 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     senderRef.current = tr.sender;
     const lt = localRef.current?.getVideoTracks()[0];
     if (lt) void tr.sender.replaceTrack(lt);
+    const atr = pc.addTransceiver("audio", { direction: "sendrecv" });
+    audioSender.current = atr.sender;
+    const la = micRef.current?.getAudioTracks()[0];
+    if (la) void atr.sender.replaceTrack(la);
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
     const other2 = other!;
     const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
     sigRef.current = sig;
     chRef.current = c;
     pc.onicecandidate = (e) => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
-    pc.ontrack = (e) => { if (alive) { setRemote(e.streams[0] ?? new MediaStream([e.track])); setFailed(false); } };
+    pc.ontrack = (e) => { if (!alive) return; if (e.track.kind === "audio") { setRemoteAudio(new MediaStream([e.track])); return; } setRemote(new MediaStream([e.track])); setFailed(false); };
     pc.onconnectionstatechange = () => { if (alive && pc.connectionState === "failed") setFailed(true); };
     const offer = async () => {
       if (offered) return; offered = true;
@@ -102,7 +110,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
       const keys = new Set(Object.keys(c.presenceState()));
       setPresent(keys);
       if (keys.has(other2)) { seen = true; setLeft(false); sig({ cam: !!localRef.current }); if (beatRef.current) void c.send({ type: "broadcast", event: "beat", payload: beatRef.current }); if (host) void offer(); }
-      else if (seen) { setLeft(true); setRemote(null); }
+      else if (seen) { setLeft(true); setRemote(null); setRemoteAudio(null); }
     }).on("broadcast", { event: "beat" }, ({ payload }) => {
       const b = payload as BeatState;
       if (!beatRef.current || b.rev > beatRef.current.rev) { beatRef.current = b; setBeatIn(b); }
@@ -115,8 +123,12 @@ export function useRoom(room: string | undefined, me: string, other: string | un
           await pc.setRemoteDescription(p.sdp);
           while (pending.length) await pc.addIceCandidate(pending.shift()!);
           if (p.sdp.type === "offer") {
-            const rt = pc.getTransceivers()[0];
-            if (rt) { rt.direction = "sendrecv"; senderRef.current = rt.sender; const l = localRef.current?.getVideoTracks()[0]; if (l) await rt.sender.replaceTrack(l); }
+            for (const rt of pc.getTransceivers()) {
+              const kind = rt.receiver.track?.kind;
+              rt.direction = "sendrecv";
+              if (kind === "video") { senderRef.current = rt.sender; const l = localRef.current?.getVideoTracks()[0]; if (l) await rt.sender.replaceTrack(l); }
+              else if (kind === "audio") { audioSender.current = rt.sender; const m = micRef.current?.getAudioTracks()[0]; if (m) await rt.sender.replaceTrack(m); }
+            }
             const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig({ sdp: a });
           }
         } else if (p.ice) {
@@ -128,7 +140,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     return () => {
       alive = false; clearTimeout(failT);
       void c.untrack().finally(() => supabase.removeChannel(c));
-      pc.close(); senderRef.current = null; sigRef.current = null; chRef.current = null;
+      pc.close(); senderRef.current = null; audioSender.current = null; setRemoteAudio(null); sigRef.current = null; chRef.current = null;
     };
     }
   }, [room, me, other, host]);
@@ -138,6 +150,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     void senderRef.current?.replaceTrack(t).catch(() => {});
     sigRef.current?.({ cam: !!t });
   }, [local]);
+  useEffect(() => { const t = mic?.getAudioTracks()[0] ?? null; void audioSender.current?.replaceTrack(t).catch(() => {}); }, [mic]);
   const sendBeat = useCallback((b: BeatState) => { beatRef.current = b; void chRef.current?.send({ type: "broadcast", event: "beat", payload: b }); }, []);
-  return { remote, remoteCam, present, left, failed, connected: !!remote, beatIn, sendBeat };
+  return { remote, remoteAudio, remoteCam, present, left, failed, connected: !!remote, beatIn, sendBeat };
 }

@@ -63,3 +63,20 @@ export function useCamera(on: boolean) {
   }, [on, nonce]);
   return { stream, error, retry: () => setNonce((n) => n + 1) };
 }
+
+/** Live microphone for real rooms. Opened once while `on`, stopped on leave. Mute = track.enabled. */
+export function useMic(on: boolean, muted: boolean) {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [error, setError] = useState<CamError | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true; let st: MediaStream | null = null;
+    if (!navigator.mediaDevices?.getUserMedia) { setError("unsupported"); return; }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
+      .then((s) => { if (!alive) { s.getTracks().forEach((t) => t.stop()); return; } st = s; setStream(s); })
+      .catch((e) => { if (alive) setError(classify(e)); });
+    return () => { alive = false; st?.getTracks().forEach((t) => t.stop()); setStream(null); };
+  }, [on]);
+  useEffect(() => { stream?.getAudioTracks().forEach((t) => { t.enabled = !muted; }); }, [stream, muted]);
+  return { stream, error };
+}

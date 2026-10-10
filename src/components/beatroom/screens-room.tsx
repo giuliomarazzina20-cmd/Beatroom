@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
 import { ROOM_BEATS, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
-import { useCamera, CAM_MSG, camHelp } from "./camera";
+import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
@@ -305,7 +305,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const other = cfg.room ? ps[1] : undefined;
   const [video, setVideo] = useState(false);
   const cam = useCamera(video);
-  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream);
+  const mic = useMic(!!cfg.room, muted);
+  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
+  useEffect(() => { if (mic.error) s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const applyBeat = (p: Partial<BeatState>) => { const n = { ...bs, ...p, rev: Math.max(Date.now(), bs.rev + 1) }; setBs(n); rtc.sendBeat(n); };
   useEffect(() => { if (rtc.beatIn && rtc.beatIn.rev > bs.rev) setBs(rtc.beatIn); }, [rtc.beatIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const [picker, setPicker] = useState(false);
@@ -521,6 +523,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       )}
     </div>
   );
+}
+
+export function RemoteAudio({ stream }: { stream: MediaStream }) {
+  const r = useRef<HTMLAudioElement>(null);
+  useEffect(() => { const a = r.current; if (!a) return; a.srcObject = stream; void a.play().catch(() => {}); }, [stream]);
+  return <audio ref={r} autoPlay playsInline className="hidden" />;
 }
 
 export function VideoEl({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
