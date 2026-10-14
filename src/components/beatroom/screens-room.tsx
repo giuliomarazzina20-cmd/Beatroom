@@ -444,6 +444,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const pos = realBeat ? s.audio.time : beatPos.current % beatDur;
   const dur = realBeat ? s.audio.dur || beatDur : beatDur;
   const desk = useIsDesktop();
+  const [focus, setFocus] = useState<string | null>(null);
+  useEffect(() => { if (n > 2) setFocus(null); }, [turn.idx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [side, setSide] = useState(true);
   const tileW = n <= 2 ? "w-[calc(50%-0.5rem)] max-w-md" : n === 4 ? "w-[calc(50%-0.5rem)] max-w-sm" : "w-[calc(33.333%-0.7rem)] max-w-xs";
   const beatPanel = (
@@ -493,53 +495,59 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         </div>
       )}
 
-      <div className={`grid flex-1 content-center gap-3 px-4 py-3 lg:hidden ${cols}`}>
-        {ps.map((p, i) => {
+      {(() => {
+        // 2 people: the other person full screen, me in a small floating window (tap to swap).
+        // 3 people: the active rapper big with a glowing ring, the others as tap-to-promote tiles.
+        const idxOf = (p: string) => ps.indexOf(p);
+        const bigName = n === 1 ? ps[0]! : n === 2 ? (focus === meName ? meName : ps[1]!) : (focus && ps.includes(focus) ? focus : cfg.turnOn ? activeName : ps[1]!);
+        const smalls = ps.filter((p) => p !== bigName);
+        const left = Math.max(0, Math.ceil((turnMs - turn.el) / 1000));
+        const view = (p: string, big: boolean) => {
+          const i = idxOf(p);
           const active = cfg.turnOn && i === turn.idx;
-          const color = i === 0 ? "var(--primary)" : "var(--purple)";
-          const span = n > 2 && n % 2 === 1 && i === n - 1 ? "col-span-2" : "";
           const label = i === 0 ? (muted ? "You · muted" : "You") : p;
-          if (video) return (
-            <div key={p} onClick={() => giveTurn(i)} className={`relative overflow-hidden rounded-3xl border-2 ${span} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`} style={{ minHeight: n <= 2 ? 200 : n <= 4 ? 170 : 130 }}>
-              {feed(i)}
-              <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{label}{active && <Wave playing bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
-              {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
-            </div>
-          );
           return (
-            <div key={p} onClick={() => giveTurn(i)} className={`flex flex-col items-center gap-2 ${span}`}>
-              {active ? <ProgressRing size={avSize + 16} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} /></ProgressRing>
-                : <div className="grid place-items-center" style={{ width: avSize + 16, height: avSize + 16 }}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} className="opacity-70" /></div>}
-              <span className="flex h-5 items-center gap-2 font-display font-bold">{label}{active && <Wave playing={beatOn} bars={5} tall={14} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
-            </div>
+            <>
+              {video || (i !== 0 && rtc.peers[p]?.video && rtc.peers[p]?.cam) ? feed(i) : (
+                <div className="absolute inset-0 grid place-items-center bg-surface">
+                  {active ? <ProgressRing size={big ? 150 : 72} progress={turn.el / turnMs} color="var(--primary)"><Avatar name={p} photo={photoOf(s, p, i)} size={big ? 130 : 60} /></ProgressRing>
+                    : <Avatar name={p} photo={photoOf(s, p, i)} size={big ? 130 : 60} className="opacity-80" />}
+                </div>
+              )}
+              <span className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1.5 truncate rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{i === 0 && muted && <MicOff className="h-3.5 w-3.5 text-primary" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color="bg-primary" />}</span>
+              {big && active && (
+                <span className="absolute right-3 top-3 flex items-center gap-2 rounded-full bg-background/75 px-3 py-1.5 text-xs font-bold tabular-nums backdrop-blur">
+                  <span className="text-primary">Bar {bar}/{cfg.bars}</span><span className="text-muted-foreground">·</span><span>{beatOn ? `${left}s` : "Paused"}</span>
+                </span>
+              )}
+              {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full bg-primary" style={{ width: `${(turn.el / turnMs) * 100}%` }} /></div>}
+            </>
           );
-        })}
-      </div>
-
-      <div className="hidden min-h-0 flex-1 items-center justify-center py-4 lg:flex">
-        <div className="flex w-full max-w-5xl flex-wrap content-center justify-center gap-4">
-          {ps.map((p, i) => {
-            const active = cfg.turnOn && i === turn.idx;
-            const color = i === 0 ? "var(--primary)" : "var(--purple)";
-            const label = i === 0 ? "You" : p;
-            const micOff = i === 0 && muted;
-            const tag = <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{micOff ? <MicOff className="h-3.5 w-3.5 text-primary" /> : <Mic className="h-3.5 w-3.5 text-muted-foreground" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>;
-            return video ? (
-              <div key={p} onClick={() => giveTurn(i)} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
-                {feed(i)}
-                <div className="absolute bottom-2 left-2">{tag}</div>
-                {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
+        };
+        const glow = (p: string) => cfg.turnOn && idxOf(p) === turn.idx ? { boxShadow: "0 0 0 3px var(--primary), 0 0 36px var(--primary)" } : undefined;
+        const tap = (p: string) => { if (n === 2) setFocus((f) => (f === meName ? null : meName)); else { setFocus(p); giveTurn(idxOf(p)); } };
+        return (
+          <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-3 py-2 lg:flex-row lg:px-0 lg:py-4">
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-border bg-surface transition-shadow duration-300" style={glow(bigName)}>
+              {view(bigName, true)}
+            </div>
+            {n === 2 && (
+              <button onClick={() => tap(smalls[0]!)} aria-label="Swap video" className="press absolute bottom-5 right-5 z-10 aspect-[3/4] w-24 overflow-hidden rounded-2xl border-2 border-background bg-surface shadow-lg sm:w-28 lg:bottom-8 lg:right-4 lg:w-40" style={glow(smalls[0]!)}>
+                {view(smalls[0]!, false)}
+              </button>
+            )}
+            {n > 2 && (
+              <div className="flex shrink-0 gap-3 lg:w-56 lg:flex-col">
+                {smalls.map((p) => (
+                  <button key={p} onClick={() => tap(p)} aria-label={`Show ${p}`} className="press relative aspect-video flex-1 overflow-hidden rounded-2xl border border-border bg-surface lg:flex-none" style={glow(p)}>
+                    {view(p, false)}
+                  </button>
+                ))}
               </div>
-            ) : (
-              <div key={p} onClick={() => giveTurn(i)} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
-                {active ? <ProgressRing size={112} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={96} /></ProgressRing>
-                  : <div className="grid h-28 w-28 place-items-center"><Avatar name={p} photo={photoOf(s, p, i)} size={96} className="opacity-70" /></div>}
-                {tag}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+            )}
+          </div>
+        );
+      })()}
 
       <button onClick={() => setPanel(true)} className="mx-4 mb-2 flex lg:hidden items-center gap-3 rounded-2xl border border-border bg-surface/90 p-2.5 text-left backdrop-blur">
         <Cover index={beatIdx(beat)} title={beat.title} size={40} rounded="rounded-lg" />
