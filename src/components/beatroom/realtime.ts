@@ -53,6 +53,9 @@ export function useLobby(username: string | undefined): Lobby {
 /** Shared room beat state: who controls the beat, which beat, playing or paused. rev = last-writer-wins. */
 export type BeatState = { beat: string; playing: boolean; host: string; rev: number };
 
+/** Room control messages (recording consent / indicator). */
+export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" };
+
 type Signal = { from: string; to: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean };
 
 /**
@@ -75,6 +78,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
   const [beatIn, setBeatIn] = useState<BeatState | null>(null);
   const beatRef = useRef<BeatState | null>(null);
   const chRef = useRef<RealtimeChannel | null>(null);
+  const ctlFns = useRef(new Set<(p: Ctl) => void>());
   const localRef = useRef(local);
   localRef.current = local;
   useEffect(() => {
@@ -118,6 +122,8 @@ export function useRoom(room: string | undefined, me: string, other: string | un
     }).on("broadcast", { event: "beat" }, ({ payload }) => {
       const b = payload as BeatState;
       if (!beatRef.current || b.rev > beatRef.current.rev) { beatRef.current = b; setBeatIn(b); }
+    }).on("broadcast", { event: "ctl" }, ({ payload }) => {
+      const p = payload as Ctl; if (p.from === other2) ctlFns.current.forEach((f) => f(p));
     }).on("broadcast", { event: "signal" }, async ({ payload }) => {
       const p = payload as Signal;
       if (p.to !== me || p.from !== other) return;
@@ -156,5 +162,7 @@ export function useRoom(room: string | undefined, me: string, other: string | un
   }, [local]);
   useEffect(() => { const t = mic?.getAudioTracks()[0] ?? null; void audioSender.current?.replaceTrack(t).catch(() => {}); }, [mic]);
   const sendBeat = useCallback((b: BeatState) => { beatRef.current = b; void chRef.current?.send({ type: "broadcast", event: "beat", payload: b }); }, []);
-  return { remote, remoteAudio, remoteCam, present, left, failed, connected: !!remote, beatIn, sendBeat };
+  const sendCtl = useCallback((p: Omit<Ctl, "from">) => { void chRef.current?.send({ type: "broadcast", event: "ctl", payload: { ...p, from: me } }); }, [me]);
+  const onCtl = useCallback((fn: (p: Ctl) => void) => { ctlFns.current.add(fn); return () => { ctlFns.current.delete(fn); }; }, []);
+  return { sendCtl, onCtl, remote, remoteAudio, remoteCam, present, left, failed, connected: !!remote, beatIn, sendBeat };
 }

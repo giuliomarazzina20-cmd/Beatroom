@@ -128,9 +128,9 @@ export default function BeatRoomApp() {
       supabase.from("beat_ratings").select("beat_id,rating").limit(10000),
       supabase.from("saved_beats").select("beat_key").eq("user_id", id),
       loadNotifications(id),
-      supabase.from("freestyles").select("id,title,participants,beat_key,secs,visibility,created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(500),
+      supabase.from("freestyles").select("id,title,participants,beat_key,secs,visibility,created_at,audio_path").eq("user_id", id).order("created_at", { ascending: false }).limit(500),
     ]);
-    if (fs.data) setMySessions(fs.data.map((x) => ({ id: x.id, title: x.title, participants: x.participants, beat: x.beat_key, secs: x.secs, date: new Date(x.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), visibility: x.visibility as "public" | "private" })));
+    if (fs.data) setMySessions(fs.data.map((x) => ({ id: x.id, title: x.title, participants: x.participants, beat: x.beat_key, secs: x.secs, date: new Date(x.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), visibility: x.visibility as "public" | "private", audioPath: x.audio_path })));
     const m = new Map<string, number[]>();
     for (const x of rt.data ?? []) { const k = "db:" + x.beat_id; m.set(k, [...(m.get(k) ?? []), x.rating]); }
     setDbRatings(m); setNotifs(nt);
@@ -331,6 +331,8 @@ export default function BeatRoomApp() {
       if (uid) void supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public" }).then(({ error }) => { if (error) { console.error("[freestyles]", error); toast("Couldn't save to your account"); } });
     },
     toast,
+    beatEl: () => audioRef.current,
+    uid: uid ?? null,
     openShare: async () => {
       const url = `https://beatroom.app/u/${me?.username}`;
       if (typeof navigator !== "undefined" && navigator.share) {
@@ -421,7 +423,7 @@ export default function BeatRoomApp() {
             </div>
           )}
 
-          <audio ref={audioRef} preload="auto" className="hidden"
+          <audio ref={audioRef} preload="auto" crossOrigin="anonymous" className="hidden"
             onTimeUpdate={(e) => setATime(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
             onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}

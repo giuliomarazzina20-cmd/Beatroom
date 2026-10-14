@@ -15,7 +15,7 @@ export type SessionCfg = {
   room?: string;
   host?: boolean;
 };
-export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number> };
+export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number>; rec?: { blob: Blob; mime: string; secs: number } };
 
 export type Scr =
   | { k: "genre"; g: string }
@@ -77,6 +77,9 @@ export type Store = {
   logout: () => void;
   lobby: Lobby;
   toast: (m: string) => void;
+  /** Shared beat <audio> element (for mixing into recordings). */
+  beatEl: () => HTMLAudioElement | null;
+  uid: string | null;
   openShare: () => void;
 };
 
