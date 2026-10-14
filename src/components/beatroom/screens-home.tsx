@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
+import { loadLives, type LiveRow } from "./live";
 import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
 
 const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -157,8 +158,24 @@ export function NotificationsScreen() {
 export function LivesScreen() {
   const s = useStore();
   const [queued, setQueued] = useState<Set<string>>(new Set());
+  const [real, setReal] = useState<LiveRow[] | null>(null);
+  useEffect(() => { let on = true; const f = () => void loadLives().then((r) => { if (on) setReal(r); }); f(); const i = setInterval(f, 10000); return () => { on = false; clearInterval(i); }; }, []);
   return (
-    <Screen onBack={s.pop} title="Live now" sub="Demo room · separate from real sessions">
+    <Screen onBack={s.pop} title="Live now" sub="Public freestyles happening now">
+      <div className="grid grid-cols-1 gap-3 px-4 pt-4 md:grid-cols-2 xl:grid-cols-3">
+        {real?.map((l) => { const b = beatById(l.beat_key); return (
+          <button key={l.room_id} onClick={() => s.push({ k: "watch", room: l.room_id })} className="press overflow-hidden rounded-3xl border border-primary/50 bg-surface text-left">
+            <div className="relative flex h-32 items-center justify-center gap-3" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
+              {l.participants.map((p, i) => <Avatar key={p} name={p} size={52} active={i === 0} />)}
+              <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />LIVE</span>
+              <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/60 px-2 py-0.5 text-[11px] font-semibold"><Eye className="h-3 w-3" />{l.viewer_count}</span>
+            </div>
+            <div className="p-3"><p className="truncate font-display font-bold">{l.title}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{b.title} · {b.bpm} BPM</p></div>
+          </button>
+        ); })}
+        {real && real.length === 0 && <p className="col-span-full rounded-2xl bg-surface p-4 text-center text-sm text-muted-foreground">No public freestyles live right now.</p>}
+      </div>
+      <p className="px-5 pt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Demo room · separate from real sessions</p>
       <div className="grid grid-cols-1 gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {LIVES.map((l) => {
           const b = beatById(l.beat);
