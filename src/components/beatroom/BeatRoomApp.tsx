@@ -20,6 +20,7 @@ import { InviteScreen, respondInvite } from "./invite";
 import { syncPush, detachPush } from "./push";
 import { beatById } from "./data";
 import { Avatar } from "./ui";
+import { enhanceBeat } from "./recorder";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "player"];
@@ -79,12 +80,14 @@ export default function BeatRoomApp() {
       if (off) return;
       if (!u) { setAErr(true); setALoading(false); setPlaying(false); return; }
       a.src = u; a.load();
-      if (playing) a.play().catch((e) => console.error("[audio] play failed", e));
+      if (playing) enhanceBeat(a);
+    if (playing) a.play().catch((e) => console.error("[audio] play failed", e));
     });
     return () => { off = true; };
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const a = audioRef.current; if (!a || !real || aErr || !a.src) return;
+    if (playing) enhanceBeat(a);
     if (playing) a.play().catch((e) => console.error("[audio] play failed", e)); else a.pause();
   }, [playing, real, aErr]);
 
