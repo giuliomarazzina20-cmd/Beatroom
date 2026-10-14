@@ -219,8 +219,6 @@ export default function BeatRoomApp() {
     clearTimeout(toastT.current);
     toastT.current = window.setTimeout(() => setToastMsg(null), 1900);
   }, []);
-  // Someone started a public session: in-app notice only (no push), for everyone with the app open
-  useEffect(() => lobby.onLive((from) => toast(`@${from} wants to do some freestyle!`)), [lobby.onLive, toast]);
 
   const store: Store = useMemo(() => ({
     tab, profileTab, setProfileTab,
