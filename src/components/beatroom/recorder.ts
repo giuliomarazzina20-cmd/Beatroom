@@ -59,7 +59,24 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   const master = ac.createDynamicsCompressor(); // prevents clipping when voices + beat overlap
   master.threshold.value = -10; master.ratio.value = 6;
   master.connect(dest);
-  if (beatEl) {
+  let unshadow = () => {};
+  if (beatEl && isIOS()) {
+    // iPhone: never route the shared player through WebAudio (it would go silent on lock/background).
+    // A hidden shadow copy follows the player and feeds only the recording mix.
+    const sh = new Audio(); sh.crossOrigin = "anonymous"; sh.preload = "auto";
+    const sync = () => {
+      if (sh.src !== beatEl.currentSrc && beatEl.currentSrc) { sh.src = beatEl.currentSrc; }
+      if (Math.abs(sh.currentTime - beatEl.currentTime) > 0.25) { try { sh.currentTime = beatEl.currentTime; } catch { /* not ready */ } }
+      if (beatEl.paused) sh.pause(); else void sh.play().catch(() => {});
+    };
+    const evs = ["play", "pause", "seeked", "loadeddata", "playing"] as const;
+    evs.forEach((e) => beatEl.addEventListener(e, sync));
+    const drift = window.setInterval(sync, 2000);
+    sync();
+    const ss = ac.createMediaElementSource(sh);
+    const g = ac.createGain(); g.gain.value = 0.7; ss.connect(g); g.connect(master);
+    unshadow = () => { evs.forEach((e) => beatEl.removeEventListener(e, sync)); clearInterval(drift); sh.pause(); sh.removeAttribute("src"); };
+  } else if (beatEl) {
     const src = beatChain(beatEl);
     const g = ac.createGain(); g.gain.value = 0.7; src.connect(g); g.connect(master);
   }
@@ -78,6 +95,7 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   return {
     addStream,
     stop: () => new Promise((res) => {
+      unshadow();
       if (mr.state === "inactive") return res(null);
       mr.onstop = () => {
         const type = mr.mimeType || mime || "audio/webm";
