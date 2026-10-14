@@ -43,4 +43,4 @@
 - [x] Step 2: profile header/stats/tabs redesign
 - [x] Step 3: beat loudness (desktop/Android chain; iPhone native)
 - [x] Step 4: lock-screen artwork/metadata (Media Session)
-- [ ] Step 5: next/previous queue (saved first, history, random fallback, no repeats)
+- [x] Step 5: next/previous queue (in-app + lock screen)

@@ -100,8 +100,39 @@ export default function BeatRoomApp() {
   }, [current?.id, current?.cover, current?.title, real, profiles]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (real) setPlaybackState(playing); }, [playing, real]);
   useEffect(() => { if (real) setPosition(aTime, aDur); }, [Math.floor(aTime / 5), aDur, real]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Playback queue: saved beats first (in order), then random catalog beats avoiding recent ones.
+  // history = beats played before the current one, used by Previous.
+  const hist = useRef<string[]>([]);
+  const qRef = useRef({ current, saved, aTime: 0 });
+  qRef.current = { current, saved, aTime };
+  const skip = useCallback((d: 1 | -1) => {
+    const { current: cur, saved: sv } = qRef.current;
+    const pool = BEATS.filter((b) => isDbBeat(b) && b.audioPath);
+    if (!pool.length) return;
+    if (d === -1) {
+      const a = audioRef.current;
+      if (a && a.currentTime > 3) { a.currentTime = 0; setATime(0); return; } // restart first, like music apps
+      const prevId = hist.current.pop(); const pb = prevId ? pool.find((b) => b.id === prevId) : undefined;
+      if (pb) { setCurrent(pb); setPlaying(true); } else if (a) { a.currentTime = 0; }
+      return;
+    }
+    const savedList = pool.filter((b) => sv.has(b.id));
+    const i = cur ? savedList.findIndex((b) => b.id === cur.id) : -1;
+    let next = savedList[i + 1] ?? (i < 0 ? savedList.find((b) => b.id !== cur?.id && !hist.current.slice(-savedList.length).includes(b.id)) : undefined);
+    if (!next) {
+      const recent = new Set([cur?.id, ...hist.current.slice(-Math.min(10, pool.length - 1))]);
+      const fresh = pool.filter((b) => !recent.has(b.id));
+      const from = fresh.length ? fresh : pool.filter((b) => b.id !== cur?.id);
+      next = from[Math.floor(Math.random() * from.length)] ?? pool[0];
+    }
+    if (!next) return;
+    if (cur) hist.current = [...hist.current, cur.id].slice(-50);
+    setCurrent(next); setPlaying(true);
+  }, []);
   useEffect(() => {
     setHandlers({
+      nexttrack: () => skip(1),
+      previoustrack: () => skip(-1),
       play: () => setPlaying(true),
       pause: () => setPlaying(false),
       seekto: (d) => { const a = audioRef.current; if (a && d.seekTime != null) { a.currentTime = d.seekTime; setATime(d.seekTime); } },
@@ -360,6 +391,7 @@ export default function BeatRoomApp() {
     },
     toast,
     beatEl: () => audioRef.current,
+    skip,
     uid: uid ?? null,
     openShare: async () => {
       const url = `https://beatroom.app/u/${me?.username}`;
@@ -457,7 +489,7 @@ export default function BeatRoomApp() {
             onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
             onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}
             onWaiting={() => setALoading(true)}
-            onEnded={() => setPlaying(false)}
+            onEnded={() => { if (stack.some((x) => x.k === "call")) setPlaying(false); else skip(1); }}
             onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
 
           {showNav && (
