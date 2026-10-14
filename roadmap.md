@@ -40,7 +40,7 @@
 
 ## Phase 2 (profile, genres, audio, lock screen) — one step per message
 - [x] Step 1: expanded genres (multi-genre beats, up to 3) + Activity removed from producer profiles
-- [ ] Step 2: freestyler profile header/stats/tabs redesign (needs the profile screenshot)
+- [x] Step 2: profile header/stats/tabs redesign
 - [ ] Step 3: beat loudness (gain staging + limiter on the shared player, recording-safe)
 - [ ] Step 4: lock-screen artwork/metadata via Media Session + position state
 - [ ] Step 5: next/previous queue (saved first, history, random fallback, no repeats)
