@@ -254,7 +254,6 @@ export function ProfileScreen() {
   const P = s.mode === "producer";
   const [settings, setSettings] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
-  const act = s.notifs.filter((n) => ["beat_rating", "beat_used", "saved_beat", "beat_comment"].includes(n.type)).slice(0, 12);
   const mb = s.myBeats;
   const pUses = mb.reduce((a, b) => a + beatStats(b).uses, 0);
   const pr = mb.map(s.beatRating).filter((r) => r.count);
