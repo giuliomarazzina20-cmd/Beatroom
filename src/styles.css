@@ -235,3 +235,40 @@
 }
 
 .splashing [data-splash-target] { opacity: 0; }
+
+/* Portrait lock: full-screen cover shown when a phone is held in landscape.
+   Tablet-sized screens (taller landscape viewports) are excluded. */
+.orientation-lock-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #080808;
+  color: #fff;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2rem;
+  overscroll-behavior: contain;
+}
+
+.orientation-lock-overlay .orientation-lock-icon {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  display: block;
+}
+
+.orientation-lock-overlay .orientation-lock-title {
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+.orientation-lock-overlay .orientation-lock-hint {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  opacity: 0.6;
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 520px) {
+  .orientation-lock-overlay { display: flex; }
+}
