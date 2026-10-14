@@ -313,6 +313,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [peerRec, setPeerRec] = useState(false);
   const [askFrom, setAskFrom] = useState<string | null>(null);
   const recRef = useRef<Rec | null>(null);
+  const recSt = useRef(rec); recSt.current = rec;
   const askT = useRef<number | undefined>(undefined);
   const beginRec = async () => {
     try { recRef.current = await startRecording(s.beatEl(), [mic.stream, rtc.remoteAudio]); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
@@ -320,7 +321,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   };
   useEffect(() => rtc.onCtl((p) => {
     if (p.t === "rec-ask") setAskFrom(p.from);
-    else if (p.t === "rec-ok") { clearTimeout(askT.current); setRec((r) => { if (r === "asking") void beginRec(); return r; }); }
+    else if (p.t === "rec-ok") { clearTimeout(askT.current); if (recSt.current === "asking") { recSt.current = "on"; void beginRec(); } }
     else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
     else if (p.t === "rec-on") setPeerRec(true);
     else if (p.t === "rec-off") setPeerRec(false);
