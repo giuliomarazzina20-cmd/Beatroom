@@ -21,6 +21,7 @@ import { syncPush, detachPush } from "./push";
 import { beatById } from "./data";
 import { Avatar } from "./ui";
 import { enhanceBeat } from "./recorder";
+import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./media-session";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "player"];
@@ -90,6 +91,24 @@ export default function BeatRoomApp() {
     if (playing) enhanceBeat(a);
     if (playing) a.play().catch((e) => console.error("[audio] play failed", e)); else a.pause();
   }, [playing, real, aErr]);
+  // Lock screen: real cover, title and producer of the beat that is actually loaded
+  useEffect(() => {
+    if (!current || !real) { void setNowPlaying(null); return; }
+    const u = current.producer.replace(/^@/, "");
+    const artist = profiles.find((p) => p.username === u)?.display_name || u;
+    void setNowPlaying({ id: current.id, title: current.title, artist, cover: current.cover ?? null });
+  }, [current?.id, current?.cover, current?.title, real, profiles]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (real) setPlaybackState(playing); }, [playing, real]);
+  useEffect(() => { if (real) setPosition(aTime, aDur); }, [Math.floor(aTime / 5), aDur, real]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setHandlers({
+      play: () => setPlaying(true),
+      pause: () => setPlaying(false),
+      seekto: (d) => { const a = audioRef.current; if (a && d.seekTime != null) { a.currentTime = d.seekTime; setATime(d.seekTime); } },
+      seekbackward: (d) => { const a = audioRef.current; if (a) a.currentTime = Math.max(0, a.currentTime - (d.seekOffset ?? 10)); },
+      seekforward: (d) => { const a = audioRef.current; if (a) a.currentTime = Math.min(a.duration || 0, a.currentTime + (d.seekOffset ?? 10)); },
+    });
+  }, []);
 
   // Account session
   useEffect(() => {
