@@ -29,40 +29,16 @@ const B = (title: string, producer: string, bpm: number, genre: string, mood: st
   id: title.toLowerCase().replace(/[^a-z0-9]/g, ""), title: title.toUpperCase(), producer, bpm, genre, mood, duration,
 });
 
-export const BEATS: Beat[] = [
-  B("Midnight Run", "@nox", 92, "Boom Bap", "Nighttime", "3:12"),
-  B("No Signal", "@prodleo", 92, "Boom Bap", "Dark", "2:58"),
-  B("Nightline", "@kairo.wav", 88, "Lo-Fi", "Chill", "3:24"),
-  B("Rosso", "@mattybeats", 98, "Trap", "Aggressive", "2:46"),
-  B("Underground", "@fra808", 86, "Boom Bap", "Raw", "3:05"),
-  B("Concrete Dreams", "@nox", 90, "Old School", "Nostalgic", "3:30"),
-  B("Purple Smoke", "@junobeats", 84, "Jazz Rap", "Smooth", "3:18"),
-  B("After Hours", "@rvn", 82, "Lo-Fi", "Nighttime", "2:52"),
-  B("Red Lights", "@mattybeats", 140, "Drill", "Tense", "2:40"),
-  B("Last Train", "@kairo.wav", 94, "Boom Bap", "Melancholic", "3:08"),
-  B("Cold Streets", "@niko.prod", 142, "Drill", "Cold", "2:36"),
-  B("No Mercy", "@fra808", 96, "Trap", "Aggressive", "2:44"),
-  B("City Echo", "@prodleo", 90, "Jazz Rap", "Urban", "3:14"),
-  B("Broken Speakers", "@ale.wav", 100, "Old School", "Gritty", "3:02"),
-  B("Neon Alley", "@junobeats", 88, "Lo-Fi", "Dreamy", "3:20"),
-  B("Backseat Flow", "@ale.wav", 104, "Old School", "Groove", "2:55"),
-  B("Late Checkout", "@rvn", 86, "Jazz Rap", "Relaxed", "3:26"),
-  B("Zero Gravity", "@niko.prod", 144, "Trap", "Spacey", "2:48"),
-  B("Sidewalk", "@junobeats", 90, "Jazz Rap", "Sunny", "3:00"),
-  B("Northside", "@niko.prod", 94, "Drill", "Dark", "2:50"),
-];
+/** Only beats actually published by real accounts (filled by registerBeats). Demo beats removed. */
+export const BEATS: Beat[] = [];
+/** Hidden fallback used when a referenced beat no longer exists; never listed anywhere. */
+const MISSING_BEAT: Beat = { id: "missing", title: "BEAT UNAVAILABLE", producer: "@beatroom", bpm: 90, genre: "", mood: "", duration: "0:00" };
 
-export const beatById = (id: string) => BEATS.find((b) => b.id === id) ?? BEATS[0]!;
-export const ROOM_BEATS = BEATS.slice(0, 8);
+export const beatById = (id: string) => BEATS.find((b) => b.id === id) ?? BEATS[0] ?? MISSING_BEAT;
+/** Live view of the first published beats */
+export const roomBeats = () => (BEATS.length ? BEATS.slice(0, 8) : [MISSING_BEAT]);
 
-export const PLAYLISTS = [
-  { id: "p1", title: "Night Sessions", beats: ["midnightrun", "nightline", "afterhours", "neonalley"] },
-  { id: "p2", title: "Old School Pack", beats: ["concretedreams", "brokenspeakers", "backseatflow"] },
-  { id: "p3", title: "Chill Freestyle", beats: ["purplesmoke", "latecheckout", "sidewalk"] },
-  { id: "p4", title: "Milano Nights", beats: ["nosignal", "cityecho", "lasttrain", "rosso"] },
-  { id: "p5", title: "Red Room", beats: ["rosso", "redlights", "nomercy"] },
-  { id: "p6", title: "Underground", beats: ["underground", "coldstreets", "northside"] },
-];
+export const PLAYLISTS: { id: string; title: string; beats: string[] }[] = [];
 
 export const GENRES = ["Boom Bap", "Trap", "Drill", "Jazz Rap", "Lo-Fi", "Old School"];
 

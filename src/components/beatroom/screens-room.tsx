@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
-import { ROOM_BEATS, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
+import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
@@ -15,7 +15,7 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 
 export function RoomChooser() {
   const s = useStore();
-  const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: ROOM_BEATS[1]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name, "Simon17"] } });
+  const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: roomBeats()[0]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name, "Simon17"] } });
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up md:px-[max(2rem,calc((100%-56rem)/2))] lg:pb-16">
       <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
@@ -44,7 +44,7 @@ export function BuddiesScreen() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState(false);
-  const [beat, setBeat] = useState<Beat>(() => BEATS.find((b) => s.saved.has(b.id)) ?? ROOM_BEATS[0]!);
+  const [beat, setBeat] = useState<Beat>(() => BEATS.find((b) => s.saved.has(b.id)) ?? roomBeats()[0]!);
   const [pickBeat, setPickBeat] = useState(false);
   const desk = useIsDesktop();
   const [bars, setBars] = useState<4 | 8 | 16>(16);
@@ -353,7 +353,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   // Demo partner: when they hold the beat, they pick one and hand control back after a few seconds
   useEffect(() => {
     if (cfg.room || cfg.turnOn || bs.host === meName) return;
-    const t = window.setTimeout(() => { const pool = ROOM_BEATS.filter((x) => x.id !== bs.beat); const nb = pool[Math.floor(Math.random() * pool.length)] ?? beat; applyBeat({ beat: nb.id, playing: true, host: meName }); }, 4000);
+    const t = window.setTimeout(() => { const pool = roomBeats().filter((x) => x.id !== bs.beat); const nb = pool[Math.floor(Math.random() * pool.length)] ?? beat; applyBeat({ beat: nb.id, playing: true, host: meName }); }, 4000);
     return () => clearTimeout(t);
   }, [bs.host, cfg.room, cfg.turnOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const passTo = ps.find((x) => x !== meName) ?? meName;
