@@ -17,7 +17,7 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 
 export function RoomChooser() {
   const s = useStore();
-  const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: roomBeats()[0]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name, "Simon17"] } });
+  const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: roomBeats()[0]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name] } });
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up md:px-[max(2rem,calc((100%-56rem)/2))] lg:pb-16">
       <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
@@ -177,28 +177,70 @@ function LoaderLogo() {
   );
 }
 
+/**
+ * Real Random matchmaking: everyone searching joins one presence channel. Searchers are sorted
+ * by join time and paired in order, so every device computes the same pairs. The lower username
+ * hosts the room; the host's Public/Private choice and beat are used.
+ */
 export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
-  const [found, setFound] = useState(false);
+  const me = s.me.username;
+  const [vis, setVis] = useState<"private" | "public">("private");
+  const [found, setFound] = useState<string | null>(null);
+  const [secs, setSecs] = useState(0);
+  const visRef = useRef(vis); visRef.current = vis;
+  const chRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const at = useRef(Date.now());
+  useEffect(() => { if (found) return; const i = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(i); }, [found]);
   useEffect(() => {
-    const a = window.setTimeout(() => { setFound(true); s.toast("Freestyler found"); }, 2200);
-    const b = window.setTimeout(() => s.replace({ k: "call", cfg }), 4000);
-    return () => { clearTimeout(a); clearTimeout(b); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!me) return;
+    let done = false;
+    const c = supabase.channel("br-random", { config: { presence: { key: me } } });
+    chRef.current = c;
+    c.on("presence", { event: "sync" }, () => {
+      if (done) return;
+      const st = c.presenceState() as Record<string, { at: number; vis: "private" | "public"; beat: string }[]>;
+      const q = Object.entries(st).map(([k, v]) => ({ k, ...v[0]! })).sort((x, y) => x.at - y.at || x.k.localeCompare(y.k));
+      const i = q.findIndex((x) => x.k === me); if (i < 0) return;
+      const j = i % 2 === 0 ? i + 1 : i - 1; const o = q[j]; if (!o) return;
+      done = true;
+      const mine = q[i]!; const host = me < o.k; const h = host ? mine : o;
+      const room = `rnd-${[me, o.k].sort().join("-")}-${Math.min(mine.at, o.at)}`;
+      setFound(o.k); s.toast("Freestyler found");
+      window.setTimeout(() => {
+        void c.untrack().finally(() => supabase.removeChannel(c));
+        s.replace({ k: "call", cfg: { ...cfg, beat: beatById(h.beat), participants: [s.me.name, o.k], room, host, vis: h.vis } });
+      }, 2000);
+    }).subscribe((x) => { if (x === "SUBSCRIBED") void c.track({ at: at.current, vis: visRef.current, beat: cfg.beat.id }); });
+    return () => { if (!done) void c.untrack().finally(() => supabase.removeChannel(c)); chRef.current = null; };
+  }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickVis = (v: "private" | "public") => { setVis(v); void chRef.current?.track({ at: at.current, vis: v, beat: cfg.beat.id }); };
+  const prof = found ? s.real(found)?.profile : null;
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <div className="mt-2 flex w-full items-center justify-between">
         <button onClick={s.pop} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
         <span className="font-display font-bold">Beat Room Random</span><span className="w-10" />
       </div>
-      {!found ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-10"><LoaderLogo /><p className="text-lg">Searching for a freestyler…</p><span className="font-display text-sm tabular-nums text-muted-foreground">00:00</span></div>
+      {!me ? <p className="flex flex-1 items-center text-center text-muted-foreground">Sign in to find a real freestyler.</p> : !found ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-8">
+          <LoaderLogo /><p className="text-lg">Searching for a freestyler…</p>
+          <span className="font-display text-sm tabular-nums text-muted-foreground">{fmt(secs)}</span>
+          {secs > 30 && <p className="max-w-xs text-center text-xs text-muted-foreground">Nobody else is searching right now. Keep this screen open — you'll be matched as soon as someone joins.</p>}
+          <div className="w-full max-w-xs">
+            <p className="mb-2 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</p>
+            <div className="flex rounded-full bg-surface p-1 text-sm font-semibold">
+              {([["private", "Private", Lock], ["public", "Public", Globe]] as const).map(([k, l, I]) => <button key={k} onClick={() => pickVis(k)} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 ${vis === k ? "bg-foreground text-background" : "text-muted-foreground"}`}><I className="h-4 w-4" />{l}</button>)}
+            </div>
+            <p className="mt-2 text-center text-[11px] text-muted-foreground">Public sessions appear in Watch Lives. If you're matched, the room host's choice is used.</p>
+          </div>
+        </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 animate-fade-up">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Freestyler found</p>
-          <div className="animate-pulse-ring rounded-full"><Avatar name="Simon17" size={128} active /></div>
-          <p className="font-display text-3xl font-bold">Simon17</p>
-          <div className="flex gap-2 text-xs">{["Old School", `${cfg.beat.bpm} BPM`, "Intermediate level"].map((t) => <span key={t} className="rounded-full bg-purple/20 px-3 py-1.5 text-purple-light">{t}</span>)}</div>
+          <div className="animate-pulse-ring rounded-full"><Avatar name={found} photo={prof?.avatar_url ?? null} size={128} active /></div>
+          <p className="font-display text-3xl font-bold">{prof?.display_name ?? found}</p>
+          <p className="text-sm text-muted-foreground">@{found}</p>
           <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Wave playing bars={4} tall={12} />Entering Beat Room…</p>
         </div>
       )}
