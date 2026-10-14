@@ -28,7 +28,7 @@ export function FullPlayer() {
   const time = real ? s.audio.time : fake;
   const dur = real ? s.audio.dur || durSecs(b.duration) : durSecs(b.duration);
   const idx = BEATS.findIndex((x) => x.id === b.id);
-  const go = (d: number) => { const n = BEATS[(idx + d + BEATS.length) % BEATS.length]; if (n) s.play(n); };
+  const go = (d: 1 | -1) => s.skip(d);
   const name = b.producer.replace("@", "");
   const rp = s.profiles.find((p) => p.username === name);
   const mine = b.producerId && b.producerId === s.me.id;

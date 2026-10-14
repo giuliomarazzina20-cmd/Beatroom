@@ -82,6 +82,8 @@ export type Store = {
   toast: (m: string) => void;
   /** Shared beat <audio> element (for mixing into recordings). */
   beatEl: () => HTMLAudioElement | null;
+  /** Next/previous in the playback queue (saved first, then random). */
+  skip: (d: 1 | -1) => void;
   uid: string | null;
   openShare: () => void;
 };
