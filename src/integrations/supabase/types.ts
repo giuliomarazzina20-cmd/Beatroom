@@ -332,6 +332,45 @@ export type Database = {
           },
         ]
       }
+      live_sessions: {
+        Row: {
+          beat_key: string
+          heartbeat_at: string
+          host_id: string
+          participant_ids: string[]
+          participants: string[]
+          room_id: string
+          started_at: string
+          title: string
+          viewer_count: number
+          visibility: string
+        }
+        Insert: {
+          beat_key: string
+          heartbeat_at?: string
+          host_id: string
+          participant_ids?: string[]
+          participants?: string[]
+          room_id: string
+          started_at?: string
+          title?: string
+          viewer_count?: number
+          visibility?: string
+        }
+        Update: {
+          beat_key?: string
+          heartbeat_at?: string
+          host_id?: string
+          participant_ids?: string[]
+          participants?: string[]
+          room_id?: string
+          started_at?: string
+          title?: string
+          viewer_count?: number
+          visibility?: string
+        }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           beat_ratings: boolean

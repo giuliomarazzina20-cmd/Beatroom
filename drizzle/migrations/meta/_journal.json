@@ -22,6 +22,13 @@
       "when": 1792019240041,
       "tag": "0002_freestyle_audio",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792019413178,
+      "tag": "0003_live_sessions",
+      "breakpoints": true
     }
   ]
 }
