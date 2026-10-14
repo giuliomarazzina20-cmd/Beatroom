@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Bookmark, ChevronLeft, Download, Loader2, Play, Pause, Check } from "lucide-react";
 import logo from "@/assets/beatroom-logo.png";
@@ -73,7 +74,7 @@ export function Chip({ children, purple }: { children: ReactNode; purple?: boole
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
   return (
-    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-background safe-top animate-fade-up">
+    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
         <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
@@ -93,23 +94,30 @@ export function useIsDesktop() {
   return d;
 }
 
+/** Renders overlays at body level so a transformed/scrolling parent can't hide or clip them; locks background scroll. */
+function Overlay({ children }: { children: ReactNode }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => { setEl(document.body); }, []);
+  return el ? createPortal(children, el) : null;
+}
+
 export function Sheet({ onClose, children, title }: { onClose: () => void; children: ReactNode; title?: string }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px] lg:items-center lg:justify-center lg:p-8" onClick={onClose}>
-      <div className="no-scrollbar max-h-[88%] w-full overflow-y-auto rounded-t-3xl border-t border-border bg-surface p-5 safe-bottom animate-sheet-up md:mx-auto md:max-w-xl lg:max-w-lg lg:rounded-3xl lg:border lg:animate-fade-up" onClick={(e) => e.stopPropagation()}>
+    <Overlay><div className="fixed inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px] lg:items-center lg:justify-center lg:p-8" onClick={onClose}>
+      <div className="no-scrollbar max-h-[88dvh] w-full touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl border-t border-border bg-surface p-5 safe-bottom animate-sheet-up md:mx-auto md:max-w-xl lg:max-w-lg lg:rounded-3xl lg:border lg:animate-fade-up" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-muted-foreground/40 lg:hidden" />
         {title && <h2 className="mb-3 font-display text-2xl font-bold">{title}</h2>}
         {children}
       </div>
-    </div>
+    </div></Overlay>
   );
 }
 
 export function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up" onClick={onClose}>
-      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>{children}</div>
-    </div>
+    <Overlay><div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up" onClick={onClose}>
+      <div className="no-scrollbar max-h-[90dvh] w-full max-w-md touch-pan-y overflow-y-auto overscroll-contain rounded-3xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div></Overlay>
   );
 }
 
