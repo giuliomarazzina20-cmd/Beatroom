@@ -88,6 +88,7 @@ export function RecScreen() {
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Record</h1>
       <p className="text-muted-foreground">Freestyle. Listen back. Improve.</p>
+      {cta("mt-6")}
       <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10 xl:mx-auto xl:max-w-6xl">
         <section>
           <div className="relative mt-6 hidden aspect-video overflow-hidden rounded-2xl border border-border bg-surface lg:block">
@@ -109,7 +110,6 @@ export function RecScreen() {
             </div>
             <button onClick={() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className="press shrink-0 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold">Change beat</button>
           </div>
-          {cta("mt-6 hidden lg:block")}
         </section>
         <section ref={listRef} className="scroll-mt-4 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:flex-col">
           <p className={label}>Beat selection</p>
@@ -126,7 +126,6 @@ export function RecScreen() {
           </div>
         </section>
       </div>
-      {cta("mt-6 lg:hidden")}
     </div>
   );
 }
