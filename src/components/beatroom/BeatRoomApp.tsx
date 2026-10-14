@@ -326,9 +326,13 @@ export default function BeatRoomApp() {
     audio: { time: aTime, dur: aDur, err: aErr, loading: aLoading, vol: aVol, seek: (t) => { const a = audioRef.current; if (a && Number.isFinite(t)) { a.currentTime = t; setATime(t); } }, setVol: (v) => { setAVol(v); if (audioRef.current) audioRef.current.volume = v; } },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
     logout: async () => { setCurrent(null); setPlaying(false); setStack([]); await detachPush(); await supabase.auth.signOut(); localStorage.removeItem("br_profile"); localStorage.removeItem("br_mode"); window.location.reload(); },
-    addSession: (x) => {
-      setMySessions((l) => (l.some((y) => y.id === x.id) ? l : [x, ...l]));
-      if (uid) void supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public" }).then(({ error }) => { if (error) { console.error("[freestyles]", error); toast("Couldn't save to your account"); } });
+    addSession: async (x, au) => {
+      if (!uid) return false;
+      const { error } = await supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public", ...(au ? { audio_path: au.path, audio_mime: au.mime, participant_ids: au.participantIds } : {}) });
+      if (error) { console.error("[freestyles]", error); return false; }
+      const y = { ...x, audioPath: au?.path ?? x.audioPath ?? null };
+      setMySessions((l) => [y, ...l.filter((z) => z.id !== x.id)]);
+      return true;
     },
     toast,
     beatEl: () => audioRef.current,

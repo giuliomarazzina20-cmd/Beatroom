@@ -1,8 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square } from "lucide-react";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
+import { startRecording, uploadRecording, type Rec } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
@@ -307,6 +308,34 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const cam = useCamera(video);
   const mic = useMic(!!cfg.room, muted);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
+  // Real recording: beat + my mic + remote voice, mixed on this device. Needs the others' consent.
+  const [rec, setRec] = useState<"off" | "asking" | "on" | "saving">("off");
+  const [peerRec, setPeerRec] = useState(false);
+  const [askFrom, setAskFrom] = useState<string | null>(null);
+  const recRef = useRef<Rec | null>(null);
+  const askT = useRef<number | undefined>(undefined);
+  const beginRec = async () => {
+    try { recRef.current = await startRecording(s.beatEl(), [mic.stream, rtc.remoteAudio]); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
+    catch (e) { console.error("[rec]", e); setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); }
+  };
+  useEffect(() => rtc.onCtl((p) => {
+    if (p.t === "rec-ask") setAskFrom(p.from);
+    else if (p.t === "rec-ok") { clearTimeout(askT.current); setRec((r) => { if (r === "asking") void beginRec(); return r; }); }
+    else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
+    else if (p.t === "rec-on") setPeerRec(true);
+    else if (p.t === "rec-off") setPeerRec(false);
+  }), [rtc.onCtl, mic.stream, rtc.remoteAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rtc.remoteAudio) recRef.current?.addStream(rtc.remoteAudio); }, [rtc.remoteAudio]);
+  useEffect(() => { if (mic.stream) recRef.current?.addStream(mic.stream); }, [mic.stream]);
+  const toggleRec = async () => {
+    if (rec === "on") { const r = recRef.current; recRef.current = null; setRec("off"); rtc.sendCtl({ t: "rec-off" }); pendingRec.current = (await r?.stop()) ?? pendingRec.current; s.toast(pendingRec.current ? "Recording stopped — save it at the end" : "Nothing was recorded"); return; }
+    if (rec !== "off") return;
+    if (!other || !rtc.present.has(other)) { s.toast("Wait for your Buddy to join before recording"); return; }
+    setRec("asking"); rtc.sendCtl({ t: "rec-ask" });
+    askT.current = window.setTimeout(() => { setRec((r) => (r === "asking" ? "off" : r)); s.toast("No answer — recording not started"); }, 20000);
+  };
+  const pendingRec = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
+  useEffect(() => () => { clearTimeout(askT.current); void recRef.current?.stop(); }, []);
   useEffect(() => { if (mic.error) s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const applyBeat = (p: Partial<BeatState>) => { const n = { ...bs, ...p, rev: Math.max(Date.now(), bs.rev + 1) }; setBs(n); rtc.sendBeat(n); };
   useEffect(() => { if (rtc.beatIn && rtc.beatIn.rev > bs.rev) setBs(rtc.beatIn); }, [rtc.beatIn]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -370,7 +399,11 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
-  const end = () => { const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per }; s.replace({ k: "end", sum }); };
+  const end = async () => {
+    let r = pendingRec.current;
+    if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
+    const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, rec: r ?? undefined }; s.replace({ k: "end", sum });
+  };
   const n = ps.length;
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
   const avSize = n <= 2 ? 120 : n <= 4 ? 96 : 78;
@@ -413,7 +446,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:px-8 lg:py-5">
       <div className="flex items-center justify-between px-5 py-2 lg:px-0">
         <div className="flex items-center gap-2"><Logo className="h-7 w-7" /><span className="font-display font-bold">Beat Room</span></div>
-        <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span>
+        <div className="flex items-center gap-2">
+          {(rec === "on" || peerRec) && <span className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary-foreground" />REC</span>}
+          <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span>
+        </div>
       </div>
       {cfg.turnOn && (
         <div className="flex flex-col items-center gap-1">
@@ -480,6 +516,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       <div className="flex items-start justify-around px-4 pt-1 safe-bottom lg:justify-center lg:gap-8 lg:pb-2">
         <Ctl on={muted} label="Microphone" onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</Ctl>
         <Ctl on={video} label="Video" onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</Ctl>
+        {cfg.room && <div className="flex flex-col items-center gap-1"><button onClick={() => void toggleRec()} aria-label={rec === "on" ? "Stop recording" : "Record"} className={`press grid h-14 w-14 place-items-center rounded-full transition ${rec === "on" ? "bg-primary text-primary-foreground" : "bg-surface-2"}`}>{rec === "on" ? <Square className="h-5 w-5" fill="currentColor" /> : <Circle className={`h-5 w-5 ${rec === "asking" ? "animate-pulse" : ""} text-primary`} fill="currentColor" />}</button><span className="text-[11px] text-muted-foreground">{rec === "asking" ? "Asking…" : rec === "on" ? "Stop" : "Record"}</span></div>}
         <Ctl on={desk ? side : panel} label="Beat" onClick={() => (desk ? setSide((x) => !x) : setPanel(true))}><Music2 /></Ctl>
         <div className="flex flex-col items-center gap-1"><button onClick={() => setExit(true)} aria-label="Leave" className="press glow-red grid h-14 w-14 place-items-center rounded-full bg-primary"><LogOut /></button><span className="text-[11px] text-muted-foreground">Leave</span></div>
       </div>
@@ -512,13 +549,23 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>
       )}
       {picker && <BeatPicker desk={desk} current={beat.id} onClose={() => setPicker(false)} onPick={(nb) => { setPicker(false); if (nb.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: nb.id, playing: true }); } }} />}
+      {askFrom && (
+        <Modal onClose={() => { rtc.sendCtl({ t: "rec-no" }); setAskFrom(null); }}>
+          <h2 className="text-center font-display text-2xl font-bold">@{askFrom} wants to record</h2>
+          <p className="mt-2 text-center text-sm text-muted-foreground">Your voice, their voice and the beat will be saved as audio on their account.</p>
+          <div className="mt-5 flex gap-2">
+            <button onClick={() => { rtc.sendCtl({ t: "rec-no" }); setAskFrom(null); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
+            <button onClick={() => { rtc.sendCtl({ t: "rec-ok" }); setAskFrom(null); }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold">Allow</button>
+          </div>
+        </Modal>
+      )}
       {exit && (
         <Modal onClose={() => setExit(false)}>
           <h2 className="text-center font-display text-2xl font-bold">Do you want to leave the Beat Room?</h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">The session will be ended for you.</p>
           <div className="mt-5 flex gap-2">
             <button onClick={() => setExit(false)} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Stay</button>
-            <button onClick={end} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold">Leave</button>
+            <button disabled={rec === "saving"} onClick={() => void end()} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold disabled:opacity-50">{rec === "saving" ? "Finishing recording…" : "Leave"}</button>
           </div>
         </Modal>
       )}
@@ -571,12 +618,27 @@ export function EndScreen({ sum }: { sum: Summary }) {
   const [done, setDone] = useState<null | "saved" | "discarded">(null);
   const sessionId = useRef(`live${Date.now()}`).current;
   const br = s.beatRating(cfg.beat);
-  const finish = (save: boolean) => {
-    s.recordRatings({ sessionId, beat: cfg.beat, beatValue: rBeat, user: other, userValue: rUser });
+  const [busy, setBusy] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const rated = useRef(false);
+  const finish = async (save: boolean) => {
+    if (!rated.current) { rated.current = true; s.recordRatings({ sessionId, beat: cfg.beat, beatValue: rBeat, user: other, userValue: rUser }); }
     if (save) {
-      s.addSession({ id: sessionId, title: title.trim() || "Untitled freestyle", participants: cfg.participants, beat: cfg.beat.id, secs: sum.secs, date: "Just now", visibility: vis });
-      s.toast(vis === "public" ? "Published to profile" : "Saved as private");
-      setSaveSheet(false); setDone("saved");
+      if (!s.uid) { setSaveErr("Sign in to save freestyles."); return; }
+      setBusy(true); setSaveErr(null);
+      try {
+        let au: { path: string; mime: string; participantIds: string[] } | undefined;
+        if (sum.rec) {
+          const path = await uploadRecording(s.uid, sessionId, sum.rec.blob, sum.rec.mime);
+          const ids = [s.uid, ...cfg.participants.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id).filter((x): x is string => !!x)];
+          au = { path, mime: sum.rec.mime, participantIds: ids };
+        }
+        const ok = await s.addSession({ id: sessionId, title: title.trim() || "Untitled freestyle", participants: cfg.participants, beat: cfg.beat.id, secs: sum.rec?.secs ?? sum.secs, date: "Just now", visibility: vis, audioPath: au?.path ?? null }, au);
+        if (!ok) throw new Error("save");
+        s.toast(sum.rec ? "Recording saved" : vis === "public" ? "Published to profile" : "Saved as private");
+        setSaveSheet(false); setDone("saved");
+      } catch (e) { console.error("[rec] save", e); setSaveErr("Upload failed. Check your connection and try again."); }
+      finally { setBusy(false); }
     } else { s.toast(rUser || rBeat ? "Ratings saved" : "Freestyle not saved"); setDone("discarded"); }
   };
   const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex min-w-0 items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="shrink-0 text-sm text-muted-foreground">{l}</span><span className="min-w-0 break-words text-right font-semibold">{v}</span></div>;
@@ -618,7 +680,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
           <>
             <p className="text-center font-display text-lg font-bold">Do you want to save this freestyle?</p>
             <div className="flex gap-2">
-              <button onClick={() => finish(false)} className="press flex-1 rounded-full bg-surface py-4 font-semibold">Don't save</button>
+              <button onClick={() => void finish(false)} className="press flex-1 rounded-full bg-surface py-4 font-semibold">Don't save</button>
               <button onClick={() => setSaveSheet(true)} className="press glow-red flex-1 rounded-full bg-primary py-4 font-display font-bold">Save</button>
             </div>
           </>
@@ -643,7 +705,9 @@ export function EndScreen({ sum }: { sum: Summary }) {
               </button>
             ))}
           </div>
-          <button onClick={() => finish(true)} className="press glow-red mt-5 w-full rounded-full bg-primary py-4 font-display text-lg font-bold">Confirm</button>
+          <p className="mt-4 text-center text-xs text-muted-foreground">{sum.rec ? `Includes the real audio recording (${fmt(sum.rec.secs)})` : "No audio was recorded in this session"}</p>
+          {saveErr && <p className="mt-2 text-center text-sm text-primary">{saveErr}</p>}
+          <button disabled={busy} onClick={() => void finish(true)} className="press glow-red mt-3 w-full rounded-full bg-primary py-4 font-display text-lg font-bold disabled:opacity-60">{busy ? "Uploading…" : saveErr ? "Try again" : "Confirm"}</button>
         </Sheet>
       )}
     </div>
