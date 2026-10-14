@@ -40,7 +40,9 @@ export const roomBeats = () => (BEATS.length ? BEATS.slice(0, 8) : [MISSING_BEAT
 
 export const PLAYLISTS: { id: string; title: string; beats: string[] }[] = [];
 
-export const GENRES = ["Boom Bap", "Trap", "Drill", "Jazz Rap", "Lo-Fi", "Old School"];
+export const GENRES = ["Trap", "Drill", "Boom Bap", "Old School", "Hip-Hop", "Lo-Fi", "Jazz Rap", "R&B", "UK Drill", "NY Drill", "Chicago Drill", "Detroit", "Rage", "PluggnB", "Jersey Club", "West Coast", "East Coast", "Afro Trap", "Latin Trap", "Melodic Rap", "Experimental", "Freestyle", "Phonk", "Cloud Rap"];
+/** A beat can carry several genres, stored comma-separated in one field. */
+export const genresOf = (g: string) => g.split(/\s*,\s*/).filter(Boolean);
 
 export type Producer = { name: string; bio: string; followers: number; following: number; plays: number; uses: number };
 export const PRODUCERS: Producer[] = [

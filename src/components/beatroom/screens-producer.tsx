@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ago } from "./notifications";
 import { producerByName } from "./data";
 import { Bell, Eye, Upload, Monitor, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
-import { BEATS, LIVES, GENRES, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, type Beat } from "./data";
+import { BEATS, LIVES, GENRES, genresOf, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, type Beat } from "./data";
 import { useStore } from "./store";
 import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, useIsDesktop, fileToDataUrl, PlayBtn, Sheet } from "./ui";
 import { SessionCard } from "./screens-social";
@@ -154,7 +154,7 @@ export function AnalyticsScreen() {
 }
 
 const MOODS = ["Dark", "Chill", "Aggressive", "Melancholic", "Nighttime", "Groove", "Dreamy"];
-const PUB_GENRES = [...GENRES, "Jersey", "Experimental"];
+const PUB_GENRES = GENRES;
 
 export function PublishScreen() {
   const s = useStore();
@@ -269,7 +269,7 @@ function BeatFields({ f, setF, tried }: { f: BeatForm; setF: (f: BeatForm) => vo
   return <>
     <label className="block"><span className={labelCls}>Beat title</span><input value={f.title} maxLength={60} onChange={(x) => setF({ ...f, title: x.target.value })} placeholder="BLUE ROOM" className={inputCls} />{tried && e.title && <span className="mt-1 block text-xs text-primary">{e.title}</span>}</label>
     <label className="block max-w-[180px]"><span className={labelCls}>BPM</span><input value={f.bpm} inputMode="numeric" onChange={(x) => setF({ ...f, bpm: x.target.value.replace(/\D/g, "") })} className={inputCls} />{tried && e.bpm && <span className="mt-1 block text-xs text-primary">{e.bpm}</span>}</label>
-    <div><span className={labelCls}>Genre</span><div className="mt-2 flex flex-wrap gap-2">{PUB_GENRES.map((g) => <button key={g} onClick={() => setF({ ...f, genre: g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.genre === g ? "border-primary bg-primary/15" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
+    <div><span className={labelCls}>Genres <span className="normal-case tracking-normal text-muted-foreground">(up to 3)</span></span><div className="no-scrollbar mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto overscroll-contain">{PUB_GENRES.map((g) => { const cur = genresOf(f.genre); const on = cur.includes(g); return <button key={g} onClick={() => setF({ ...f, genre: (on ? cur.filter((x) => x !== g) : cur.length >= 3 ? cur : [...cur, g]).join(", ") })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-primary bg-primary/15" : "border-border text-muted-foreground"}`}>{g}</button>; })}</div></div>
     <div><span className={labelCls}>Mood <span className="normal-case tracking-normal">(optional)</span></span><div className="mt-2 flex flex-wrap gap-2">{MOODS.map((g) => <button key={g} onClick={() => setF({ ...f, mood: f.mood === g ? "" : g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.mood === g ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
     <label className="block"><span className={labelCls}>Description <span className="normal-case tracking-normal">(optional)</span></span><textarea value={f.desc} maxLength={280} onChange={(x) => setF({ ...f, desc: x.target.value })} rows={3} className={`${inputCls} resize-none`} /></label>
   </>;
