@@ -126,6 +126,13 @@ function RootShell({ children }: { children: ReactNode }) {
       </head>
       <body style={{ backgroundColor: "#080808", margin: 0 }}>
         {children}
+        <div className="orientation-lock-overlay" aria-hidden="true">
+          <div>
+            <span className="orientation-lock-icon">📱</span>
+            <div className="orientation-lock-title">Rotate your phone</div>
+            <div className="orientation-lock-hint">Beat Room works in portrait only</div>
+          </div>
+        </div>
         <Scripts />
       </body>
     </html>
@@ -134,6 +141,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    // Ask the device to stay portrait where the platform allows it (e.g. installed Android app).
+    const orientation = screen.orientation as (ScreenOrientation & { lock?: (o: string) => Promise<void> }) | undefined;
+    orientation?.lock?.("portrait").catch(() => {
+      /* Not supported (iOS browser) — the CSS overlay covers the app instead. */
+    });
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
