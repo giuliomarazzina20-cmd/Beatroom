@@ -1,7 +1,7 @@
 import { notifTarget, ago } from "./notifications";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
-import { BEATS, PLAYLISTS, GENRES, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
+import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
 import { loadLives, type LiveRow } from "./live";
 import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
@@ -61,7 +61,7 @@ export function HomeScreen() {
             {GENRES.map((g, i) => (
               <button key={g} onClick={() => s.push({ k: "genre", g })} className="press relative h-20 overflow-hidden rounded-2xl border border-border bg-surface p-3 text-left">
                 <span className="font-display text-lg font-bold">{g}</span>
-                <span className="absolute bottom-2 left-3 text-[11px] text-muted-foreground">{BEATS.filter((b) => b.genre === g).length} beats</span>
+                <span className="absolute bottom-2 left-3 text-[11px] text-muted-foreground">{BEATS.filter((b) => genresOf(b.genre).includes(g)).length} beats</span>
                 <span className={`absolute -bottom-6 -right-6 h-16 w-16 rounded-full border-[6px] ${i % 3 === 2 ? "border-purple" : i % 2 ? "border-primary" : "border-surface-2"}`} />
               </button>
             ))}
@@ -108,7 +108,7 @@ export function GenreScreen({ g }: { g: string }) {
   const s = useStore();
   return (
     <Screen onBack={s.pop} title={g} sub="Beats curated for your flow.">
-      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => b.genre === g).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => genresOf(b.genre).includes(g)).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
     </Screen>
   );
 }
