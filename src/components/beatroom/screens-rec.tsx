@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Search, Video, VideoOff, Check, Square } from "lucide-react";
 import { BEATS, fmt, type Beat } from "./data";
 import { useStore } from "./store";
-import { useCamera, CAM_MSG, camHelp } from "./camera";
+import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
+import { startRecording, uploadRecording, type Rec } from "./recorder";
+import { isDbBeat } from "./data";
 import { VideoEl } from "./screens-room";
 import { Cover, Wave, BeatRow, beatIdx } from "./ui";
 
@@ -17,6 +19,38 @@ export function RecScreen() {
   const [beat, setBeat] = useState<Beat | null>(BEATS.find((b) => s.saved.has(b.id)) ?? null);
   const [t, setT] = useState(0);
   const listRef = useRef<HTMLElement>(null);
+  // Real solo recording: beat + my mic mixed on this device, uploaded before it's called "saved"
+  const mic = useMic(phase === "rec", false);
+  const recRef = useRef<Rec | null>(null);
+  const take = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
+  const [save, setSave] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const sid = useRef("");
+  useEffect(() => {
+    if (phase !== "rec" || !mic.stream || recRef.current) return;
+    void startRecording(beat && isDbBeat(beat) ? s.beatEl() : null, [mic.stream]).then((r) => { recRef.current = r; }).catch((e) => { s.toast(e instanceof Error ? e.message : "Recording couldn't start"); setPhase("setup"); });
+  }, [phase, mic.stream]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (mic.error && phase === "rec") { s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); setPhase("setup"); s.stop(); } }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { void recRef.current?.stop(); }, []);
+  const upload = async () => {
+    const r = take.current;
+    if (!r) { setSave("failed"); return; }
+    if (!s.uid) { setSave("failed"); s.toast("Sign in to save recordings."); return; }
+    setSave("saving");
+    try {
+      const path = await uploadRecording(s.uid, sid.current, r.blob, r.mime);
+      const ok = await s.addSession({ id: sid.current, title: `Solo — ${beat?.title ?? "A cappella"}`, participants: [s.me.name], beat: beat?.id ?? "nosignal", secs: r.secs, date: "Just now", visibility: "private", audioPath: path }, { path, mime: r.mime, participantIds: [s.uid] });
+      if (!ok) throw new Error("save");
+      setSave("saved"); s.toast("Recording saved");
+    } catch (e) { console.error("[solo rec]", e); setSave("failed"); }
+  };
+  const stopRec = async () => {
+    const r = recRef.current; recRef.current = null;
+    s.stop(); setPhase("done");
+    take.current = (await r?.stop()) ?? null;
+    if (!take.current) { setSave("failed"); s.toast("Nothing was recorded"); return; }
+    sid.current = `solo${Date.now()}`;
+    await upload();
+  };
   useEffect(() => { if (phase !== "rec") return; const i = setInterval(() => setT((x) => x + 1), 1000); return () => clearInterval(i); }, [phase]);
   const list = src === "saved" ? BEATS.filter((b) => s.saved.has(b.id)) : BEATS.filter((b) => (b.title + b.producer + b.genre).toLowerCase().includes(q.toLowerCase()));
 
@@ -26,16 +60,20 @@ export function RecScreen() {
         <h1 className="self-start pt-2 font-display text-3xl font-bold tracking-tight">Record</h1>
         <div className="relative mt-4 aspect-[3/4] w-full overflow-hidden rounded-3xl border border-border bg-surface">
           {video ? camView : <div className="absolute inset-0 grid place-items-center"><Wave playing={phase === "rec"} bars={30} tall={80} /></div>}
-          <span className={`absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${phase === "rec" ? "bg-primary" : "bg-surface-2"}`}><span className={`h-2 w-2 rounded-full bg-primary-foreground ${phase === "rec" ? "animate-pulse" : ""}`} />{phase === "rec" ? "REC" : "Saved"} {fmt(t)}</span>
+          <span className={`absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${phase === "rec" ? "bg-primary" : "bg-surface-2"}`}><span className={`h-2 w-2 rounded-full bg-primary-foreground ${phase === "rec" ? "animate-pulse" : ""}`} />{phase === "rec" ? "REC" : save === "saved" ? "Saved" : save === "saving" ? "Saving…" : "Not saved"} {fmt(t)}</span>
           {beat && <span className="absolute bottom-3 left-3 rounded-full bg-background/70 px-3 py-1 text-xs font-semibold backdrop-blur">{beat.title} · {beat.bpm} BPM</span>}
         </div>
         {phase === "rec" ? (
-          <button onClick={() => { setPhase("done"); s.addSession({ id: `r${Date.now()}`, title: `Solo — ${beat?.title ?? "A cappella"}`, participants: [s.me.name], beat: beat?.id ?? "nosignal", secs: t, date: "Just now" }); s.toast("Recording saved"); }}
+          <button onClick={() => void stopRec()}
             className="press animate-pulse-ring mt-6 grid h-20 w-20 place-items-center rounded-full bg-primary" aria-label="Stop"><Square className="h-7 w-7" fill="currentColor" /></button>
         ) : (
-          <div className="mt-6 flex w-full gap-2">
-            <button onClick={() => s.goTab("profile", 0)} className="press flex-1 rounded-full bg-surface py-3.5 font-semibold">Listen back</button>
-            <button onClick={() => { setPhase("setup"); setT(0); }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold">New</button>
+          <div className="mt-6 flex w-full flex-col gap-2">
+            {save === "saving" && <p className="text-center text-sm text-muted-foreground">Uploading your recording…</p>}
+            {save === "failed" && <div className="flex items-center gap-2 rounded-2xl border border-primary/50 bg-primary/10 p-3 text-sm"><span className="flex-1">The recording wasn't saved.</span>{take.current && <button onClick={() => void upload()} className="press rounded-full bg-primary px-4 py-2 font-semibold">Try again</button>}</div>}
+            <div className="flex w-full gap-2">
+            <button disabled={save === "saving"} onClick={() => s.goTab("profile", 0)} className="press flex-1 rounded-full bg-surface py-3.5 font-semibold">Listen back</button>
+            <button disabled={save === "saving"} onClick={() => { setPhase("setup"); setT(0); setSave("idle"); take.current = null; }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold">New</button>
+            </div>
           </div>
         )}
       </div>
@@ -43,7 +81,7 @@ export function RecScreen() {
   }
 
   const cta = (cls: string) => (
-    <button onClick={() => { s.setPlaying(false); setT(0); setPhase("rec"); }} className={`press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold ${cls}`}>Start recording</button>
+    <button onClick={() => { setT(0); setSave("idle"); if (beat && isDbBeat(beat)) s.play(beat); else s.setPlaying(false); setPhase("rec"); }} className={`press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold ${cls}`}>Start recording</button>
   );
   const label = "mb-2 mt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground";
   return (
