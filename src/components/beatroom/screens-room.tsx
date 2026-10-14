@@ -49,8 +49,6 @@ export function BuddiesScreen() {
   const [beat, setBeat] = useState<Beat>(() => BEATS.find((b) => s.saved.has(b.id)) ?? roomBeats()[0]!);
   const [pickBeat, setPickBeat] = useState(false);
   const desk = useIsDesktop();
-  const [focus, setFocus] = useState<string | null>(null);
-  useEffect(() => { if (n > 2) setFocus(null); }, [turn.idx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [bars, setBars] = useState<4 | 8 | 16>(16);
   const [turnOn, setTurnOn] = useState(true);
   const [vis, setVis] = useState<"public" | "private">("private");
@@ -446,6 +444,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const pos = realBeat ? s.audio.time : beatPos.current % beatDur;
   const dur = realBeat ? s.audio.dur || beatDur : beatDur;
   const desk = useIsDesktop();
+  const [focus, setFocus] = useState<string | null>(null);
+  useEffect(() => { if (n > 2) setFocus(null); }, [turn.idx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [side, setSide] = useState(true);
   const tileW = n <= 2 ? "w-[calc(50%-0.5rem)] max-w-md" : n === 4 ? "w-[calc(50%-0.5rem)] max-w-sm" : "w-[calc(33.333%-0.7rem)] max-w-xs";
   const beatPanel = (
