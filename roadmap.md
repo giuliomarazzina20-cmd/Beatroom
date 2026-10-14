@@ -34,6 +34,8 @@
 - [x] Step 1: Producer→Freestyler switch prompt
 - [x] Step 2: real session recording (needs 2-phone test)
 - [x] Step 3: public/private + Watch Lives (Buddy only; needs real-device test)
+- [x] Step 4: up to 3 people (mesh), late joiners, rejoin, host gives turns; solo Record saves real audio
+- [ ] Step 5: call screen redesign
 - [x] Step 4: up to 3 participants
 - [ ] Step 5: call screen redesign
 - [ ] Real phone delivery check (needs user's iPhone)
