@@ -366,6 +366,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const ps = useMemo(() => [...ps0, ...Object.keys(rtc.peers).filter((n) => !ps0.includes(n))].slice(0, 3), [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const roomVis = useRoomVisibility(cfg.room, cfg.host ? (cfg.vis ?? "private") : undefined);
   const isPublic = !!cfg.room && roomVis === "public";
+  const announced = useRef(false);
+  useEffect(() => { if (isPublic && cfg.host && cfg.room && !announced.current) { announced.current = true; s.lobby.sendLive(cfg.room); } }, [isPublic]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewers = useLiveBroadcast(cfg.room, s.me.username, isPublic, cam.stream, mic.stream, bs);
   useLiveRow(cfg.room, !!cfg.host, s.uid, { title: `${ps.join(" vs ")}`, participants: ps, participantIds: [s.uid ?? "", ...ps.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id ?? "")].filter(Boolean), beat: bs.beat, vis: cfg.vis ?? "private", viewers });
   // Real recording: beat + my mic + remote voice, mixed on this device. Needs the others' consent.
