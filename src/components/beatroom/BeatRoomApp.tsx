@@ -53,6 +53,7 @@ export default function BeatRoomApp() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [follows, setFollows] = useState<Follow[]>([]);
   const [needsProfile, setNeedsProfile] = useState(false);
+  const [askSwitch, setAskSwitch] = useState(false);
   const [modePref, setModeState] = useState<Mode>("freestyler");
   const [, setBeatsVer] = useState(0);
   const [notifs, setNotifs] = useState<Notif[]>([]);
@@ -379,7 +380,7 @@ export default function BeatRoomApp() {
             <nav className="flex flex-col gap-1">
               <SideBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
               <SideBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
-              <button onClick={() => { if (P) { toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
+              <button onClick={() => { if (P) { if (role === "both") setAskSwitch(true); else toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                 className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>{P ? "Publish beat" : "Beat Room"}
               </button>
@@ -434,7 +435,7 @@ export default function BeatRoomApp() {
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
                 <NavBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
-                  <button aria-label="Beat Room" onClick={() => { if (P) { toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
+                  <button aria-label="Beat Room" onClick={() => { if (P) { if (role === "both") setAskSwitch(true); else toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                     className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${top?.k === "room" ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
                     <Logo className={`h-[62px] w-[62px] ${top?.k === "room" ? "animate-slow-spin" : ""}`} />
                   </button>
@@ -481,6 +482,17 @@ export default function BeatRoomApp() {
               ))}
             </div>
           </Sheet>
+        )}
+        {askSwitch && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm" onClick={() => setAskSwitch(false)}>
+            <div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-3xl border border-border bg-surface p-6 text-center">
+              <p className="font-display text-xl font-bold">Do you want to switch to Freestyler mode?</p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button onClick={() => setAskSwitch(false)} className="press rounded-full bg-surface-2 py-3 font-semibold">Cancel</button>
+                <button onClick={() => { setAskSwitch(false); store.setMode("freestyler"); setTimeout(() => store.push({ k: "room" }), 0); }} className="press rounded-full bg-primary py-3 font-semibold text-primary-foreground">Switch &amp; Continue</button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </StoreCtx.Provider>
