@@ -403,7 +403,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const end = async () => {
     let r = pendingRec.current;
     if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
-    const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, rec: r ?? undefined }; s.replace({ k: "end", sum });
+    const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
   };
   const n = ps.length;
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";

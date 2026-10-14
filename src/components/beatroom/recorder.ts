@@ -66,7 +66,7 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
 /** Uploads and verifies the file is really readable before anyone calls it saved. */
 export async function uploadRecording(uid: string, id: string, blob: Blob, mime: string): Promise<string> {
   const path = `${uid}/${id}.${extFor(mime)}`;
-  const { error } = await supabase.storage.from(REC_BUCKET).upload(path, blob, { contentType: mime.split(";")[0], upsert: true });
+  const { error } = await supabase.storage.from(REC_BUCKET).upload(path, blob, { contentType: mime.split(";")[0] ?? mime, upsert: true });
   if (error) throw error;
   const { data, error: e2 } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60);
   if (e2 || !data?.signedUrl) throw e2 ?? new Error("Upload not readable");
