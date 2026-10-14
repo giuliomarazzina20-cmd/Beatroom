@@ -379,7 +379,7 @@ export default function BeatRoomApp() {
             <nav className="flex flex-col gap-1">
               <SideBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
               <SideBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
-              <button onClick={() => { if (P) { if (top?.k !== "publish") store.push({ k: "publish" }); } else if (top?.k !== "room") store.push({ k: "room" }); }}
+              <button onClick={() => { if (P) { toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                 className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>{P ? "Publish beat" : "Beat Room"}
               </button>
@@ -392,7 +392,7 @@ export default function BeatRoomApp() {
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
           {hydrated && uid === null && <AuthScreen />}
           {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); }} />}
-          {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-x-none pb-44 safe-top lg:pb-28">
+          {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
               {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen />)}
@@ -434,7 +434,7 @@ export default function BeatRoomApp() {
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
                 <NavBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
-                  <button aria-label="Beat Room" onClick={() => { if (P) { if (top?.k !== "publish") store.push({ k: "publish" }); } else if (top?.k !== "room") store.push({ k: "room" }); }}
+                  <button aria-label="Beat Room" onClick={() => { if (P) { toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
                     className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${top?.k === "room" ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
                     <Logo className={`h-[62px] w-[62px] ${top?.k === "room" ? "animate-slow-spin" : ""}`} />
                   </button>

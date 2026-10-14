@@ -86,29 +86,8 @@ const U = (name: string, city: string, genres: string[], i: number): UserP => ({
   bio: `Freestyler from ${city}. ${genres[0]} in my blood, always ready for a Beat Room.`,
   followers: 3200 - i * 211, following: 140 + i * 13, buddies: 12 + (i % 9), hours: 96 - i * 6, sessions: 410 - i * 27,
 });
-export const USERS: UserP[] = [
-  U("Riko17", "Rome", ["Boom Bap", "Old School"], 0),
-  U("Anto.wav", "Naples", ["Trap", "Drill"], 1),
-  U("KappaMI", "Milan", ["Drill"], 2),
-  U("LeoBars", "Turin", ["Boom Bap"], 3),
-  U("GVN", "Genoa", ["Jazz Rap"], 4),
-  U("FraFlow", "Bologna", ["Jazz Rap", "Lo-Fi"], 5),
-  U("Tommy94", "Verona", ["Trap"], 6),
-  U("RhymeKid", "Florence", ["Lo-Fi"], 7),
-  U("Zeno", "Bari", ["Old School"], 8),
-  U("Ciro.wav", "Naples", ["Boom Bap"], 9),
-  U("Simon17", "Milan", ["Old School", "Boom Bap"], 5),
-  U("LucaRhyme", "Rome", ["Boom Bap"], 3),
-  U("MarcoFlow", "Milan", ["Trap"], 6),
-  U("FlowMike", "Padua", ["Jazz Rap"], 7),
-  U("GiulioBars", "Parma", ["Drill"], 8),
-  U("Andrea.wav", "Pisa", ["Lo-Fi"], 9),
-  U("Matteo17", "Bergamo", ["Boom Bap"], 4),
-  U("Nico99", "Cagliari", ["Old School"], 6),
-  U("AleMI", "Milan", ["Trap"], 7),
-  U("EdoBeat", "Trento", ["Jazz Rap"], 8),
-  U("Tommy.wav", "Lecce", ["Drill"], 9),
-];
+/** Preset fictional freestylers removed: only real accounts are shown. */
+export const USERS: UserP[] = [];
 export const userByName = (n: string) => USERS.find((u) => u.name === n) ?? U(n, "Italy", ["Boom Bap"], 5);
 
 export const FREESTYLER_RANKING = USERS.slice(0, 10).map((u, i) => ({ ...u, delta: [0, 2, -1, 1, 0, -2, 3, 0, -1, 1][i]! }));
@@ -150,14 +129,11 @@ export const SAVED_SESSIONS: Session[] = [
 ];
 
 export type Live = { id: string; title: string; participants: string[]; beat: string; viewers: number; waiting: string[]; open: boolean };
+/** One demo room only, clearly labelled. Its participants are fictional and never searchable or invitable. */
 export const LIVES: Live[] = [
-  { id: "l1", title: "Monday Cypher", participants: ["LucaRhyme", "MarcoFlow", "Riko17"], beat: "midnightrun", viewers: 184, waiting: ["Zeno", "RhymeKid", "Tommy94", "Nico99"], open: true },
-  { id: "l2", title: "Drill Room", participants: ["KappaMI", "Anto.wav"], beat: "coldstreets", viewers: 126, waiting: ["AleMI", "GiulioBars"], open: true },
-  { id: "l3", title: "Jazz & Bars", participants: ["FraFlow", "GVN", "FlowMike", "RhymeKid"], beat: "purplesmoke", viewers: 92, waiting: ["EdoBeat"], open: false },
-  { id: "l4", title: "Old School Only", participants: ["Zeno", "Simon17"], beat: "brokenspeakers", viewers: 71, waiting: ["LeoBars", "Ciro.wav", "Matteo17"], open: true },
-  { id: "l5", title: "Naples Underground", participants: ["Ciro.wav", "Anto.wav", "Tommy94"], beat: "underground", viewers: 58, waiting: [], open: true },
-  { id: "l6", title: "Lo-Fi late night", participants: ["Andrea.wav", "Nico99"], beat: "neonalley", viewers: 34, waiting: ["Matteo17", "EdoBeat"], open: true },
+  { id: "l1", title: "Demo Room", participants: ["DemoMC_1", "DemoMC_2", "DemoMC_3"], beat: "midnightrun", viewers: 184, waiting: ["DemoMC_4"], open: true },
 ];
+export const isDemoLiveUser = (n: string) => LIVES.some((l) => l.participants.includes(n) || l.waiting.includes(n));
 export const LIVE_COMMENTS = [
   ["Zeno", "insane bar right here"], ["RhymeKid", "let's go Luca"], ["Tommy94", "crazy beat"], ["Nico99", "who's next?"],
   ["AleMI", "🔥🔥🔥"], ["GVN", "this slaps"], ["Ciro.wav", "insane double rhyme"], ["Matteo17", "super clean flow"],

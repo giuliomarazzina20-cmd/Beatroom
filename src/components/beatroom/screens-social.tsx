@@ -44,21 +44,17 @@ function Ranking() {
       <div className="mb-3 flex gap-2">
         {([["f", "Freestyler"], ["p", "Producer"]] as const).map(([k, l]) => <button key={k} onClick={() => setRank(k)} className={`press rounded-full border px-4 py-1.5 text-xs font-semibold ${rank === k ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{l}</button>)}
       </div>
-      {rank === "f" && FREESTYLER_RANKING.map((u, i) => (
-        <button key={u.name} onClick={() => s.push({ k: "user", name: u.name })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
-          <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
-          <Avatar name={u.name} size={38} active={i === 0} />
-          <div className="min-w-0 flex-1"><p className="truncate font-semibold">{u.name}</p><p className="truncate text-[11px] text-muted-foreground">{u.hours} h · {u.sessions} sessions · {kfmt(u.followers)} followers</p></div>
-          {u.delta > 0 ? <TrendingUp className="h-4 w-4 text-purple-light" /> : u.delta < 0 ? <TrendingDown className="h-4 w-4 text-muted-foreground" /> : <Minus className="h-4 w-4 text-muted-foreground" />}
-        </button>
-      ))}
-      {rank === "p" && PRODUCER_RANKING.map((p, i) => (
-        <button key={p.name} onClick={() => s.push({ k: "producer", name: p.name })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
-          <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
-          <Avatar name={p.name} size={38} active={i === 0} />
-          <div className="min-w-0 flex-1"><p className="truncate font-semibold">@{p.name}</p><p className="truncate text-[11px] text-muted-foreground">{BEATS.filter((b) => b.producer === "@" + p.name).length} beats · {kfmt(p.uses)} uses · {kfmt(p.plays)} plays</p></div>
-        </button>
-      ))}
+      {(() => {
+        const list = s.profiles.filter((p) => (rank === "f" ? p.role !== "producer" : p.role !== "freestyler")).map((p) => ({ p, n: s.real(p.username)?.followers.length ?? 0 })).sort((x, y) => y.n - x.n);
+        if (!list.length) return <p className="py-6 text-center text-sm text-muted-foreground">No accounts yet.</p>;
+        return list.map(({ p, n }, i) => (
+          <button key={p.id} onClick={() => s.push({ k: rank === "f" ? "user" : "producer", name: p.username })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
+            <span className={`w-6 text-center font-display font-bold ${i === 0 ? "text-xl text-primary" : i < 3 ? "text-lg" : "text-muted-foreground"}`}>{i + 1}</span>
+            <Avatar name={p.display_name || p.username} photo={p.avatar_url} size={38} active={i === 0} />
+            <div className="min-w-0 flex-1"><p className="truncate font-semibold">@{p.username}</p><p className="truncate text-[11px] text-muted-foreground">{ROLE_LABEL[p.role]} · {n} followers</p></div>
+          </button>
+        ));
+      })()}
     </>
   );
 }
@@ -66,18 +62,16 @@ function Ranking() {
 export function SearchScreen() {
   const desk = useIsDesktop();
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"u" | "f" | "p" | "b" | "c">("u");
-  useEffect(() => { if (desk && tab === "c") setTab("u"); }, [desk, tab]);
+  const [tab, setTab] = useState<"f" | "p" | "b" | "c">("f");
+  useEffect(() => { if (desk && tab === "c") setTab("f"); }, [desk, tab]);
   const f = (x: string) => x.toLowerCase().includes(q.toLowerCase().replace("@", ""));
   const s = useStore();
-  const users = USERS.filter((u) => f(u.name));
-  const prods = PRODUCERS.filter((p) => f(p.name));
   const realMatch = s.profiles.filter((p) => f(p.username) || f(p.display_name));
   const realF = realMatch.filter((p) => p.role !== "producer");
   const realP = realMatch.filter((p) => p.role !== "freestyler");
   const beats = BEATS.filter((b) => f(b.title) || f(b.producer) || f(b.genre));
-  const tabs: ["u" | "f" | "p" | "b" | "c", string][] = [["u", "Users"], ["f", "Freestylers"], ["p", "Producers"], ["b", "Beats"]];
-  if (!desk) tabs.push(["c", "Top"]);
+  const tabs: ["f" | "p" | "b" | "c", string][] = [["f", "Freestylers"], ["p", "Producers"], ["b", "Beats"]];
+  if (!desk) tabs.unshift(["c", "Top"]);
   return (
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Search</h1>
@@ -89,18 +83,12 @@ export function SearchScreen() {
         <div className="min-w-0">
           <div className="mt-4 lg:max-w-md"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
           <div className="mt-4 pb-6">
-            {tab === "u" && <div className="md:grid md:grid-cols-2 md:gap-x-8">
-              {realMatch.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} producer={p.role === "producer"} />)}
-              {users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · Freestyler`} />)}
-              {prods.map((p) => <UserRow key={p.name} name={p.name} info="Producer" producer />)}</div>}
             {tab === "f" && <div className="md:grid md:grid-cols-2 md:gap-x-8">
-              {realF.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}
-              {users.map((u) => <UserRow key={u.name} name={u.name} info={`${u.genres[0]} · ${u.city}`} />)}</div>}
+              {realF.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}</div>}
             {tab === "p" && <div className="md:grid md:grid-cols-2 md:gap-x-8">
-              {realP.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} producer />)}
-              {prods.map((p) => <UserRow key={p.name} name={p.name} info={`${BEATS.filter((b) => b.producer === "@" + p.name).length} beats · ${kfmt(p.followers)} followers`} producer />)}</div>}
+              {realP.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} producer />)}</div>}
             {tab === "b" && <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
-            {((tab === "u" && !users.length && !prods.length && !realMatch.length) || (tab === "f" && !users.length && !realF.length) || (tab === "p" && !prods.length && !realP.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
+            {((tab === "f" && !realF.length) || (tab === "p" && !realP.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
             {tab === "c" && <Ranking />}
           </div>
         </div>

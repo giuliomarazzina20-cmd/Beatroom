@@ -34,7 +34,7 @@ export function HomeScreen() {
                 <p className="mt-1 text-sm text-foreground/80">{LIVES.length} active Beat Rooms</p>
               </div>
               <div className="mt-4 flex items-center justify-between gap-4 lg:mt-0 lg:flex-col lg:items-end">
-                <div className="flex -space-x-2">{LIVES[0]!.participants.concat(LIVES[1]!.participants).slice(0, 5).map((n) => <Avatar key={n} name={n} size={30} />)}</div>
+                <div className="flex -space-x-2">{LIVES.flatMap((l) => l.participants).slice(0, 5).map((n) => <Avatar key={n} name={n} size={30} />)}</div>
                 <span className="rounded-full bg-foreground px-3 py-1.5 text-xs font-bold text-background lg:px-5 lg:py-2.5 lg:text-sm">Watch lives</span>
               </div>
             </div>
@@ -158,7 +158,7 @@ export function LivesScreen() {
   const s = useStore();
   const [queued, setQueued] = useState<Set<string>>(new Set());
   return (
-    <Screen onBack={s.pop} title="Live now" sub={`${LIVES.length} live Beat Rooms`}>
+    <Screen onBack={s.pop} title="Live now" sub="Demo room · separate from real sessions">
       <div className="grid grid-cols-1 gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {LIVES.map((l) => {
           const b = beatById(l.beat);
@@ -173,7 +173,7 @@ export function LivesScreen() {
                 <span className="absolute bottom-2 left-3 text-[11px] font-semibold">{l.participants[0]}'s turn</span>
               </button>
               <div className="p-3">
-                <p className="font-display font-bold">{l.title}</p>
+                <p className="flex items-center gap-2 font-display font-bold">{l.title}<Chip>Demo</Chip></p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{l.participants.join(", ")}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip>
@@ -237,7 +237,7 @@ export function LiveScreen({ id }: { id: string }) {
       <div className="mx-auto mt-2 rounded-full bg-purple px-3 py-1 text-xs font-bold">{l.participants[active]}'s turn</div>
       <div className="grid flex-1 grid-cols-2 place-content-center gap-4 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-3xl lg:gap-8">
         {l.participants.map((p, i) => (
-          <button key={p} onClick={() => s.push({ k: "user", name: p })} className="flex flex-col items-center gap-2">
+          <button key={p} onClick={() => s.toast("Demo participant · not a real account")} className="flex flex-col items-center gap-2">
             {i === active ? <ProgressRing size={96} progress={prog} color="var(--purple)"><Avatar name={p} size={80} /></ProgressRing> : <div className="grid h-24 w-24 place-items-center opacity-70"><Avatar name={p} size={80} /></div>}
             <span className="flex h-4 items-center gap-1 text-sm font-semibold">{p}{i === active && <Wave playing bars={4} tall={12} color="bg-purple-light" />}</span>
           </button>
