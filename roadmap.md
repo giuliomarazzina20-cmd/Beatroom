@@ -29,4 +29,11 @@
 - [x] Delay: Test 1 = 8s, Test 3 = 8s, Test 2 = exactly 15s after Test 1 is sent
 - [x] All notification text in English; Test 1 body uses lowercase "weste"
 - [x] Verified in-app timings (temp account, cleaned up): Test 1 sent at +8.04s, Test 2 at +23.04s (= +15.00s after Test 1)
+
+## Improvement Phase 1
+- [x] Step 1: Producer→Freestyler switch prompt
+- [x] Step 2: real session recording (needs 2-phone test)
+- [ ] Step 3: public/private + Watch Lives
+- [ ] Step 4: up to 3 participants
+- [ ] Step 5: call screen redesign
 - [ ] Real phone delivery check (needs user's iPhone)

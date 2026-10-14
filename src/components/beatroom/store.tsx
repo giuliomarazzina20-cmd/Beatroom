@@ -15,7 +15,7 @@ export type SessionCfg = {
   room?: string;
   host?: boolean;
 };
-export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number> };
+export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number>; rec?: { blob: Blob; mime: string; secs: number } };
 
 export type Scr =
   | { k: "genre"; g: string }
@@ -70,13 +70,16 @@ export type Store = {
   deleteBeat: (b: Beat) => Promise<boolean>;
   /** Real audio player state */
   audio: { time: number; dur: number; err: boolean; loading: boolean; vol: number; seek: (t: number) => void; setVol: (v: number) => void };
-  mySessions: Session[]; addSession: (s: Session) => void;
+  mySessions: Session[]; addSession: (s: Session, audio?: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
   recordRatings: (r: { sessionId: string; beat: Beat; beatValue: number; user?: string | undefined; userValue: number }) => void;
   beatRating: (b: Beat) => { avg: number; count: number };
   userRating: (name: string) => { avg: number; count: number };
   logout: () => void;
   lobby: Lobby;
   toast: (m: string) => void;
+  /** Shared beat <audio> element (for mixing into recordings). */
+  beatEl: () => HTMLAudioElement | null;
+  uid: string | null;
   openShare: () => void;
 };
 

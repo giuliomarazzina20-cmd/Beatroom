@@ -1,0 +1,79 @@
+import { supabase } from "@/integrations/supabase/client";
+
+export const REC_BUCKET = "freestyle-audio";
+
+/**
+ * Real session recorder: mixes the shared beat <audio>, my mic and every remote voice
+ * into one track with WebAudio + MediaRecorder. The beat element is routed through the
+ * context once (and kept routed to the speakers) so it is mixed in exactly once.
+ */
+let ctx: AudioContext | null = null;
+const elSources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
+
+function context() {
+  if (!ctx) ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+  return ctx;
+}
+
+export function recMime(): string {
+  const c = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/aac"];
+  if (typeof MediaRecorder === "undefined") return "";
+  return c.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+}
+export const extFor = (mime: string) => (mime.includes("mp4") || mime.includes("aac") ? "m4a" : "webm");
+
+export type Rec = { addStream: (s: MediaStream) => void; stop: () => Promise<{ blob: Blob; mime: string; secs: number } | null> };
+
+export async function startRecording(beatEl: HTMLAudioElement | null, streams: (MediaStream | null)[]): Promise<Rec> {
+  if (typeof MediaRecorder === "undefined") throw new Error("Recording isn't supported on this browser.");
+  const ac = context();
+  if (ac.state !== "running") await ac.resume();
+  const dest = ac.createMediaStreamDestination();
+  const master = ac.createDynamicsCompressor(); // prevents clipping when voices + beat overlap
+  master.threshold.value = -10; master.ratio.value = 6;
+  master.connect(dest);
+  if (beatEl) {
+    let src = elSources.get(beatEl);
+    if (!src) { src = ac.createMediaElementSource(beatEl); src.connect(ac.destination); elSources.set(beatEl, src); }
+    const g = ac.createGain(); g.gain.value = 0.7; src.connect(g); g.connect(master);
+  }
+  const seen = new Set<string>();
+  const addStream = (s: MediaStream) => {
+    const t = s.getAudioTracks()[0]; if (!t || seen.has(t.id)) return; seen.add(t.id);
+    const n = ac.createMediaStreamSource(new MediaStream([t])); const g = ac.createGain(); g.gain.value = 1; n.connect(g); g.connect(master);
+  };
+  streams.forEach((s) => s && addStream(s));
+  const mime = recMime();
+  const mr = new MediaRecorder(dest.stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : undefined);
+  const chunks: Blob[] = [];
+  mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  const t0 = Date.now();
+  mr.start(1000);
+  return {
+    addStream,
+    stop: () => new Promise((res) => {
+      if (mr.state === "inactive") return res(null);
+      mr.onstop = () => {
+        const type = mr.mimeType || mime || "audio/webm";
+        const blob = new Blob(chunks, { type });
+        res(blob.size > 0 ? { blob, mime: type, secs: Math.max(1, Math.round((Date.now() - t0) / 1000)) } : null);
+      };
+      mr.stop();
+    }),
+  };
+}
+
+/** Uploads and verifies the file is really readable before anyone calls it saved. */
+export async function uploadRecording(uid: string, id: string, blob: Blob, mime: string): Promise<string> {
+  const path = `${uid}/${id}.${extFor(mime)}`;
+  const { error } = await supabase.storage.from(REC_BUCKET).upload(path, blob, { contentType: mime.split(";")[0] ?? mime, upsert: true });
+  if (error) throw error;
+  const { data, error: e2 } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60);
+  if (e2 || !data?.signedUrl) throw e2 ?? new Error("Upload not readable");
+  return path;
+}
+
+export async function recordingUrl(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 3600);
+  return data?.signedUrl ?? null;
+}
