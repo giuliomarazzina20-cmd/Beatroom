@@ -1,8 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye } from "lucide-react";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
+import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
 import { startRecording, uploadRecording, type Rec } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
@@ -50,13 +51,14 @@ export function BuddiesScreen() {
   const desk = useIsDesktop();
   const [bars, setBars] = useState<4 | 8 | 16>(16);
   const [turnOn, setTurnOn] = useState(true);
+  const [vis, setVis] = useState<"public" | "private">("private");
   const online = s.buddies.filter((b) => b.online);
   const list = [...online, ...s.buddies.filter((b) => !b.online)].filter((b) => b.name.toLowerCase().includes(q.toLowerCase()));
   const toggle = (n: string) => setSel((x) => { const y = new Set(x); if (y.has(n)) y.delete(n); else y.add(n); return y; });
   const allOn = s.buddies.length > 0 && s.buddies.every((b) => sel.has(b.name));
   const start = () => {
     const invited = [...sel];
-    s.push({ k: "preflight", cfg: { mode: "buddy", beat, bars, turnOn, invited, participants: [s.me.name] } });
+    s.push({ k: "preflight", cfg: { mode: "buddy", beat, bars, turnOn, invited, participants: [s.me.name], vis } });
   };
   return (
     <Screen title="My Buddies" onBack={s.pop} sub={`${online.length} online now · Buddy = you follow each other`}>
@@ -101,6 +103,14 @@ export function BuddiesScreen() {
           <div className="mt-4 flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
             <div className="flex-1"><p className="font-semibold">Show turn indicator</p><p className="text-xs text-muted-foreground">Automatically alternates turns during the freestyle.</p></div>
             <Toggle on={turnOn} onChange={setTurnOn} />
+          </div>
+          <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</p>
+          <div className="grid grid-cols-2 gap-2">
+            {([["private", "Private", "Only invited Buddies", Lock], ["public", "Public", "Shown in Watch Lives", Globe]] as const).map(([k, l, d, I]) => (
+              <button key={k} onClick={() => setVis(k)} className={`press rounded-2xl border p-3 text-left ${vis === k ? "border-purple bg-purple/15" : "border-border"}`}>
+                <I className="h-5 w-5" /><p className="mt-1 font-semibold">{l}</p><p className="text-[11px] text-muted-foreground">{d}</p>
+              </button>
+            ))}
           </div>
           <button onClick={start} className="press glow-red mt-5 w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground">Start</button>
         </Sheet>
@@ -308,6 +318,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const cam = useCamera(video);
   const mic = useMic(!!cfg.room, muted);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
+  const roomVis = useRoomVisibility(cfg.room, cfg.host ? (cfg.vis ?? "private") : undefined);
+  const isPublic = !!cfg.room && roomVis === "public";
+  const viewers = useLiveBroadcast(cfg.room, s.me.username, isPublic, cam.stream, mic.stream, bs);
+  useLiveRow(cfg.room, !!cfg.host, s.uid, { title: `${ps.join(" vs ")}`, participants: ps, participantIds: [s.uid ?? "", ...ps.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id ?? "")].filter(Boolean), beat: bs.beat, vis: cfg.vis ?? "private", viewers });
   // Real recording: beat + my mic + remote voice, mixed on this device. Needs the others' consent.
   const [rec, setRec] = useState<"off" | "asking" | "on" | "saving">("off");
   const [peerRec, setPeerRec] = useState(false);
@@ -448,6 +462,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       <div className="flex items-center justify-between px-5 py-2 lg:px-0">
         <div className="flex items-center gap-2"><Logo className="h-7 w-7" /><span className="font-display font-bold">Beat Room</span></div>
         <div className="flex items-center gap-2">
+          {isPublic && <span className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">LIVE<span className="flex items-center gap-1 font-semibold"><Eye className="h-3 w-3" />{viewers}</span></span>}
           {(rec === "on" || peerRec) && <span className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary-foreground" />REC</span>}
           <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span>
         </div>
