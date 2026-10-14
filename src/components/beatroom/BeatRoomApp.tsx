@@ -96,7 +96,7 @@ export default function BeatRoomApp() {
     if (!current || !real) { void setNowPlaying(null); return; }
     const u = current.producer.replace(/^@/, "");
     const artist = profiles.find((p) => p.username === u)?.display_name || u;
-    void setNowPlaying({ id: current.id, title: current.title, artist, cover: current.cover });
+    void setNowPlaying({ id: current.id, title: current.title, artist, cover: current.cover ?? null });
   }, [current?.id, current?.cover, current?.title, real, profiles]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (real) setPlaybackState(playing); }, [playing, real]);
   useEffect(() => { if (real) setPosition(aTime, aDur); }, [Math.floor(aTime / 5), aDur, real]); // eslint-disable-line react-hooks/exhaustive-deps
