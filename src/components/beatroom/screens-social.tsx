@@ -4,7 +4,7 @@ import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { DemoSwitchButton } from "./DemoSwitch";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2 } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { ROLE_LABEL, type Role } from "./social";
@@ -103,11 +103,11 @@ export function SearchScreen() {
 }
 
 function Stat({ v, l, onClick, red }: { v: string | number; l: string; onClick?: () => void; red?: boolean }) {
-  return <button onClick={onClick} disabled={!onClick} className="press flex-1 text-center"><p className={`font-display text-lg font-bold ${red ? "text-primary" : ""}`}>{v}</p><p className="text-[11px] text-muted-foreground">{l}</p></button>;
+  return <button onClick={onClick} disabled={!onClick} className="press min-w-0 flex-1 px-1 text-center"><p className={`truncate font-display text-base font-bold tabular-nums sm:text-lg ${red ? "text-primary" : ""}`}>{v}</p><p className="truncate text-[10px] text-muted-foreground sm:text-[11px]">{l}</p></button>;
 }
 
 function RoleBadge({ role }: { role: Role }) {
-  return <span className="mt-1.5 inline-block rounded-full border border-purple/40 bg-purple/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-purple-light">{ROLE_LABEL[role]}</span>;
+  return <span className="inline-block shrink-0 rounded-full border border-purple/40 bg-purple/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-purple-light">{ROLE_LABEL[role]}</span>;
 }
 
 /** Profile of a real Beat Room account */
@@ -290,28 +290,39 @@ export function ProfileScreen() {
         <button onClick={() => s.logout()} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground"><LogOut className="h-4 w-4" />Sign out</button>
         <p className="mt-3 text-center text-xs text-muted-foreground">Your profile, beats and follows stay saved. Sign in again anytime.</p>
       </Sheet>}
-      <div className="flex flex-col items-center px-5 md:px-8 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_200px] lg:items-center lg:gap-8">
-        <div className="flex flex-col items-center lg:flex-row lg:items-center lg:gap-5">
-        <Avatar name={s.me.name} photo={s.me.photo} size={96} active />
-        <div className="flex flex-col items-center lg:items-start">
-        <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{s.me.name}</h1>
-        <p className="text-muted-foreground">@{s.me.username}</p>
-        {s.me.role && <RoleBadge role={s.me.role} />}
-        <p className="mt-2 text-center text-sm lg:text-left">{s.me.bio}</p>
-        <div className="mt-2 flex flex-wrap justify-center gap-1.5">{s.me.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
-        </div></div>
-        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
-          <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
-          <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
-          {P ? <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" /> : <Stat v={s.buddies.length} l="Buddy" onClick={() => s.push({ k: "follows", mode: "buddies" })} />}
+      <div className="px-5 md:px-8">
+        <section className="relative mx-auto mt-3 max-w-5xl overflow-hidden rounded-3xl border border-border bg-surface">
+          <div aria-hidden className="h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--primary)_45%,transparent),transparent_60%),radial-gradient(120%_140%_at_100%_0%,color-mix(in_oklab,var(--purple)_50%,transparent),transparent_60%)] md:h-28" />
+          <div className="-mt-12 px-5 pb-5 md:px-7">
+            <div className="flex items-end gap-4">
+              <div className="shrink-0 rounded-full border-4 border-surface"><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
+              <div className="min-w-0 flex-1 pb-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <h1 className="min-w-0 truncate font-display text-2xl font-bold leading-tight tracking-tight">{s.me.name}</h1>
+                  {s.me.role && <RoleBadge role={s.me.role} />}
+                </div>
+                <p className="truncate text-sm text-muted-foreground">@{s.me.username}</p>
+              </div>
+              <button onClick={() => s.push({ k: "edit" })} className="press mb-1 hidden shrink-0 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold sm:block">Edit profile</button>
+            </div>
+            {s.me.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90">{s.me.bio}</p>}
+            {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-purple/35 bg-purple/12 px-3 py-1 text-xs font-semibold text-purple-light">{g}</span>)}</div>}
+            <div className="mt-4 grid grid-cols-5 divide-x divide-border rounded-2xl bg-background/60 py-2.5">
+              {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
+              <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
+              <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
+              {P ? <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" /> : <Stat v={s.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />}
+            </div>
+            <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold sm:hidden">Edit profile</button>
+          </div>
+        </section>
+      </div>
+      <div className="mx-auto mt-5 max-w-5xl px-5 md:px-8">
+        <div className="flex gap-1 rounded-full border border-border bg-surface p-1 text-sm font-semibold sm:max-w-md">
+          {(P ? ["Beats", "Saved"] : ["Posts", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 rounded-full py-2 transition-colors duration-200 ${t === i ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{l}</button>)}
         </div>
-        <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold lg:mt-0 lg:py-3">Edit profile</button>
       </div>
-      <div className="mt-5 flex border-b border-border px-5 text-sm font-semibold md:mx-8 md:px-0 lg:mt-6 lg:max-w-lg">
-        {(P ? ["Beats", "Saved"] : ["Posts", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 border-b-2 pb-3 ${t === i ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{l}</button>)}
-      </div>
-      <div className="grid grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 2xl:grid-cols-3 [&>p]:col-span-full">
+      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 [&>p]:col-span-full">
         {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
         {P && t === 1 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
         {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.goTab("rec")} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Record a freestyle</button></div>)}
@@ -322,9 +333,9 @@ export function ProfileScreen() {
               {privs.map((x) => <SessionCard key={x.id} s={x} />)}
               <div className="h-2 lg:col-span-2" />
             </>}
-            <p className="px-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Saved sessions</p>
-            {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No saved sessions.</p>}
-            <p className="px-1 pt-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground lg:col-span-2">Favorite beats</p>
+            <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-primary lg:col-span-2"><Mic className="h-3.5 w-3.5" />Saved freestyles</p>
+            {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No saved freestyles.</p>}
+            <p className="flex items-center gap-1.5 px-1 pt-4 text-xs font-semibold uppercase tracking-widest text-purple-light lg:col-span-2"><Music2 className="h-3.5 w-3.5" />Saved beats</p>
             {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>}
           </>
         )}
