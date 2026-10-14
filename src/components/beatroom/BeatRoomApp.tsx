@@ -20,7 +20,7 @@ import { InviteScreen, respondInvite } from "./invite";
 import { syncPush, detachPush } from "./push";
 import { beatById } from "./data";
 import { Avatar } from "./ui";
-import { enhanceBeat } from "./recorder";
+import { enhanceBeat, REC_BUCKET } from "./recorder";
 import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./media-session";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
@@ -381,6 +381,18 @@ export default function BeatRoomApp() {
     audio: { time: aTime, dur: aDur, err: aErr, loading: aLoading, vol: aVol, seek: (t) => { const a = audioRef.current; if (a && Number.isFinite(t)) { a.currentTime = t; setATime(t); } }, setVol: (v) => { setAVol(v); if (audioRef.current) audioRef.current.volume = v; } },
     userRating: (n) => { const base = baseRating("u:" + n); const mine = userRatings.filter((r) => r.username === n); const count = base.count + mine.length; return { avg: (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count, count }; },
     logout: async () => { setCurrent(null); setPlaying(false); setStack([]); await detachPush(); await supabase.auth.signOut(); localStorage.removeItem("br_profile"); localStorage.removeItem("br_mode"); window.location.reload(); },
+    deleteSession: async (id) => {
+      const x = mySessions.find((z) => z.id === id);
+      if (!uid || !x) { toast("You can only delete your own freestyles."); return false; }
+      // RLS: only the owner's row can be deleted; the recording lives under the owner's folder
+      const { data, error } = await supabase.from("freestyles").delete().eq("id", id).eq("user_id", uid).select("audio_path");
+      if (error || !data?.length) { console.error("[freestyles] delete", error); toast("Couldn't delete the freestyle. Try again."); return false; }
+      const path = data[0]?.audio_path;
+      if (path && path.startsWith(`${uid}/`)) { const { error: e2 } = await supabase.storage.from(REC_BUCKET).remove([path]); if (e2) console.warn("[freestyles] recording file not removed", e2); }
+      setMySessions((l) => l.filter((z) => z.id !== id));
+      setSavedSessions((ss) => { if (!ss.has(id)) return ss; const n = new Set(ss); n.delete(id); return n; });
+      toast("Freestyle deleted"); return true;
+    },
     addSession: async (x, au) => {
       if (!uid) return false;
       const { error } = await supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public", ...(au ? { audio_path: au.path, audio_mime: au.mime, participant_ids: au.participantIds } : {}) });

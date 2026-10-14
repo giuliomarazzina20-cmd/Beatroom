@@ -225,6 +225,11 @@ function MockProducerProfile({ name }: { name: string }) {
 export function SessionCard({ s: x }: { s: Session }) {
   const s = useStore();
   const b = beatById(x.beat);
+  const mine = s.mySessions.some((z) => z.id === x.id);
+  const isSaved = s.savedSessions.has(x.id);
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
   return (
     <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
       <button onClick={() => s.push({ k: "session", s: x })} className="press relative"><Cover index={beatIdx(b) + 3} title={b.title} size={56} /><span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
@@ -234,7 +239,23 @@ export function SessionCard({ s: x }: { s: Session }) {
         <p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p>
       </button>
       <button onClick={() => s.toggleSaveSession(x.id)} aria-label="Save" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(x.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} /></button>
-      <button onClick={() => s.toast("Session options")} aria-label="Menu" className="press p-1 text-muted-foreground"><MoreHorizontal className="h-5 w-5" /></button>
+      <button onClick={() => setMenu(true)} aria-label="Menu" className="press p-1 text-muted-foreground"><MoreHorizontal className="h-5 w-5" /></button>
+      {menu && <Sheet onClose={() => setMenu(false)} title={x.title}>
+        <div className="space-y-2">
+          <button onClick={() => { setMenu(false); s.push({ k: "session", s: x }); }} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">Open</button>
+          {isSaved && <button onClick={() => { s.toggleSaveSession(x.id); setMenu(false); s.toast("Removed from Saved"); }} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">Remove from Saved</button>}
+          {mine && <button onClick={() => { setMenu(false); setConfirm(true); }} className="press w-full rounded-2xl border border-primary/50 bg-primary/10 py-3.5 font-semibold text-primary">Delete permanently</button>}
+          {!mine && <p className="px-1 pt-1 text-center text-xs text-muted-foreground">Only the person who saved this freestyle can delete it.</p>}
+        </div>
+      </Sheet>}
+      {confirm && <Modal onClose={() => !busy && setConfirm(false)}>
+        <h2 className="font-display text-xl font-bold">Delete this freestyle?</h2>
+        <p className="mt-2 text-sm text-muted-foreground">The post and its recording will be removed from your profile and from public feeds. This can't be undone.</p>
+        <div className="mt-5 flex gap-2">
+          <button disabled={busy} onClick={() => setConfirm(false)} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Cancel</button>
+          <button disabled={busy} onClick={async () => { setBusy(true); const ok = await s.deleteSession(x.id); setBusy(false); if (ok) setConfirm(false); }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Deleting…" : "Delete"}</button>
+        </div>
+      </Modal>}
     </div>
   );
 }
