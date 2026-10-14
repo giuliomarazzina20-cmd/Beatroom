@@ -15,6 +15,33 @@ function context() {
   return ctx;
 }
 
+/** iPhone/iPad suspend WebAudio when the screen locks, so there the beat stays on the native player. */
+export const isIOS = () => typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+/**
+ * Beat mastering chain (routed once per element): gentle make-up gain into a fast,
+ * transparent peak limiter so beats sound louder and even without clipping.
+ * gain 1.4 (~+3 dB) → limiter at -1.5 dBFS (ratio 20, hard knee). Returns the raw source
+ * so the recorder can mix the beat pre-limiter.
+ */
+export function beatChain(el: HTMLMediaElement): MediaElementAudioSourceNode {
+  const ac = context();
+  let src = elSources.get(el);
+  if (src) return src;
+  src = ac.createMediaElementSource(el);
+  const g = ac.createGain(); g.gain.value = 1.4;
+  const lim = ac.createDynamicsCompressor();
+  lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+  src.connect(g); g.connect(lim); lim.connect(ac.destination);
+  elSources.set(el, src);
+  return src;
+}
+/** Desktop/Android: route the beat through the mastering chain and wake the audio engine. */
+export function enhanceBeat(el: HTMLMediaElement | null) {
+  if (!el || isIOS()) return;
+  try { beatChain(el); const ac = context(); if (ac.state !== "running") void ac.resume(); } catch (e) { console.warn("[audio] enhance", e); }
+}
+
 export function recMime(): string {
   const c = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/aac"];
   if (typeof MediaRecorder === "undefined") return "";
@@ -33,8 +60,7 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   master.threshold.value = -10; master.ratio.value = 6;
   master.connect(dest);
   if (beatEl) {
-    let src = elSources.get(beatEl);
-    if (!src) { src = ac.createMediaElementSource(beatEl); src.connect(ac.destination); elSources.set(beatEl, src); }
+    const src = beatChain(beatEl);
     const g = ac.createGain(); g.gain.value = 0.7; src.connect(g); g.connect(master);
   }
   const seen = new Set<string>();
