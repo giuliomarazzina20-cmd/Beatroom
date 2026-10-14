@@ -239,7 +239,8 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   // resend once the lobby is connected, in case the first send was too early
   useEffect(() => { const t = setTimeout(() => real.forEach((n) => { if (!chosen) s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }); }), 1500); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cancel = () => { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.forEach((n) => s.lobby.cancelInvite(n, room)); s.pop(); };
-  const go = (who: string) => { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.filter((n) => n !== who).forEach((n) => s.lobby.cancelInvite(n, room)); s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
+  // Other invites stay open: a second Buddy can still join the room later (max 3 people)
+  const go = (who: string) => { s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
   useEffect(() => { if (!chosen) return; const t = setTimeout(() => go(chosen), 900); return () => clearTimeout(t); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
   const allNo = !chosen && Object.values(st).every((v) => v === "no");
   const label = { sent: "Invite sent", in: "Joined", no: "Not joined", off: "Offline · invite sent" } as const;
@@ -339,7 +340,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const oks = useRef(new Set<string>());
   useEffect(() => rtc.onCtl((p) => {
     if (p.t === "rec-ask") setAskFrom(p.from);
-    else if (p.t === "turn" && p.name) { const idx = ps.indexOf(p.name); if (idx >= 0) setTurn((t) => ({ idx, el: 0, count: t.count + 1, per: { ...t.per, [p.name!]: (t.per[p.name!] ?? 0) + 1 } })); }
+    else if (p.t === "turn" && p.name) { const idx = p.name === s.me.username ? 0 : ps.indexOf(p.name); if (idx >= 0) setTurn((t) => ({ idx, el: 0, count: t.count + 1, per: { ...t.per, [p.name!]: (t.per[p.name!] ?? 0) + 1 } })); }
     else if (p.t === "rec-ok") {
       oks.current.add(p.from);
       const need = Object.keys(rtc.peers);
@@ -499,14 +500,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           const span = n > 2 && n % 2 === 1 && i === n - 1 ? "col-span-2" : "";
           const label = i === 0 ? (muted ? "You · muted" : "You") : p;
           if (video) return (
-            <div key={p} className={`relative overflow-hidden rounded-3xl border-2 ${span} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`} style={{ minHeight: n <= 2 ? 200 : n <= 4 ? 170 : 130 }}>
+            <div key={p} onClick={() => giveTurn(i)} className={`relative overflow-hidden rounded-3xl border-2 ${span} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`} style={{ minHeight: n <= 2 ? 200 : n <= 4 ? 170 : 130 }}>
               {feed(i)}
               <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{label}{active && <Wave playing bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
               {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
             </div>
           );
           return (
-            <div key={p} className={`flex flex-col items-center gap-2 ${span}`}>
+            <div key={p} onClick={() => giveTurn(i)} className={`flex flex-col items-center gap-2 ${span}`}>
               {active ? <ProgressRing size={avSize + 16} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} /></ProgressRing>
                 : <div className="grid place-items-center" style={{ width: avSize + 16, height: avSize + 16 }}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} className="opacity-70" /></div>}
               <span className="flex h-5 items-center gap-2 font-display font-bold">{label}{active && <Wave playing={beatOn} bars={5} tall={14} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
@@ -524,13 +525,13 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             const micOff = i === 0 && muted;
             const tag = <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{micOff ? <MicOff className="h-3.5 w-3.5 text-primary" /> : <Mic className="h-3.5 w-3.5 text-muted-foreground" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>;
             return video ? (
-              <div key={p} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
+              <div key={p} onClick={() => giveTurn(i)} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
                 {feed(i)}
                 <div className="absolute bottom-2 left-2">{tag}</div>
                 {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
               </div>
             ) : (
-              <div key={p} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
+              <div key={p} onClick={() => giveTurn(i)} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
                 {active ? <ProgressRing size={112} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={96} /></ProgressRing>
                   : <div className="grid h-28 w-28 place-items-center"><Avatar name={p} photo={photoOf(s, p, i)} size={96} className="opacity-70" /></div>}
                 {tag}
