@@ -33,7 +33,7 @@
 ## Improvement Phase 1
 - [x] Step 1: Producer→Freestyler switch prompt
 - [x] Step 2: real session recording (needs 2-phone test)
-- [ ] Step 3: public/private + Watch Lives
+- [x] Step 3: public/private + Watch Lives (Buddy only; needs real-device test)
 - [ ] Step 4: up to 3 participants
 - [ ] Step 5: call screen redesign
 - [ ] Real phone delivery check (needs user's iPhone)
