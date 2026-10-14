@@ -219,6 +219,7 @@ export default function BeatRoomApp() {
     clearTimeout(toastT.current);
     toastT.current = window.setTimeout(() => setToastMsg(null), 1900);
   }, []);
+  useEffect(() => lobby.onLive((l) => toast(`@${l.from} wants to do some freestyle!`)), [lobby.onLive, toast]);
 
   const store: Store = useMemo(() => ({
     tab, profileTab, setProfileTab,

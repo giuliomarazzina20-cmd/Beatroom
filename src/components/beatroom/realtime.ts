@@ -14,6 +14,9 @@ export type Lobby = {
   cancelInvite: (to: string, room: string) => void;
   reply: (r: Reply) => void;
   onReply: (fn: (r: Reply) => void) => () => void;
+  /** In-app only: tells everyone with the app open that a public session started. */
+  sendLive: (room: string) => void;
+  onLive: (fn: (l: { from: string; room: string }) => void) => () => void;
 };
 
 const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
@@ -24,6 +27,7 @@ export function useLobby(username: string | undefined): Lobby {
   const [incoming, setIncoming] = useState<Invite | null>(null);
   const ch = useRef<RealtimeChannel | null>(null);
   const replyFns = useRef(new Set<(r: Reply) => void>());
+  const liveFns = useRef(new Set<(l: { from: string; room: string }) => void>());
   useEffect(() => {
     if (!username) return;
     let c: RealtimeChannel | null = null;
@@ -33,6 +37,7 @@ export function useLobby(username: string | undefined): Lobby {
     cc.on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(cc.presenceState()))))
       .on("broadcast", { event: "invite" }, ({ payload }) => { const p = payload as Invite; if (p.to === username) setIncoming(p); })
       .on("broadcast", { event: "cancel" }, ({ payload }) => { const p = payload as { to: string; room: string }; if (p.to === username) setIncoming((x) => (x?.room === p.room ? null : x)); })
+      .on("broadcast", { event: "live" }, ({ payload }) => { const p = payload as { from: string; room: string }; if (p.from !== username) liveFns.current.forEach((f) => f(p)); })
       .on("broadcast", { event: "reply" }, ({ payload }) => { const p = payload as Reply; if (p.to === username) replyFns.current.forEach((f) => f(p)); })
       .subscribe((st) => { if (st === "SUBSCRIBED") void cc.track({ at: Date.now() }); });
     ch.current = c; }, 0);
@@ -47,6 +52,8 @@ export function useLobby(username: string | undefined): Lobby {
     cancelInvite: useCallback((to: string, room: string) => send("cancel", { to, room }), [send]),
     reply: useCallback((r: Reply) => send("reply", r), [send]),
     onReply: useCallback((fn: (r: Reply) => void) => { replyFns.current.add(fn); return () => { replyFns.current.delete(fn); }; }, []),
+    sendLive: useCallback((room: string) => send("live", { from: username, room }), [send, username]),
+    onLive: useCallback((fn: (l: { from: string; room: string }) => void) => { liveFns.current.add(fn); return () => { liveFns.current.delete(fn); }; }, []),
   };
 }
 
