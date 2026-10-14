@@ -1,0 +1,4 @@
+ALTER TABLE public.freestyles ADD COLUMN IF NOT EXISTS audio_path text, ADD COLUMN IF NOT EXISTS audio_mime text, ADD COLUMN IF NOT EXISTS participant_ids uuid[] NOT NULL DEFAULT '{}';
+CREATE POLICY "Own freestyle audio upload" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'freestyle-audio' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "Own freestyle audio delete" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'freestyle-audio' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "Read own or public freestyle audio" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'freestyle-audio' AND ((storage.foldername(name))[1] = auth.uid()::text OR EXISTS (SELECT 1 FROM public.freestyles f WHERE f.audio_path = storage.objects.name AND (f.visibility = 'public' OR auth.uid() = ANY (f.participant_ids)))));

@@ -284,9 +284,12 @@ export type Database = {
       }
       freestyles: {
         Row: {
+          audio_mime: string | null
+          audio_path: string | null
           beat_key: string
           created_at: string
           id: string
+          participant_ids: string[]
           participants: string[]
           secs: number
           title: string
@@ -294,9 +297,12 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          audio_mime?: string | null
+          audio_path?: string | null
           beat_key: string
           created_at?: string
           id: string
+          participant_ids?: string[]
           participants?: string[]
           secs?: number
           title: string
@@ -304,9 +310,12 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          audio_mime?: string | null
+          audio_path?: string | null
           beat_key?: string
           created_at?: string
           id?: string
+          participant_ids?: string[]
           participants?: string[]
           secs?: number
           title?: string
