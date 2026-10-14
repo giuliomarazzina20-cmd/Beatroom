@@ -54,115 +54,135 @@ export function useLobby(username: string | undefined): Lobby {
 export type BeatState = { beat: string; playing: boolean; host: string; rev: number };
 
 /** Room control messages (recording consent / indicator). */
-export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" };
+export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" | "turn"; name?: string };
 
 type Signal = { from: string; to: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean };
 
+export type Peer = { video: MediaStream | null; audio: MediaStream | null; cam: boolean; failed: boolean };
+const MAX_PEERS = 2; // rooms hold up to 3 people (me + 2), direct mesh connections
+
 /**
- * Room presence + 1-to-1 video (no audio yet). The camera stream comes from useCamera
- * (owned by the room screen); here it is only attached to the peer connection with
- * replaceTrack, so toggling the camera never renegotiates or closes the call.
+ * Room presence + mesh calls (up to 3 people). One RTCPeerConnection per other participant;
+ * the user with the lower username makes the offer. Peers are discovered from room presence,
+ * so a third Buddy can join later, leaving drops only that peer, and reconnecting rejoins.
+ * Camera/mic tracks are swapped with replaceTrack, never renegotiated.
  */
-export function useRoom(room: string | undefined, me: string, other: string | undefined, host: boolean, local: MediaStream | null, mic: MediaStream | null = null) {
-  const [remoteAudio, setRemoteAudio] = useState<MediaStream | null>(null);
-  const audioSender = useRef<RTCRtpSender | null>(null);
-  const micRef = useRef(mic);
-  micRef.current = mic;
-  const [remote, setRemote] = useState<MediaStream | null>(null);
-  const [remoteCam, setRemoteCam] = useState(true);
+export function useRoom(room: string | undefined, me: string, _other: string | undefined, _host: boolean, local: MediaStream | null, mic: MediaStream | null = null) {
+  const [peers, setPeers] = useState<Record<string, Peer>>({});
   const [present, setPresent] = useState<Set<string>>(new Set());
-  const [left, setLeft] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const senderRef = useRef<RTCRtpSender | null>(null);
-  const sigRef = useRef<((s: Omit<Signal, "from" | "to">) => void) | null>(null);
+  const [gone, setGone] = useState<Set<string>>(new Set());
   const [beatIn, setBeatIn] = useState<BeatState | null>(null);
   const beatRef = useRef<BeatState | null>(null);
   const chRef = useRef<RealtimeChannel | null>(null);
   const ctlFns = useRef(new Set<(p: Ctl) => void>());
-  const localRef = useRef(local);
-  localRef.current = local;
+  const localRef = useRef(local); localRef.current = local;
+  const micRef = useRef(mic); micRef.current = mic;
+  const pcs = useRef(new Map<string, { pc: RTCPeerConnection; v: RTCRtpSender | null; a: RTCRtpSender | null }>());
+  const sigRef = useRef<((to: string, s: Omit<Signal, "from" | "to">) => void) | null>(null);
   useEffect(() => {
-    if (!room || !other) return;
+    if (!room) return;
     let cleanup = () => {};
     const t = window.setTimeout(() => { cleanup = start(); }, 0);
     return () => { clearTimeout(t); cleanup(); };
     function start() {
-    let alive = true, seen = false, offered = false;
-    const pending: RTCIceCandidateInit[] = [];
-    const pc = new RTCPeerConnection({ iceServers: ICE });
-    // Only the host creates the transceivers; the guest reuses the ones from the offer
-    // (Chrome/Safari never match pre-added transceivers, which left the audio unsent).
-    if (host) {
-      const tr = pc.addTransceiver("video", { direction: "sendrecv" });
-      senderRef.current = tr.sender;
-      const lt = localRef.current?.getVideoTracks()[0];
-      if (lt) void tr.sender.replaceTrack(lt);
-      const atr = pc.addTransceiver("audio", { direction: "sendrecv" });
-      audioSender.current = atr.sender;
-      const la = micRef.current?.getAudioTracks()[0];
-      if (la) void atr.sender.replaceTrack(la);
-    }
+    let alive = true;
+    const pending = new Map<string, RTCIceCandidateInit[]>();
+    const seen = new Set<string>();
     const c = supabase.channel(`br-room-${room}`, { config: { presence: { key: me }, broadcast: { self: false } } });
-    const other2 = other!;
-    const sig = (s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to: other, ...s } });
-    sigRef.current = sig;
     chRef.current = c;
-    pc.onicecandidate = (e) => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); };
-    pc.ontrack = (e) => { if (!alive) return; if (e.track.kind === "audio") { setRemoteAudio(new MediaStream([e.track])); return; } setRemote(new MediaStream([e.track])); setFailed(false); };
-    pc.onconnectionstatechange = () => { if (alive && pc.connectionState === "failed") setFailed(true); };
-    const offer = async () => {
-      if (offered) return; offered = true;
-      try { const o = await pc.createOffer(); await pc.setLocalDescription(o); sig({ sdp: o }); } catch (e) { console.warn("[room] offer", e); setFailed(true); }
+    const sig = (to: string, s: Omit<Signal, "from" | "to">) => void c.send({ type: "broadcast", event: "signal", payload: { from: me, to, ...s } });
+    sigRef.current = sig;
+    const patch = (n: string, p: Partial<Peer>) => { if (alive) setPeers((x) => ({ ...x, [n]: { video: null, audio: null, cam: true, failed: false, ...x[n], ...p } })); };
+    const drop = (n: string) => { const e = pcs.current.get(n); if (e) { e.pc.close(); pcs.current.delete(n); } pending.delete(n); setPeers((x) => { const y = { ...x }; delete y[n]; return y; }); };
+    const make = (n: string, offerer: boolean) => {
+      drop(n);
+      const pc = new RTCPeerConnection({ iceServers: ICE });
+      const e = { pc, v: null as RTCRtpSender | null, a: null as RTCRtpSender | null };
+      pcs.current.set(n, e);
+      if (offerer) {
+        const tv = pc.addTransceiver("video", { direction: "sendrecv" }); e.v = tv.sender;
+        const lv = localRef.current?.getVideoTracks()[0]; if (lv) void tv.sender.replaceTrack(lv);
+        const ta = pc.addTransceiver("audio", { direction: "sendrecv" }); e.a = ta.sender;
+        const la = micRef.current?.getAudioTracks()[0]; if (la) void ta.sender.replaceTrack(la);
+      }
+      pc.onicecandidate = (ev) => { if (ev.candidate) sig(n, { ice: ev.candidate.toJSON() }); };
+      pc.ontrack = (ev) => { if (pcs.current.get(n)?.pc !== pc) return; if (ev.track.kind === "audio") patch(n, { audio: new MediaStream([ev.track]) }); else patch(n, { video: new MediaStream([ev.track]), failed: false }); };
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" && pcs.current.get(n)?.pc === pc) patch(n, { failed: true }); };
+      window.setTimeout(() => { if (alive && pcs.current.get(n)?.pc === pc && pc.connectionState !== "connected") patch(n, { failed: true }); }, 25000);
+      patch(n, {});
+      return e;
     };
     c.on("presence", { event: "sync" }, () => {
       const keys = new Set(Object.keys(c.presenceState()));
       setPresent(keys);
-      if (keys.has(other2)) { seen = true; setLeft(false); sig({ cam: !!localRef.current }); if (beatRef.current) void c.send({ type: "broadcast", event: "beat", payload: beatRef.current }); if (host) void offer(); }
-      else if (seen) { setLeft(true); setRemote(null); setRemoteAudio(null); }
+      // keep the first two other people (by join order is unknown, so alphabetical for determinism)
+      const others = [...keys].filter((k) => k !== me).sort().slice(0, MAX_PEERS);
+      for (const n of others) {
+        if (!seen.has(n) || !pcs.current.has(n)) {
+          seen.add(n);
+          setGone((g) => { if (!g.has(n)) return g; const y = new Set(g); y.delete(n); return y; });
+          sig(n, { cam: !!localRef.current });
+          if (beatRef.current) void c.send({ type: "broadcast", event: "beat", payload: beatRef.current });
+          if (me < n) { const e = make(n, true); void (async () => { try { const o = await e.pc.createOffer(); await e.pc.setLocalDescription(o); sig(n, { sdp: o }); } catch (err) { console.warn("[room] offer", err); patch(n, { failed: true }); } })(); }
+        }
+      }
+      for (const n of [...pcs.current.keys()]) if (!keys.has(n)) { drop(n); setGone((g) => new Set(g).add(n)); }
     }).on("broadcast", { event: "beat" }, ({ payload }) => {
       const b = payload as BeatState;
       if (!beatRef.current || b.rev > beatRef.current.rev) { beatRef.current = b; setBeatIn(b); }
     }).on("broadcast", { event: "ctl" }, ({ payload }) => {
-      const p = payload as Ctl; if (p.from === other2) ctlFns.current.forEach((f) => f(p));
+      const p = payload as Ctl; if (p.from !== me) ctlFns.current.forEach((f) => f(p));
     }).on("broadcast", { event: "signal" }, async ({ payload }) => {
       const p = payload as Signal;
-      if (p.to !== me || p.from !== other) return;
+      if (p.to !== me) return;
+      const n = p.from;
       try {
-        if (typeof p.cam === "boolean") setRemoteCam(p.cam);
+        if (typeof p.cam === "boolean") patch(n, { cam: p.cam });
         if (p.sdp) {
+          let e = pcs.current.get(n);
+          if (p.sdp.type === "offer") e = make(n, false); // a new offer = the peer (re)joined
+          if (!e) return;
+          const pc = e.pc;
           await pc.setRemoteDescription(p.sdp);
-          while (pending.length) await pc.addIceCandidate(pending.shift()!);
+          const q = pending.get(n) ?? []; while (q.length) await pc.addIceCandidate(q.shift()!);
           if (p.sdp.type === "offer") {
             for (const rt of pc.getTransceivers()) {
               const kind = rt.receiver.track?.kind; if (rt.mid == null && !rt.currentDirection) continue;
               rt.direction = "sendrecv";
-              if (kind === "video") { senderRef.current = rt.sender; const l = localRef.current?.getVideoTracks()[0]; if (l) await rt.sender.replaceTrack(l); }
-              else if (kind === "audio") { audioSender.current = rt.sender; const m = micRef.current?.getAudioTracks()[0]; if (m) await rt.sender.replaceTrack(m); }
+              if (kind === "video") { e.v = rt.sender; const l = localRef.current?.getVideoTracks()[0]; if (l) await rt.sender.replaceTrack(l); }
+              else if (kind === "audio") { e.a = rt.sender; const m = micRef.current?.getAudioTracks()[0]; if (m) await rt.sender.replaceTrack(m); }
             }
-            const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig({ sdp: a });
+            const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig(n, { sdp: a });
           }
         } else if (p.ice) {
-          if (pc.remoteDescription) await pc.addIceCandidate(p.ice); else pending.push(p.ice);
+          const pc = pcs.current.get(n)?.pc;
+          if (pc?.remoteDescription) await pc.addIceCandidate(p.ice); else pending.set(n, [...(pending.get(n) ?? []), p.ice]);
         }
-      } catch (e) { console.warn("[room] signal", e); }
+      } catch (err) { console.warn("[room] signal", err); }
     }).subscribe((st) => { if (st === "SUBSCRIBED") void c.track({ at: Date.now() }); });
-    const failT = window.setTimeout(() => { if (alive && seen && pc.connectionState !== "connected") setFailed(true); }, 25000);
+    // Auto-rejoin: when the tab comes back online, re-announce presence so peers reconnect
+    const onOnline = () => { void c.track({ at: Date.now() }); };
+    window.addEventListener("online", onOnline);
     return () => {
-      alive = false; clearTimeout(failT);
+      alive = false; window.removeEventListener("online", onOnline);
       void c.untrack().finally(() => supabase.removeChannel(c));
-      pc.close(); senderRef.current = null; audioSender.current = null; setRemoteAudio(null); sigRef.current = null; chRef.current = null;
+      pcs.current.forEach((e) => e.pc.close()); pcs.current.clear();
+      setPeers({}); sigRef.current = null; chRef.current = null;
     };
     }
-  }, [room, me, other, host]);
-  // Camera on/off: swap the outgoing track without renegotiating, and tell the other side
+  }, [room, me]);
+  // Camera/mic on/off: swap outgoing tracks on every connection and tell the others
   useEffect(() => {
     const t = local?.getVideoTracks()[0] ?? null;
-    void senderRef.current?.replaceTrack(t).catch(() => {});
-    sigRef.current?.({ cam: !!t });
+    pcs.current.forEach((e, n) => { void e.v?.replaceTrack(t).catch(() => {}); sigRef.current?.(n, { cam: !!t }); });
   }, [local]);
-  useEffect(() => { const t = mic?.getAudioTracks()[0] ?? null; void audioSender.current?.replaceTrack(t).catch(() => {}); }, [mic]);
+  useEffect(() => { const t = mic?.getAudioTracks()[0] ?? null; pcs.current.forEach((e) => void e.a?.replaceTrack(t).catch(() => {})); }, [mic]);
   const sendBeat = useCallback((b: BeatState) => { beatRef.current = b; void chRef.current?.send({ type: "broadcast", event: "beat", payload: b }); }, []);
   const sendCtl = useCallback((p: Omit<Ctl, "from">) => { void chRef.current?.send({ type: "broadcast", event: "ctl", payload: { ...p, from: me } }); }, [me]);
   const onCtl = useCallback((fn: (p: Ctl) => void) => { ctlFns.current.add(fn); return () => { ctlFns.current.delete(fn); }; }, []);
-  return { sendCtl, onCtl, remote, remoteAudio, remoteCam, present, left, failed, connected: !!remote, beatIn, sendBeat };
+  const names = Object.keys(peers).sort();
+  const first = _other && peers[_other] ? _other : names[0];
+  const p0 = first ? peers[first] : undefined;
+  const remoteAudios = names.map((n) => peers[n]!.audio).filter((x): x is MediaStream => !!x);
+  return { sendCtl, onCtl, peers, gone, remote: p0?.video ?? null, remoteAudio: p0?.audio ?? null, remoteAudios, remoteCam: p0?.cam ?? true, present, left: !!_other && gone.has(_other), failed: !!p0?.failed, connected: !!p0?.video, beatIn, sendBeat };
 }

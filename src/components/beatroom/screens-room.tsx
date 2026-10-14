@@ -239,7 +239,8 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   // resend once the lobby is connected, in case the first send was too early
   useEffect(() => { const t = setTimeout(() => real.forEach((n) => { if (!chosen) s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }); }), 1500); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cancel = () => { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.forEach((n) => s.lobby.cancelInvite(n, room)); s.pop(); };
-  const go = (who: string) => { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.filter((n) => n !== who).forEach((n) => s.lobby.cancelInvite(n, room)); s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
+  // Other invites stay open: a second Buddy can still join the room later (max 3 people)
+  const go = (who: string) => { s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
   useEffect(() => { if (!chosen) return; const t = setTimeout(() => go(chosen), 900); return () => clearTimeout(t); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
   const allNo = !chosen && Object.values(st).every((v) => v === "no");
   const label = { sent: "Invite sent", in: "Joined", no: "Not joined", off: "Offline · invite sent" } as const;
@@ -303,9 +304,9 @@ function MockWaiting({ cfg }: { cfg: SessionCfg }) {
 
 export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
-  const ps = cfg.participants;
-  const meName = ps[0]!;
-  const other0 = cfg.room ? ps[1] : undefined;
+  const ps0 = cfg.participants;
+  const meName = ps0[0]!;
+  const other0 = cfg.room ? ps0[1] : undefined;
   const [bs, setBs] = useState<BeatState>(() => ({ beat: cfg.beat.id, playing: true, host: cfg.room && !cfg.host && other0 ? other0 : meName, rev: 0 }));
   const beat = beatById(bs.beat);
   const beatOn = bs.playing;
@@ -313,11 +314,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const turnMs = barMs * cfg.bars;
   const [secs, setSecs] = useState(0);
   const [muted, setMuted] = useState(false);
-  const other = cfg.room ? ps[1] : undefined;
+  const other = cfg.room ? ps0[1] : undefined;
   const [video, setVideo] = useState(false);
   const cam = useCamera(video);
   const mic = useMic(!!cfg.room, muted);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
+  // Up to 3 people: anyone who joins the room later (a second invited Buddy) is added here
+  const peerKey = Object.keys(rtc.peers).sort().join(",");
+  const ps = useMemo(() => [...ps0, ...Object.keys(rtc.peers).filter((n) => !ps0.includes(n))].slice(0, 3), [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const roomVis = useRoomVisibility(cfg.room, cfg.host ? (cfg.vis ?? "private") : undefined);
   const isPublic = !!cfg.room && roomVis === "public";
   const viewers = useLiveBroadcast(cfg.room, s.me.username, isPublic, cam.stream, mic.stream, bs);
@@ -330,23 +334,29 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const recSt = useRef(rec); recSt.current = rec;
   const askT = useRef<number | undefined>(undefined);
   const beginRec = async () => {
-    try { recRef.current = await startRecording(s.beatEl(), [mic.stream, rtc.remoteAudio]); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
+    try { recRef.current = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios]); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
     catch (e) { console.error("[rec]", e); setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); }
   };
+  const oks = useRef(new Set<string>());
   useEffect(() => rtc.onCtl((p) => {
     if (p.t === "rec-ask") setAskFrom(p.from);
-    else if (p.t === "rec-ok") { clearTimeout(askT.current); if (recSt.current === "asking") { recSt.current = "on"; void beginRec(); } }
+    else if (p.t === "turn" && p.name) { const idx = p.name === s.me.username ? 0 : ps.indexOf(p.name); if (idx >= 0) setTurn((t) => ({ idx, el: 0, count: t.count + 1, per: { ...t.per, [p.name!]: (t.per[p.name!] ?? 0) + 1 } })); }
+    else if (p.t === "rec-ok") {
+      oks.current.add(p.from);
+      const need = Object.keys(rtc.peers);
+      if (recSt.current === "asking" && need.every((n) => oks.current.has(n))) { clearTimeout(askT.current); recSt.current = "on"; void beginRec(); }
+    }
     else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
     else if (p.t === "rec-on") setPeerRec(true);
     else if (p.t === "rec-off") setPeerRec(false);
-  }), [rtc.onCtl, mic.stream, rtc.remoteAudio]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (rtc.remoteAudio) recRef.current?.addStream(rtc.remoteAudio); }, [rtc.remoteAudio]);
+  }), [rtc.onCtl, mic.stream, rtc.remoteAudios.length, peerKey, ps]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { rtc.remoteAudios.forEach((a) => recRef.current?.addStream(a)); }, [rtc.remoteAudios.map((a) => a.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mic.stream) recRef.current?.addStream(mic.stream); }, [mic.stream]);
   const toggleRec = async () => {
     if (rec === "on") { const r = recRef.current; recRef.current = null; setRec("off"); rtc.sendCtl({ t: "rec-off" }); pendingRec.current = (await r?.stop()) ?? pendingRec.current; s.toast(pendingRec.current ? "Recording stopped — save it at the end" : "Nothing was recorded"); return; }
     if (rec !== "off") return;
-    if (!other || !rtc.present.has(other)) { s.toast("Wait for your Buddy to join before recording"); return; }
-    setRec("asking"); rtc.sendCtl({ t: "rec-ask" });
+    if (!Object.keys(rtc.peers).length) { s.toast("Wait for your Buddy to join before recording"); return; }
+    oks.current = new Set(); setRec("asking"); rtc.sendCtl({ t: "rec-ask" });
     askT.current = window.setTimeout(() => { setRec((r) => (r === "asking" ? "off" : r)); s.toast("No answer — recording not started"); }, 20000);
   };
   const pendingRec = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
@@ -355,7 +365,13 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const applyBeat = (p: Partial<BeatState>) => { const n = { ...bs, ...p, rev: Math.max(Date.now(), bs.rev + 1) }; setBs(n); rtc.sendBeat(n); };
   useEffect(() => { if (rtc.beatIn && rtc.beatIn.rev > bs.rev) setBs(rtc.beatIn); }, [rtc.beatIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const [picker, setPicker] = useState(false);
-  useEffect(() => { if (rtc.left && other) s.toast(`${other} left the room`); }, [rtc.left]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goneKey = [...rtc.gone].sort().join(",");
+  const prevGone = useRef(new Set<string>());
+  useEffect(() => { rtc.gone.forEach((n) => { if (!prevGone.current.has(n)) s.toast(`${n} left the room`); }); prevGone.current = new Set(rtc.gone); }, [goneKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevPeers = useRef(new Set<string>());
+  useEffect(() => { const now = new Set(Object.keys(rtc.peers)); now.forEach((n) => { if (!prevPeers.current.has(n) && !ps0.includes(n)) s.toast(`${n} joined the room`); }); prevPeers.current = now; }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Host decides turns: tap a participant to give them the turn. */
+  const giveTurn = (i: number) => { if (!cfg.room || !cfg.host || !cfg.turnOn) return; const n = ps[i]!; setTurn((t) => ({ idx: i, el: 0, count: t.count + 1, per: { ...t.per, [n]: (t.per[n] ?? 0) + 1 } })); rtc.sendCtl({ t: "turn", name: n === meName ? s.me.username : n }); };
   const [panel, setPanel] = useState(false);
   const [exit, setExit] = useState(false);
   const [vol, setVol] = useState(70);
@@ -407,17 +423,18 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       if (cam.stream) return <VideoEl stream={cam.stream} mirror />;
     } else {
       if (!cfg.room) return <Silhouette />;
-      if (rtc.remote && rtc.remoteCam && !rtc.left) return <VideoEl stream={rtc.remote} />;
+      const pr = rtc.peers[ps[i]!];
+      if (pr?.video && pr.cam) return <VideoEl stream={pr.video} />;
     }
     const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
-      : rtc.left ? "Left the room" : !rtc.present.has(ps[i]!) ? "Joining…" : !rtc.remoteCam ? "Camera off" : rtc.failed ? "Video connection unavailable" : "Connecting video…";
+      : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.cam === false ? "Camera off" : rtc.peers[ps[i]!]?.failed ? "Video connection unavailable" : "Connecting video…";
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
   const end = async () => {
     let r = pendingRec.current;
     if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
-    const sum: Summary = { cfg: { ...cfg, beat }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
+    const sum: Summary = { cfg: { ...cfg, beat, participants: ps }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
   };
   const n = ps.length;
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
@@ -457,7 +474,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top lg:flex-row lg:pt-0">
-      {rtc.remoteAudio && !rtc.left && <RemoteAudio stream={rtc.remoteAudio} />}
+      {Object.entries(rtc.peers).map(([n, pr]) => pr.audio && <RemoteAudio key={n} stream={pr.audio} />)}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:px-8 lg:py-5">
       <div className="flex items-center justify-between px-5 py-2 lg:px-0">
         <div className="flex items-center gap-2"><Logo className="h-7 w-7" /><span className="font-display font-bold">Beat Room</span></div>
@@ -483,14 +500,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           const span = n > 2 && n % 2 === 1 && i === n - 1 ? "col-span-2" : "";
           const label = i === 0 ? (muted ? "You · muted" : "You") : p;
           if (video) return (
-            <div key={p} className={`relative overflow-hidden rounded-3xl border-2 ${span} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`} style={{ minHeight: n <= 2 ? 200 : n <= 4 ? 170 : 130 }}>
+            <div key={p} onClick={() => giveTurn(i)} className={`relative overflow-hidden rounded-3xl border-2 ${span} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`} style={{ minHeight: n <= 2 ? 200 : n <= 4 ? 170 : 130 }}>
               {feed(i)}
               <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{label}{active && <Wave playing bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
               {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
             </div>
           );
           return (
-            <div key={p} className={`flex flex-col items-center gap-2 ${span}`}>
+            <div key={p} onClick={() => giveTurn(i)} className={`flex flex-col items-center gap-2 ${span}`}>
               {active ? <ProgressRing size={avSize + 16} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} /></ProgressRing>
                 : <div className="grid place-items-center" style={{ width: avSize + 16, height: avSize + 16 }}><Avatar name={p} photo={photoOf(s, p, i)} size={avSize} className="opacity-70" /></div>}
               <span className="flex h-5 items-center gap-2 font-display font-bold">{label}{active && <Wave playing={beatOn} bars={5} tall={14} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>
@@ -508,13 +525,13 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             const micOff = i === 0 && muted;
             const tag = <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{micOff ? <MicOff className="h-3.5 w-3.5 text-primary" /> : <Mic className="h-3.5 w-3.5 text-muted-foreground" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color={i === 0 ? "bg-primary" : "bg-purple-light"} />}</span>;
             return video ? (
-              <div key={p} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
+              <div key={p} onClick={() => giveTurn(i)} className={`relative aspect-video overflow-hidden rounded-3xl border-2 ${tileW} ${active ? (i === 0 ? "border-primary" : "border-purple") : "border-border"}`}>
                 {feed(i)}
                 <div className="absolute bottom-2 left-2">{tag}</div>
                 {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: color }} /></div>}
               </div>
             ) : (
-              <div key={p} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
+              <div key={p} onClick={() => giveTurn(i)} className={`flex flex-col items-center gap-3 rounded-3xl border bg-surface py-6 ${tileW} ${active ? (i === 0 ? "border-primary/60" : "border-purple/60") : "border-border"}`}>
                 {active ? <ProgressRing size={112} progress={turn.el / turnMs} color={color}><Avatar name={p} photo={photoOf(s, p, i)} size={96} /></ProgressRing>
                   : <div className="grid h-28 w-28 place-items-center"><Avatar name={p} photo={photoOf(s, p, i)} size={96} className="opacity-70" /></div>}
                 {tag}
