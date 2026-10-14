@@ -13,6 +13,8 @@ export type SessionCfg = {
   participants: string[];
   /** Real room id (real Buddies). host = the one who invited. */
   room?: string;
+  /** Public = listed in Watch Lives while active. */
+  vis?: "public" | "private";
   host?: boolean;
 };
 export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number>; rec?: { blob: Blob; mime: string; secs: number } };
@@ -39,7 +41,8 @@ export type Scr =
   | { k: "beat"; id: string }
   | { k: "beatlives" }
   | { k: "player" }
-  | { k: "invite"; id: string };
+  | { k: "invite"; id: string }
+  | { k: "watch"; room: string };
 
 export type Mode = "freestyler" | "producer";
 export type Tab = "home" | "rec" | "search" | "profile";

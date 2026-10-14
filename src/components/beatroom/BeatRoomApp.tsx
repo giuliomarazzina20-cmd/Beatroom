@@ -1,3 +1,4 @@
+import { WatchScreen } from "./screens-watch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, AudioLines, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
 import { audioUrl, uploadAudio, AUDIO_BUCKET } from "./audio";
@@ -356,6 +357,7 @@ export default function BeatRoomApp() {
       case "notifs": return <NotificationsScreen />;
       case "lives": return <LivesScreen />;
       case "live": return <LiveScreen id={s.id} />;
+      case "watch": return <WatchScreen room={s.room} />;
       case "user": return <UserProfile name={s.name} />;
       case "producer": return <ProducerProfile name={s.name} />;
       case "edit": return <EditProfile />;
