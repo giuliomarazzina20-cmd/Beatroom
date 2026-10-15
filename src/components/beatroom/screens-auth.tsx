@@ -26,6 +26,7 @@ export function AuthScreen() {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [expires, setExpires] = useState(0);
+  const [isSignup, setIsSignup] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (mode !== "code") return;
@@ -38,14 +39,16 @@ export function AuthScreen() {
     if (!/^\d{6}$/.test(c)) return setErr("Enter the 6-digit code");
     if (left === 0) return setErr("Code expired. Tap Resend Code.");
     setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: c, type: "email" });
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: c, type: isSignup ? "signup" : "email" });
     setBusy(false);
     if (error) { setCode(""); setErr(/expired/i.test(error.message) ? "Code expired. Tap Resend Code." : "Invalid or already used code"); }
   };
   const resend = async () => {
     setErr(null); setBusy(true);
     try {
-      const r = await resendTwoFactor({ data: { email: email.trim() } });
+      const r = isSignup
+        ? await supabase.auth.resend({ type: "signup", email: email.trim() }).then(({ error }) => error ? { ok: false as const, error: "Wait a moment before requesting a new code." } : { ok: true as const })
+        : await resendTwoFactor({ data: { email: email.trim() } });
       if (!r.ok) setErr(r.error); else { setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); }
     } catch { setErr("Couldn't send the code. Try again."); }
     setBusy(false);
@@ -58,9 +61,9 @@ export function AuthScreen() {
     if (pw.length < 6) return setErr("Password must be at least 6 characters");
     setBusy(true);
     if (mode === "up") {
-      const { data, error } = await supabase.auth.signUp({ email, password: pw, options: { emailRedirectTo: window.location.origin } });
-      if (error) setErr(error.message);
-      else if (!data.session) setSent(true);
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password: pw, options: { emailRedirectTo: window.location.origin } });
+      if (error) setErr(/registered|exists/i.test(error.message) ? "This email already has an account. Sign in." : error.message);
+      else if (!data.session) { setIsSignup(true); setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); setMode("code"); }
     } else {
       try {
         const r = await startTwoFactor({ data: { email: email.trim(), password: pw } });
