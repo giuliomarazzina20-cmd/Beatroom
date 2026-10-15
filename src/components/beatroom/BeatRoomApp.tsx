@@ -133,8 +133,19 @@ export default function BeatRoomApp() {
     setHandlers({
       nexttrack: () => skip(1),
       previoustrack: () => skip(-1),
-      play: () => setPlaying(true),
-      pause: () => setPlaying(false),
+      // iOS lock screen: call play()/pause() directly inside the handler — waiting for a React
+      // re-render loses the system's permission to start sound while the screen is locked.
+      play: () => {
+        const a = audioRef.current; setPlaying(true); setPlaybackState(true);
+        if (!a || !a.src) return;
+        a.play().catch(async () => {
+          // Link may have expired while paused: refresh it at the same position and retry
+          const cur = qRef.current.current; if (!cur?.audioPath) return;
+          const t = a.currentTime; const u = await audioUrl(cur.audioPath); if (!u) return;
+          a.src = u; a.currentTime = t; a.play().catch((e) => console.error("[audio] resume failed", e));
+        });
+      },
+      pause: () => { audioRef.current?.pause(); setPlaying(false); setPlaybackState(false); },
       seekto: (d) => { const a = audioRef.current; if (a && d.seekTime != null) { a.currentTime = d.seekTime; setATime(d.seekTime); } },
       seekbackward: (d) => { const a = audioRef.current; if (a) a.currentTime = Math.max(0, a.currentTime - (d.seekOffset ?? 10)); },
       seekforward: (d) => { const a = audioRef.current; if (a) a.currentTime = Math.min(a.duration || 0, a.currentTime + (d.seekOffset ?? 10)); },
