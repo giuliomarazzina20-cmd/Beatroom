@@ -49,6 +49,7 @@ export function useLobby(username: string | undefined): Lobby {
   const liveFns = useRef(new Set<(l: { from: string; room: string }) => void>());
   useEffect(() => {
     if (!username) return;
+    void loadIce();
     let c: RealtimeChannel | null = null;
     // Deferred so a quick mount/unmount (dev double-run) never reuses a closing channel
     const t = window.setTimeout(() => { c = supabase.channel("br-lobby", { config: { presence: { key: username } } });
