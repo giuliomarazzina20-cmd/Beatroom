@@ -10,15 +10,11 @@ export function Logo({ className = "", style, splashTarget }: { className?: stri
 }
 
 const COVER_STYLES: string[] = [
-  "radial-gradient(circle at 30% 20%, var(--primary), oklch(0.2 0.08 26) 55%, var(--background))",
-  "linear-gradient(160deg, var(--surface-2), var(--background) 70%)",
-  "linear-gradient(135deg, var(--primary) 0%, oklch(0.3 0.12 26) 60%, var(--background))",
-  "repeating-linear-gradient(45deg, var(--surface) 0 8px, var(--surface-2) 8px 16px)",
-  "radial-gradient(circle at 70% 80%, var(--purple), var(--background) 60%)",
-  "conic-gradient(from 200deg, var(--background), var(--surface-2), var(--primary), var(--background))",
-  "linear-gradient(0deg, var(--background), var(--surface-2))",
-  "radial-gradient(circle at 50% 50%, var(--surface-2) 0 20%, var(--primary) 21% 23%, var(--background) 24%)",
-  "linear-gradient(150deg, oklch(0.3 0.12 26), var(--purple) 120%)",
+  "repeating-radial-gradient(circle, var(--wine) 0 3px, var(--background) 3px 5px)",
+  "var(--wine)",
+  "repeating-radial-gradient(circle at 0% 100%, var(--surface-2) 0 4px, var(--surface) 4px 8px)",
+  "var(--surface-2)",
+  "repeating-radial-gradient(circle, var(--surface-2) 0 3px, var(--background) 3px 5px)",
 ];
 
 export const beatIdx = (b: Beat) => Math.max(0, BEATS.findIndex((x) => x.id === b.id));
@@ -33,16 +29,19 @@ export function Cover({ index, title, size = 56, rounded = "rounded-xl", big = f
           {Array.from({ length: 14 }).map((_, i) => <span key={i} className="flex-1 rounded-full bg-primary" style={{ height: `${25 + ((i * 37) % 75)}%` }} />)}
         </div>
       )}
-      <span className={`absolute left-2 top-2 right-2 font-display font-bold uppercase leading-none tracking-tight text-foreground ${big ? "text-lg" : "text-[8px]"}`}>{title}</span>
+      <span className={`absolute left-2 top-2 right-2 font-display font-bold uppercase leading-none tracking-tight text-cream ${big ? "text-lg" : "text-[8px]"}`}>{title}</span>
     </div>
   );
 }
+
+const AVATAR_BG = ["oklch(0.32 0.09 26)", "oklch(0.3 0.06 60)", "oklch(0.3 0.05 150)", "oklch(0.3 0.05 220)", "oklch(0.28 0.02 80)", "oklch(0.34 0.1 15)"];
+const avatarBg = (n: string) => AVATAR_BG[[...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_BG.length];
 
 export function Avatar({ name, size = 44, active = false, className = "", photo }: { name: string; size?: number; active?: boolean; className?: string; photo?: string | null }) {
   const initials = name.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase();
   return (
     <div className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-semibold text-foreground ${active ? "ring-2 ring-primary" : "ring-1 ring-border"} ${className}`}
-      style={{ width: size, height: size, fontSize: size * 0.34, background: "linear-gradient(145deg, var(--surface-2), var(--surface))" }}>
+      style={{ width: size, height: size, fontSize: size * 0.34, background: avatarBg(name), color: "var(--cream)" }}>
       {photo ? <img src={photo} alt="" draggable={false} className="aspect-square h-full w-full object-cover object-center" /> : initials}
     </div>
   );

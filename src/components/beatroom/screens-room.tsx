@@ -29,7 +29,7 @@ export function RoomChooser() {
           { I: Shuffle, t: "Random", d: "Find a freestyler right away.", on: random, red: true },
         ].map(({ I, t, d, on, red }) => (
           <button key={t} onClick={on} className={`press relative flex flex-col justify-end overflow-hidden rounded-3xl border p-5 text-left ${red ? "border-primary/60" : "border-border"}`}
-            style={{ background: red ? "radial-gradient(circle at 100% 0%, color-mix(in oklab, var(--primary) 70%, transparent), var(--surface) 65%)" : "radial-gradient(circle at 100% 0%, color-mix(in oklab, var(--purple) 35%, transparent), var(--surface) 60%)" }}>
+            style={{ background: red ? "var(--wine)" : "var(--surface)" }}>
             <div className={`absolute right-5 top-5 grid h-14 w-14 place-items-center rounded-full ${red ? "bg-primary" : "bg-foreground text-background"}`}><I className="h-6 w-6" /></div>
             <p className="font-display text-3xl font-bold">{t}</p>
             <p className="text-muted-foreground">{d}</p>

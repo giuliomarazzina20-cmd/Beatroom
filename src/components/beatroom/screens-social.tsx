@@ -328,7 +328,7 @@ export function ProfileScreen() {
       </Sheet>}
       <div className="px-5 md:px-8">
         <section className="relative mx-auto mt-3 max-w-5xl overflow-hidden rounded-3xl border border-border bg-surface">
-          <div aria-hidden className="h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--primary)_45%,transparent),transparent_60%),radial-gradient(120%_140%_at_100%_0%,color-mix(in_oklab,var(--purple)_50%,transparent),transparent_60%)] md:h-28" />
+          <div aria-hidden className="grooves h-24 md:h-28" />
           <div className="-mt-12 px-5 pb-5 md:px-7">
             <div className="flex items-end gap-4">
               <div data-profile-mode-content className={`shrink-0 rounded-full border-4 border-surface ring-2 transition-[box-shadow] duration-300 motion-reduce:transition-none ${P ? "ring-purple" : "ring-primary"}`}><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
