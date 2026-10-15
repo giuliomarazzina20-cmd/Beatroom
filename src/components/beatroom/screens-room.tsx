@@ -414,6 +414,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     catch (e) { console.error("[rec]", e); setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); }
   };
   const oks = useRef(new Set<string>());
+  const endingRef = useRef(false);
+  const endRef = useRef<(v?: boolean) => Promise<void>>(async () => {});
   useEffect(() => rtc.onCtl((p) => {
     if (p.t === "rec-ask") setAskFrom(p.from);
     else if (p.t === "turn" && p.name) { const idx = p.name === s.me.username ? 0 : ps.indexOf(p.name); if (idx >= 0) setTurn((t) => ({ idx, el: 0, count: t.count + 1, per: { ...t.per, [p.name!]: (t.per[p.name!] ?? 0) + 1 } })); }
@@ -425,6 +427,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
     else if (p.t === "rec-on") setPeerRec(true);
     else if (p.t === "rec-off") setPeerRec(false);
+    else if (p.t === "leave" && ps.length <= 2 && !endingRef.current) { s.toast(`@${p.from} has left the room`); setTimeout(() => void endRef.current(false), 1200); }
   }), [rtc.onCtl, mic.stream, rtc.remoteAudios.length, peerKey, ps]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { rtc.remoteAudios.forEach((a) => recRef.current?.addStream(a)); }, [rtc.remoteAudios.map((a) => a.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mic.stream) recRef.current?.addStream(mic.stream); }, [mic.stream]);
@@ -507,11 +510,19 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
-  const end = async () => {
+  const end = async (voluntary = true) => {
+    if (endingRef.current) return; endingRef.current = true;
+    // 2 people: a voluntary leave ends the session for both (3 people: only I leave)
+    if (voluntary && cfg.room && ps.length <= 2) { rtc.sendCtl({ t: "leave" }); setTimeout(() => rtc.sendCtl({ t: "leave" }), 300); }
+    try { s.beatEl()?.pause(); } catch { /* ignore */ }
     let r = pendingRec.current;
     if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
     const sum: Summary = { cfg: { ...cfg, beat, participants: ps }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
   };
+  endRef.current = end;
+  // Fallback if the leave message was missed: the other person stayed gone well past a normal reconnect
+  const otherGone = !!cfg.room && ps.length === 2 && rtc.left;
+  useEffect(() => { if (!otherGone) return; const t = setTimeout(() => { if (!endingRef.current) { s.toast(`@${ps[1]} has left the room`); void endRef.current(false); } }, 45000); return () => clearTimeout(t); }, [otherGone]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = ps.length;
   const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
   const avSize = n <= 2 ? 120 : n <= 4 ? 96 : 78;
