@@ -47,7 +47,7 @@ export function FullPlayer() {
 
   return (
     <div className="no-scrollbar absolute inset-0 z-30 overflow-y-auto overflow-x-hidden bg-background safe-top">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--purple)_0%,transparent_60%)] opacity-20" />
+      <div className="pointer-events-none absolute inset-0 grooves opacity-30" />
       <div className="relative mx-auto flex min-h-full w-full max-w-md flex-col px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] lg:max-w-5xl lg:justify-center lg:px-10">
         <div className="flex items-center justify-between py-2">
           <button onClick={s.pop} aria-label="Close player" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronDown className="h-5 w-5" /></button>

@@ -69,7 +69,7 @@ export function ProducerHome() {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6 lg:px-8">
         <div className="min-w-0">
           <div className="px-5 md:px-8 lg:px-0">
-            <button onClick={() => s.push({ k: "lives" })} className="press relative block w-full overflow-hidden rounded-3xl border border-border p-5 text-left" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
+            <button onClick={() => s.push({ k: "lives" })} className="press relative block w-full overflow-hidden rounded-3xl border border-border p-5 text-left grooves">
               <span className="flex w-fit items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />LIVE NOW</span>
               <p className="mt-3 font-display text-2xl font-bold">{LIVES.length} Beat Rooms live</p>
               <div className="mt-3 flex -space-x-2">{LIVES.flatMap((l) => l.participants).slice(0, 6).map((p) => <Avatar key={p} name={p} size={34} />)}</div>

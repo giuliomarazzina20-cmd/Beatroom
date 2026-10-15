@@ -26,8 +26,7 @@ export function HomeScreen() {
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:gap-8 lg:px-8">
         <div className="min-w-0">
-          <button onClick={() => s.push({ k: "lives" })} className="press mx-5 mb-7 block w-[calc(100%-2.5rem)] overflow-hidden rounded-3xl border border-border p-5 text-left md:mx-8 md:w-[calc(100%-4rem)] lg:mx-0 lg:w-full lg:p-8"
-            style={{ background: "linear-gradient(135deg, oklch(0.32 0.13 26) 0%, oklch(0.25 0.14 295) 100%)" }}>
+          <button onClick={() => s.push({ k: "lives" })} className="press mx-5 mb-7 block w-[calc(100%-2.5rem)] overflow-hidden rounded-3xl border border-border p-5 text-left md:mx-8 md:w-[calc(100%-4rem)] lg:mx-0 lg:w-full lg:p-8 grooves">
             <div className="lg:flex lg:items-end lg:justify-between lg:gap-8">
               <div>
                 <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />Live now</p>
@@ -166,7 +165,7 @@ export function LivesScreen() {
       <div className="grid grid-cols-1 gap-3 px-4 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {real?.map((l) => { const b = beatById(l.beat_key); return (
           <button key={l.room_id} onClick={() => s.push({ k: "watch", room: l.room_id })} className="press overflow-hidden rounded-3xl border border-primary/50 bg-surface text-left">
-            <div className="relative flex h-32 items-center justify-center gap-3" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
+            <div className="grooves relative flex h-32 items-center justify-center gap-3" style={{}}>
               {l.participants.map((p, i) => <Avatar key={p} name={p} size={52} active={i === 0} />)}
               <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />LIVE</span>
               <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/60 px-2 py-0.5 text-[11px] font-semibold"><Eye className="h-3 w-3" />{l.viewer_count}</span>
@@ -182,7 +181,7 @@ export function LivesScreen() {
           const b = beatById(l.beat);
           return (
             <div key={l.id} className="overflow-hidden rounded-3xl border border-border bg-surface">
-              <button onClick={() => s.push({ k: "live", id: l.id })} className="press relative block h-32 w-full text-left" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
+              <button onClick={() => s.push({ k: "live", id: l.id })} className="press grooves relative block h-32 w-full text-left">
                 <div className="absolute inset-0 flex items-center justify-center gap-3">
                   {l.participants.map((p, i) => <Avatar key={p} name={p} size={52} active={i === 0} />)}
                 </div>
