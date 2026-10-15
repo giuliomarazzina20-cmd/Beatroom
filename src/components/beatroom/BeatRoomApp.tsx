@@ -89,7 +89,8 @@ export default function BeatRoomApp() {
   useEffect(() => {
     const a = audioRef.current; if (!a || !real || aErr || !a.src) return;
     if (playing) enhanceBeat(a);
-    if (playing) a.play().catch((e) => console.error("[audio] play failed", e)); else a.pause();
+    // Only act when the element disagrees, so lock-screen handlers never trigger a second play()
+    if (playing) { if (a.paused) a.play().catch((e) => console.error("[audio] play failed", e)); } else if (!a.paused) a.pause();
   }, [playing, real, aErr]);
   // Lock screen: real cover, title and producer of the beat that is actually loaded
   useEffect(() => {
@@ -130,7 +131,7 @@ export default function BeatRoomApp() {
     setCurrent(next); setPlaying(true);
   }, []);
   useEffect(() => {
-    setHandlers({
+    const register = () => setHandlers({
       nexttrack: () => skip(1),
       previoustrack: () => skip(-1),
       // iOS lock screen: call play()/pause() directly inside the handler — waiting for a React
@@ -138,7 +139,8 @@ export default function BeatRoomApp() {
       play: () => {
         const a = audioRef.current; setPlaying(true); setPlaybackState(true);
         if (!a || !a.src) return;
-        a.play().catch(async () => {
+        a.play().catch(async (err) => {
+          if (err?.name === "NotAllowedError") { setPlaying(false); setPlaybackState(false); return; }
           // Link may have expired while paused: refresh it at the same position and retry
           const cur = qRef.current.current; if (!cur?.audioPath) return;
           const t = a.currentTime; const u = await audioUrl(cur.audioPath); if (!u) return;
@@ -149,7 +151,20 @@ export default function BeatRoomApp() {
       seekto: (d) => { const a = audioRef.current; if (a && d.seekTime != null) { a.currentTime = d.seekTime; setATime(d.seekTime); } },
       seekbackward: (d) => { const a = audioRef.current; if (a) a.currentTime = Math.max(0, a.currentTime - (d.seekOffset ?? 10)); },
       seekforward: (d) => { const a = audioRef.current; if (a) a.currentTime = Math.min(a.duration || 0, a.currentTime + (d.seekOffset ?? 10)); },
+      stop: () => { audioRef.current?.pause(); setPlaying(false); setPlaybackState(false); },
     });
+    register();
+    // iOS can drop handlers / desync state across background, lock and PWA resume: re-register and resync
+    const resync = () => {
+      register();
+      const a = audioRef.current; if (!a || !a.getAttribute("src")) return;
+      setPlaying(!a.paused); setPlaybackState(!a.paused);
+      if (Number.isFinite(a.duration)) setPosition(a.currentTime, a.duration);
+    };
+    document.addEventListener("visibilitychange", resync);
+    window.addEventListener("pageshow", resync);
+    window.addEventListener("focus", resync);
+    return () => { document.removeEventListener("visibilitychange", resync); window.removeEventListener("pageshow", resync); window.removeEventListener("focus", resync); };
   }, []);
 
   // Account session
@@ -512,6 +527,8 @@ export default function BeatRoomApp() {
             onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
             onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}
             onWaiting={() => setALoading(true)}
+            onPlay={() => { setPlaying(true); setPlaybackState(true); }}
+            onPause={(e) => { const a = e.currentTarget; if (a.ended || !a.getAttribute("src")) return; setPlaying(false); setPlaybackState(false); setPosition(a.currentTime, a.duration); }}
             onEnded={() => { if (stack.some((x) => x.k === "call")) setPlaying(false); else skip(1); }}
             onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
 
