@@ -743,7 +743,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
   const [saveSheet, setSaveSheet] = useState(false);
   const [title, setTitle] = useState("");
   const [vis, setVis] = useState<"public" | "private">("public");
-  const [done, setDone] = useState<null | "saved" | "discarded">(null);
+  const [left, setLeft] = useState<null | "saved" | "discarded">(null);
   const sessionId = useRef(`live${Date.now()}`).current;
   const br = s.beatRating(cfg.beat);
   const [busy, setBusy] = useState(false);
@@ -751,23 +751,29 @@ export function EndScreen({ sum }: { sum: Summary }) {
   const rated = useRef(false);
   const finish = async (save: boolean) => {
     if (!rated.current) { rated.current = true; s.recordRatings({ sessionId, beat: cfg.beat, beatValue: rBeat, user: other, userValue: rUser }); }
-    if (save) {
-      if (!s.uid) { setSaveErr("Sign in to save freestyles."); return; }
-      setBusy(true); setSaveErr(null);
-      try {
-        let au: { path: string; mime: string; participantIds: string[] } | undefined;
-        if (sum.rec) {
-          const path = await uploadRecording(s.uid, sessionId, sum.rec.blob, sum.rec.mime);
-          const ids = [s.uid, ...cfg.participants.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id).filter((x): x is string => !!x)];
-          au = { path, mime: sum.rec.mime, participantIds: ids };
-        }
-        const ok = await s.addSession({ id: sessionId, title: title.trim() || "Untitled freestyle", participants: cfg.participants, beat: cfg.beat.id, secs: sum.rec?.secs ?? sum.secs, date: "Just now", visibility: vis, audioPath: au?.path ?? null }, au);
-        if (!ok) throw new Error("save");
-        s.toast(sum.rec ? "Recording saved" : vis === "public" ? "Published to profile" : "Saved as private");
-        setSaveSheet(false); setDone("saved");
-      } catch (e) { console.error("[rec] save", e); setSaveErr("Upload failed. Check your connection and try again."); }
-      finally { setBusy(false); }
-    } else { s.toast(rUser || rBeat ? "Ratings saved" : "Freestyle not saved"); setDone("discarded"); }
+    const goHome = () => { s.reset(); s.goTab("home"); };
+    if (!save) {
+      setLeft("discarded");
+      s.toast(rUser || rBeat ? "Ratings saved" : "Freestyle not saved");
+      setTimeout(goHome, 800);
+      return;
+    }
+    if (!s.uid) { setSaveErr("Sign in to save freestyles."); return; }
+    setBusy(true); setSaveErr(null);
+    try {
+      let au: { path: string; mime: string; participantIds: string[] } | undefined;
+      if (sum.rec) {
+        const path = await uploadRecording(s.uid, sessionId, sum.rec.blob, sum.rec.mime);
+        const ids = [s.uid, ...cfg.participants.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id).filter((x): x is string => !!x)];
+        au = { path, mime: sum.rec.mime, participantIds: ids };
+      }
+      const ok = await s.addSession({ id: sessionId, title: title.trim() || "Untitled freestyle", participants: cfg.participants, beat: cfg.beat.id, secs: sum.rec?.secs ?? sum.secs, date: "Just now", visibility: vis, audioPath: au?.path ?? null }, au);
+      if (!ok) throw new Error("save");
+      s.toast(sum.rec ? "Recording saved" : vis === "public" ? "Published to profile" : "Saved as private");
+      setSaveSheet(false); setLeft("saved");
+      setTimeout(goHome, 800);
+    } catch (e) { console.error("[rec] save", e); setSaveErr("Upload failed. Check your connection and try again."); }
+    finally { setBusy(false); }
   };
   const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex min-w-0 items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="shrink-0 text-sm text-muted-foreground">{l}</span><span className="min-w-0 break-words text-right font-semibold">{v}</span></div>;
   const card = "mt-4 rounded-2xl border border-border bg-surface p-4";
@@ -787,14 +793,14 @@ export function EndScreen({ sum }: { sum: Summary }) {
         <div className={card}>
           <p className="font-display text-lg font-bold">Rate the freestyler</p>
           <div className="mt-2 flex items-center gap-3"><Avatar name={other} photo={photoOf(s, other, 1)} size={36} /><span className="min-w-0 flex-1 truncate font-semibold">{other}</span></div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rUser} onChange={done ? undefined : setRUser} /><span className="font-display text-xl font-bold tabular-nums">{rUser ? `${rUser}/5` : "–/5"}</span></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rUser} onChange={left ? undefined : setRUser} /><span className="font-display text-xl font-bold tabular-nums">{rUser ? `${rUser}/5` : "–/5"}</span></div>
         </div>
       )}
       <div className={card}>
         <p className="font-display text-lg font-bold">Rate the beat</p>
         <div className="mt-2 flex min-w-0 items-center gap-3"><Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={40} rounded="rounded-lg" />
           <div className="min-w-0 flex-1"><p className="truncate font-semibold">{cfg.beat.title}</p><p className="truncate text-xs text-muted-foreground">Prod. {cfg.beat.producer.replace("@", "")} · <span className="text-primary">★</span> {br.avg.toFixed(1)} · {br.count} ratings</p></div></div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rBeat} onChange={done ? undefined : setRBeat} /><span className="font-display text-xl font-bold tabular-nums">{rBeat ? `${rBeat}/5` : "–/5"}</span></div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rBeat} onChange={left ? undefined : setRBeat} /><span className="font-display text-xl font-bold tabular-nums">{rBeat ? `${rBeat}/5` : "–/5"}</span></div>
       </div>
 
       {canAdd && (
@@ -804,19 +810,15 @@ export function EndScreen({ sum }: { sum: Summary }) {
       )}
 
       <div className="mt-auto space-y-3 pb-2 pt-6 safe-bottom">
-        {!done ? (
+        {left ? (
+          <p className="text-center font-display text-lg font-bold">{left === "saved" ? "Saved" : "Freestyle not saved"}</p>
+        ) : (
           <>
             <p className="text-center font-display text-lg font-bold">Do you want to save this freestyle?</p>
             <div className="flex gap-2">
               <button onClick={() => void finish(false)} className="press flex-1 rounded-full bg-surface py-4 font-semibold">Don't save</button>
               <button onClick={() => setSaveSheet(true)} className="press glow-red flex-1 rounded-full bg-primary py-4 font-display font-bold">Save</button>
             </div>
-          </>
-        ) : (
-          <>
-            {done === "saved" && <button onClick={() => { s.reset(); s.goTab("profile", vis === "public" ? 0 : 1); }} className="press w-full rounded-full bg-surface-2 py-3.5 text-sm font-semibold">View in profile ({vis === "public" ? "Posts" : "Saved · private"})</button>}
-            <button onClick={() => { s.reset(); s.push({ k: "room" }); }} className="press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold">New Beat Room</button>
-            <button onClick={() => { s.reset(); s.goTab("home"); }} className="press w-full rounded-full bg-surface py-4 font-semibold">Back to Home</button>
           </>
         )}
       </div>
