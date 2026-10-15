@@ -29,6 +29,13 @@
       "when": 1792019413178,
       "tag": "0003_live_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792062152420,
+      "tag": "0004_fix_invite_notifications",
+      "breakpoints": true
     }
   ]
 }

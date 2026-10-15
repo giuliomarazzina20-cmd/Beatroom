@@ -3,7 +3,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { BeatState } from "./realtime";
 
-const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+import { ICE } from "./realtime";
 export const MAX_VIEWERS = 10;
 const HEARTBEAT_MS = 15000;
 export const LIVE_STALE_MS = 45000;

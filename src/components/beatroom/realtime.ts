@@ -19,7 +19,11 @@ export type Lobby = {
   onLive: (fn: (l: { from: string; room: string }) => void) => () => void;
 };
 
-const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+/** STUN for direct paths + public TURN relay for strict NATs/mobile networks (fallback when direct fails). */
+export const ICE: RTCIceServer[] = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp", "turns:openrelay.metered.ca:443"], username: "openrelayproject", credential: "openrelayproject" },
+];
 
 /** Global presence (who is online) + invites. One channel per signed-in user. */
 export function useLobby(username: string | undefined): Lobby {
@@ -114,7 +118,15 @@ export function useRoom(room: string | undefined, me: string, _other: string | u
       }
       pc.onicecandidate = (ev) => { if (ev.candidate) sig(n, { ice: ev.candidate.toJSON() }); };
       pc.ontrack = (ev) => { if (pcs.current.get(n)?.pc !== pc) return; if (ev.track.kind === "audio") patch(n, { audio: new MediaStream([ev.track]) }); else patch(n, { video: new MediaStream([ev.track]), failed: false }); };
-      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" && pcs.current.get(n)?.pc === pc) patch(n, { failed: true }); };
+      pc.onconnectionstatechange = () => {
+        if (pcs.current.get(n)?.pc !== pc) return;
+        if (pc.connectionState === "connected") patch(n, { failed: false });
+        if (pc.connectionState === "failed") {
+          patch(n, { failed: true });
+          // Network blip: the offerer restarts ICE once with a fresh offer
+          if (offerer) void (async () => { try { pc.restartIce(); const o = await pc.createOffer({ iceRestart: true }); await pc.setLocalDescription(o); sig(n, { sdp: o }); } catch { /* stays failed */ } })();
+        }
+      };
       window.setTimeout(() => { if (alive && pcs.current.get(n)?.pc === pc && pc.connectionState !== "connected") patch(n, { failed: true }); }, 25000);
       patch(n, {});
       return e;
