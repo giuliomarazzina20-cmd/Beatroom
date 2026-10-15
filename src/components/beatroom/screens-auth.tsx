@@ -26,6 +26,7 @@ export function AuthScreen() {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [expires, setExpires] = useState(0);
+  const [isSignup, setIsSignup] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (mode !== "code") return;
@@ -38,14 +39,16 @@ export function AuthScreen() {
     if (!/^\d{6}$/.test(c)) return setErr("Enter the 6-digit code");
     if (left === 0) return setErr("Code expired. Tap Resend Code.");
     setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: c, type: "email" });
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: c, type: isSignup ? "signup" : "email" });
     setBusy(false);
     if (error) { setCode(""); setErr(/expired/i.test(error.message) ? "Code expired. Tap Resend Code." : "Invalid or already used code"); }
   };
   const resend = async () => {
     setErr(null); setBusy(true);
     try {
-      const r = await resendTwoFactor({ data: { email: email.trim() } });
+      const r = isSignup
+        ? await supabase.auth.resend({ type: "signup", email: email.trim() }).then(({ error }) => error ? { ok: false as const, error: "Wait a moment before requesting a new code." } : { ok: true as const })
+        : await resendTwoFactor({ data: { email: email.trim() } });
       if (!r.ok) setErr(r.error); else { setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); }
     } catch { setErr("Couldn't send the code. Try again."); }
     setBusy(false);
@@ -58,14 +61,14 @@ export function AuthScreen() {
     if (pw.length < 6) return setErr("Password must be at least 6 characters");
     setBusy(true);
     if (mode === "up") {
-      const { data, error } = await supabase.auth.signUp({ email, password: pw, options: { emailRedirectTo: window.location.origin } });
-      if (error) setErr(error.message);
-      else if (!data.session) setSent(true);
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password: pw, options: { emailRedirectTo: window.location.origin } });
+      if (error) setErr(/registered|exists/i.test(error.message) ? "This email already has an account. Sign in." : error.message);
+      else if (!data.session) { setIsSignup(true); setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); setMode("code"); }
     } else {
       try {
         const r = await startTwoFactor({ data: { email: email.trim(), password: pw } });
         if (!r.ok) setErr(r.error);
-        else { setCode(""); setExpires(Date.now() + 120_000); setMode("code"); }
+        else { setIsSignup(false); setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); setMode("code"); }
       } catch { setErr("Couldn't sign in. Try again."); }
     }
     setBusy(false);
@@ -93,8 +96,8 @@ export function AuthScreen() {
         <p className="mt-2 text-sm text-muted-foreground">{mode === "up" ? "Create your account and start freestyling with anyone, anywhere." : "Welcome back. Sign in to your Beat Room."}</p>
         {mode === "code" ? (
           <div className="mt-8">
-            <p className="font-display text-xl font-bold">Enter your code</p>
-            <p className="mt-1 text-sm text-muted-foreground">We sent a 6-digit code to <span className="text-foreground">{email}</span>.</p>
+            <p className="font-display text-xl font-bold">Enter the 6-digit code</p>
+            <p className="mt-1 text-sm text-muted-foreground">We just emailed a 6-digit code to <span className="text-foreground">{email}</span>. Open the email and type the code here.</p>
             <input value={code} inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} placeholder="••••••"
               onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) verify(v); }}
               onKeyDown={(e) => e.key === "Enter" && verify()}
