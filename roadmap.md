@@ -52,4 +52,4 @@
 - [x] Phase 1: iPhone layout bugs (bottom band, content under nav, truncated beat info)
 - [x] Phase 2: visual identity (palette from logo, no purple, condensed display, vinyl motif, name-colored avatars, screens)
 - [x] Phase 3: glass only on bottom nav pill, round icon buttons, active state glow
-- [ ] Phase 4: final review (contrast, states, a11y)
+- [x] Phase 4: final review (contrast, states, a11y)

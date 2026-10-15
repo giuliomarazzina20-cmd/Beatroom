@@ -68,7 +68,7 @@ export function SectionTitle({ children, action, onAction }: { children: ReactNo
 }
 
 export function Chip({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${accent ? "bg-ruby/25 text-cream" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${accent ? "bg-ruby/20 text-cream/90 font-medium" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
 }
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
@@ -152,8 +152,8 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
   return (
     <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-ruby" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
       <button onClick={onSelect ?? (() => s.play(b))} className="press relative shrink-0">
-        <Cover index={beatIdx(b)} title={b.title} size={52} />
-        {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
+        <span className={`block transition-[border-radius] duration-200 ${on ? "animate-slow-spin overflow-hidden rounded-full" : ""}`}><Cover index={beatIdx(b)} title={b.title} size={52} rounded={on ? "rounded-full" : "rounded-xl"} /></span>
+        {on && <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background ring-2 ring-primary" />}
       </button>
       <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect ?? (() => s.play(b))}>
         <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`line-clamp-2 block max-w-full break-words text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
