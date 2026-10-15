@@ -47,8 +47,9 @@ export function HomeScreen() {
             {savedB.map((b) => (
               <button key={b.id} onClick={() => s.play(b)} className="press w-36 shrink-0 text-left">
                 <Cover index={beatIdx(b)} title={b.title} size={144} rounded="rounded-2xl" big />
-                <p className="mt-2 truncate text-sm font-semibold">{b.title}</p>
-                <p className="truncate text-xs text-muted-foreground">Prod. {b.producer.replace("@", "")} · {b.bpm} BPM · {b.genre}</p>
+                <p className="mt-2 line-clamp-2 break-words text-sm font-semibold leading-tight">{b.title}</p>
+                <p className="truncate text-xs text-muted-foreground">Prod. {b.producer.replace("@", "")}</p>
+                <p className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{b.bpm} BPM · {b.duration}</p>
               </button>
             ))}
           </div>

@@ -157,7 +157,7 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
         {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
       </button>
       <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect ?? (() => s.play(b))}>
-        <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`block max-w-full truncate text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
+        <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`line-clamp-2 block max-w-full break-words text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
         <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="mt-0.5 block max-w-full truncate text-left text-xs font-semibold text-foreground/85 underline-offset-2 enabled:hover:underline">
           Prod. {b.producer.replace("@", "")}
         </button>
