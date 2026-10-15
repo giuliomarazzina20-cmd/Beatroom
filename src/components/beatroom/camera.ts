@@ -72,7 +72,7 @@ export function useMic(on: boolean, muted: boolean) {
     if (!on) return;
     let alive = true; let st: MediaStream | null = null;
     if (!navigator.mediaDevices?.getUserMedia) { setError("unsupported"); return; }
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false })
       .then((s) => { if (!alive) { s.getTracks().forEach((t) => t.stop()); return; } st = s; setStream(s); })
       .catch((e) => { if (alive) setError(classify(e)); });
     return () => { alive = false; st?.getTracks().forEach((t) => t.stop()); setStream(null); };

@@ -492,7 +492,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       if (pr?.video && pr.cam) return <VideoEl stream={pr.video} />;
     }
     const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
-      : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.cam === false ? "Camera off" : rtc.peers[ps[i]!]?.failed ? "Video connection unavailable" : "Connecting video…";
+      : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.failed ? "Connection lost · retrying…" : rtc.peers[ps[i]!]?.state === "reconnecting" ? "Reconnecting…" : rtc.peers[ps[i]!]?.state !== "connected" ? "Connecting…" : rtc.peers[ps[i]!]?.cam === false ? "Connected · camera off" : "Connecting video…";
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
   };
