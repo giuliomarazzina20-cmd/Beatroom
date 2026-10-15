@@ -65,13 +65,13 @@ export function FullPlayer() {
                 <button onClick={openProducer} className="press mt-2 flex items-center gap-2 text-left">
                   <Avatar name={display} photo={photo ?? null} size={30} />
                   <span className="min-w-0"><span className="block truncate text-sm font-semibold">{display}</span><span className="block text-[11px] text-muted-foreground">@{name}</span></span>
-                  <span className="rounded-full border border-purple/40 bg-purple/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-purple-light">Producer</span>
+                  <span className="rounded-full border border-ruby/40 bg-ruby/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-cream">Producer</span>
                 </button>
               </div>
               <button onClick={() => s.toggleSave(b)} aria-label={saved ? "Unsave" : "Save"} className={`press grid h-11 w-11 shrink-0 place-items-center rounded-full ${saved ? "bg-primary text-primary-foreground" : "bg-surface"}`}><Bookmark className="h-5 w-5" fill={saved ? "currentColor" : "none"} /></button>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-              <span className="rounded-full bg-purple/20 px-2.5 py-1 font-semibold text-purple-light">{b.bpm} BPM</span>
+              <span className="rounded-full bg-ruby/20 px-2.5 py-1 font-semibold text-cream">{b.bpm} BPM</span>
               <span className="rounded-full bg-surface px-2.5 py-1">{b.genre}</span>
               <span className="rounded-full bg-surface px-2.5 py-1">★ {r.count ? `${r.avg.toFixed(1)} · ${r.count}` : "No ratings yet"}</span>
             </div>
@@ -88,7 +88,7 @@ export function FullPlayer() {
             </div>
             <div className="mt-6 flex items-center gap-3">
               <Volume2 className="h-5 w-5 shrink-0 text-muted-foreground" />
-              <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={s.audio.vol} onChange={(e) => s.audio.setVol(Number(e.target.value))} className="h-1 min-w-0 flex-1 accent-[var(--purple)]" />
+              <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={s.audio.vol} onChange={(e) => s.audio.setVol(Number(e.target.value))} className="h-1 min-w-0 flex-1 accent-[var(--ruby)]" />
             </div>
             <div className="mt-6 grid grid-cols-2 gap-2">
               <button onClick={() => !dl && s.download(b)} className="press flex items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold">{dl ? <><Check className="h-4 w-4" />Downloaded</> : s.downloading === b.id ? "Downloading…" : <><Download className="h-4 w-4" />Download</>}</button>

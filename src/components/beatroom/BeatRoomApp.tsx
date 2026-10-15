@@ -559,7 +559,7 @@ export default function BeatRoomApp() {
 
         {me && lobby.incoming && (() => { const iv = lobby.incoming; const b = beatById(iv.beat); const who = byUser.get(iv.from); return (
           <div className="absolute inset-0 z-[60] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up">
-            <div className="w-full max-w-sm rounded-3xl border border-purple/50 bg-surface p-6 text-center">
+            <div className="w-full max-w-sm rounded-3xl border border-ruby/50 bg-surface p-6 text-center">
               <div className="flex justify-center"><Avatar name={iv.from} photo={who?.avatar_url ?? null} size={72} active /></div>
               <p className="mt-3 font-display text-xl font-bold">@{iv.from} invited you to a Beat Room</p>
               <p className="mt-1 text-sm text-muted-foreground">{b.title} · {b.bpm} BPM · {iv.bars} bars</p>
@@ -577,7 +577,7 @@ export default function BeatRoomApp() {
 
         {share && (
           <Sheet onClose={() => setShare(false)} title="Invite to Beat Room">
-            <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-purple-light" /><span className="truncate">beatroom.app/u/{me?.username}</span></div>
+            <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-cream" /><span className="truncate">beatroom.app/u/{me?.username}</span></div>
             <div className="mt-4 grid grid-cols-3 gap-3">
               {[{ l: "WhatsApp", I: MessageCircle }, { l: "Messages", I: Smartphone }, { l: "Instagram", I: Instagram }, { l: "Telegram", I: Send }, { l: "Mail", I: Mail }, { l: "Copy link", I: Copy }].map(({ l, I }) => (
                 <button key={l} onClick={() => { if (l === "Copy link") navigator.clipboard?.writeText(`https://beatroom.app/u/${me?.username}`).catch(() => {}); setShare(false); toast(l === "Copy link" ? "Link copied" : `Shared to ${l}`); }}

@@ -68,7 +68,7 @@ export function SectionTitle({ children, action, onAction }: { children: ReactNo
 }
 
 export function Chip({ children, purple }: { children: ReactNode; purple?: boolean }) {
-  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${purple ? "bg-purple/20 text-purple-light" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${purple ? "bg-ruby/20 text-cream" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
 }
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
@@ -122,7 +122,7 @@ export function Modal({ onClose, children }: { onClose: () => void; children: Re
 
 export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-purple" : "bg-muted-foreground/40"}`}>
+    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-ruby" : "bg-muted-foreground/40"}`}>
       <span className={`absolute top-1 h-5 w-5 rounded-full bg-foreground transition-all ${on ? "left-6" : "left-1"}`} />
     </button>
   );
@@ -130,7 +130,7 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) =
 
 export function CheckBox({ on, disabled }: { on: boolean; disabled?: boolean }) {
   return (
-    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 transition ${on ? "border-purple bg-purple" : "border-muted-foreground/50"} ${disabled ? "opacity-40" : ""}`}>
+    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 transition ${on ? "border-ruby bg-ruby" : "border-muted-foreground/50"} ${disabled ? "opacity-40" : ""}`}>
       {on && <Check className="h-4 w-4" strokeWidth={3} />}
     </span>
   );
@@ -150,7 +150,7 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
   const on = isCur && s.playing;
   const r = s.beatRating(b);
   return (
-    <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
+    <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-ruby" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
       <button onClick={onSelect ?? (() => s.play(b))} className="press relative shrink-0">
         <Cover index={beatIdx(b)} title={b.title} size={52} />
         {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
@@ -168,10 +168,10 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
             <Bookmark className={`h-[18px] w-[18px] ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
           </button>
           <button className="press p-1" onClick={() => s.download(b)} aria-label="Download">
-            {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
+            {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-cream" : "text-muted-foreground"}`} />}
           </button>
         </div>
-        <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-purple-light">{b.bpm} BPM</span> · {b.duration}</p>
+        <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-cream">{b.bpm} BPM</span> · {b.duration}</p>
       </div>
       <PlayBtn on={on} onClick={() => s.play(b)} />
     </div>

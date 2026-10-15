@@ -62,7 +62,7 @@ export function HomeScreen() {
               <button key={g} onClick={() => s.push({ k: "genre", g })} className="press relative h-20 overflow-hidden rounded-2xl border border-border bg-surface p-3 text-left">
                 <span className="font-display text-lg font-bold">{g}</span>
                 <span className="absolute bottom-2 left-3 text-[11px] text-muted-foreground">{BEATS.filter((b) => genresOf(b.genre).includes(g)).length} beats</span>
-                <span className={`absolute -bottom-6 -right-6 h-16 w-16 rounded-full border-[6px] ${i % 3 === 2 ? "border-purple" : i % 2 ? "border-primary" : "border-surface-2"}`} />
+                <span className={`absolute -bottom-6 -right-6 h-16 w-16 rounded-full border-[6px] ${i % 3 === 2 ? "border-ruby" : i % 2 ? "border-primary" : "border-surface-2"}`} />
               </button>
             ))}
           </div>
@@ -200,7 +200,7 @@ export function LivesScreen() {
                   <button onClick={() => s.push({ k: "live", id: l.id })} className="press flex-1 rounded-full bg-foreground py-2.5 text-sm font-semibold text-background">Watch</button>
                   {l.open && s.mode !== "producer" && (
                     <button onClick={() => { setQueued((q) => new Set(q).add(l.id)); s.toast(`In queue: position ${l.waiting.length + 1}`); }} disabled={queued.has(l.id)}
-                      className={`press flex-1 rounded-full py-2.5 text-sm font-semibold ${queued.has(l.id) ? "bg-purple/20 text-purple-light" : "bg-primary text-primary-foreground"}`}>
+                      className={`press flex-1 rounded-full py-2.5 text-sm font-semibold ${queued.has(l.id) ? "bg-ruby/20 text-cream" : "bg-primary text-primary-foreground"}`}>
                       {queued.has(l.id) ? "Waiting" : l.participants.length < 4 ? "Join" : "Get in line"}
                     </button>
                   )}
@@ -251,12 +251,12 @@ export function LiveScreen({ id }: { id: string }) {
         </div>
       </div>
       <p className="px-4 font-display text-xl font-bold">{l.title}</p>
-      <div className="mx-auto mt-2 rounded-full bg-purple px-3 py-1 text-xs font-bold">{l.participants[active]}'s turn</div>
+      <div className="mx-auto mt-2 rounded-full bg-ruby px-3 py-1 text-xs font-bold">{l.participants[active]}'s turn</div>
       <div className="grid flex-1 grid-cols-2 place-content-center gap-4 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-3xl lg:gap-8">
         {l.participants.map((p, i) => (
           <button key={p} onClick={() => s.toast("Demo participant · not a real account")} className="flex flex-col items-center gap-2">
-            {i === active ? <ProgressRing size={96} progress={prog} color="var(--purple)"><Avatar name={p} size={80} /></ProgressRing> : <div className="grid h-24 w-24 place-items-center opacity-70"><Avatar name={p} size={80} /></div>}
-            <span className="flex h-4 items-center gap-1 text-sm font-semibold">{p}{i === active && <Wave playing bars={4} tall={12} color="bg-purple-light" />}</span>
+            {i === active ? <ProgressRing size={96} progress={prog} color="var(--ruby)"><Avatar name={p} size={80} /></ProgressRing> : <div className="grid h-24 w-24 place-items-center opacity-70"><Avatar name={p} size={80} /></div>}
+            <span className="flex h-4 items-center gap-1 text-sm font-semibold">{p}{i === active && <Wave playing bars={4} tall={12} color="bg-cream" />}</span>
           </button>
         ))}
       </div>
@@ -266,7 +266,7 @@ export function LiveScreen({ id }: { id: string }) {
         <button onClick={() => setWaitSheet(true)} className="press flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-semibold"><Users className="h-3.5 w-3.5" />{waiting.length} waiting</button>
       </div>
       <div ref={listRef} className="no-scrollbar relative mx-4 mt-2 h-36 lg:hidden space-y-1.5 overflow-y-auto" style={{ maskImage: "linear-gradient(transparent, black 30%)" }}>
-        {comments.map((c, i) => <p key={i} className="animate-fade-up text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-purple-light"}`}>{c.u}</span> {c.t}</p>)}
+        {comments.map((c, i) => <p key={i} className="animate-fade-up text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-cream"}`}>{c.u}</span> {c.t}</p>)}
       </div>
       <div className="pointer-events-none absolute bottom-28 right-6">{hearts.map((h) => <Heart key={h} className="absolute h-6 w-6 text-primary" fill="currentColor" style={{ animation: "br-float 1.4s ease-out forwards" }} />)}</div>
       <div className="flex items-center gap-2 px-4 pt-2 safe-bottom lg:hidden">
@@ -288,7 +288,7 @@ export function LiveScreen({ id }: { id: string }) {
           {comments.map((c, i) => (
             <div key={i} className="flex gap-2 animate-fade-up">
               <Avatar name={c.u} size={28} />
-              <p className="min-w-0 flex-1 text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-purple-light"}`}>{c.u}</span> <span className="text-[10px] text-muted-foreground">{c.at}</span><span className="block break-words">{c.t}</span></p>
+              <p className="min-w-0 flex-1 text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-cream"}`}>{c.u}</span> <span className="text-[10px] text-muted-foreground">{c.at}</span><span className="block break-words">{c.t}</span></p>
             </div>
           ))}
         </div>

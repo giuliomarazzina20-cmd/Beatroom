@@ -32,8 +32,7 @@
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
-  --color-purple: var(--purple);
-  --color-purple-light: var(--purple-light);
+  --color-ruby: var(--ruby);
   --color-cream: var(--cream);
   --color-wine: var(--wine);
   --font-display: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif;
@@ -63,9 +62,7 @@
   --ring: oklch(0.625 0.233 26.5);
   --surface: oklch(0.155 0 0);
   --surface-2: oklch(0.215 0 0);
-  /* purple tokens kept as names, remapped to the logo palette */
-  --purple: oklch(0.42 0.15 26);
-  --purple-light: oklch(0.93 0.035 80);
+    --ruby: oklch(0.42 0.15 26);
   --cream: oklch(0.93 0.035 80);
   --wine: oklch(0.24 0.08 26);
 }

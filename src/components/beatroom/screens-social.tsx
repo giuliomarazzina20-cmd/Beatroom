@@ -43,7 +43,7 @@ function Ranking() {
   return (
     <>
       <div className="mb-3 flex gap-2">
-        {([["f", "Freestyler"], ["p", "Producer"]] as const).map(([k, l]) => <button key={k} onClick={() => setRank(k)} className={`press rounded-full border px-4 py-1.5 text-xs font-semibold ${rank === k ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{l}</button>)}
+        {([["f", "Freestyler"], ["p", "Producer"]] as const).map(([k, l]) => <button key={k} onClick={() => setRank(k)} className={`press rounded-full border px-4 py-1.5 text-xs font-semibold ${rank === k ? "border-ruby bg-ruby/20 text-cream" : "border-border text-muted-foreground"}`}>{l}</button>)}
       </div>
       {(() => {
         const list = s.profiles.filter((p) => (rank === "f" ? p.role !== "producer" : p.role !== "freestyler")).map((p) => ({ p, n: s.real(p.username)?.followers.length ?? 0 })).sort((x, y) => y.n - x.n);
@@ -107,7 +107,7 @@ function Stat({ v, l, onClick, red }: { v: string | number; l: string; onClick?:
 }
 
 function RoleBadge({ role }: { role: Role }) {
-  return <span className="inline-block shrink-0 rounded-full border border-purple/40 bg-purple/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-purple-light">{ROLE_LABEL[role]}</span>;
+  return <span className="inline-block shrink-0 rounded-full border border-ruby/40 bg-ruby/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-cream">{ROLE_LABEL[role]}</span>;
 }
 
 /** Profile of a real Beat Room account */
@@ -136,7 +136,7 @@ function RealProfile({ name }: { name: string }) {
         </div>
         <div className="mt-4 flex w-full flex-col gap-2">
           <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
-          {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
+          {isBuddy ? <p className="rounded-full bg-ruby/20 py-2.5 text-center text-sm font-semibold text-cream">Buddy ✓ you follow each other</p>
             : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
             : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
         </div>
@@ -178,7 +178,7 @@ function MockUserProfile({ name }: { name: string }) {
         </div>
         <div className="mt-4 flex w-full gap-2 lg:mt-0 lg:flex-col">
           <button onClick={() => s.toggleFollow(name)} className={`press flex-1 rounded-full py-3 font-semibold ${s.following.has(name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(name) ? "Following" : "Follow"}</button>
-          <button disabled={isBuddy} onClick={() => s.addBuddy(name)} className={`press flex-1 rounded-full py-3 font-semibold ${isBuddy ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>{isBuddy ? "Buddy ✓ (mutual)" : "Add Buddy"}</button>
+          <button disabled={isBuddy} onClick={() => s.addBuddy(name)} className={`press flex-1 rounded-full py-3 font-semibold ${isBuddy ? "bg-ruby/20 text-cream" : "bg-surface-2"}`}>{isBuddy ? "Buddy ✓ (mutual)" : "Add Buddy"}</button>
         </div>
       </div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Releases</h2>
@@ -331,7 +331,7 @@ export function ProfileScreen() {
           <div aria-hidden className="grooves h-24 md:h-28" />
           <div className="-mt-12 px-5 pb-5 md:px-7">
             <div className="flex items-end gap-4">
-              <div data-profile-mode-content className={`shrink-0 rounded-full border-4 border-surface ring-2 transition-[box-shadow] duration-300 motion-reduce:transition-none ${P ? "ring-purple" : "ring-primary"}`}><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
+              <div data-profile-mode-content className={`shrink-0 rounded-full border-4 border-surface ring-2 transition-[box-shadow] duration-300 motion-reduce:transition-none ${P ? "ring-ruby" : "ring-primary"}`}><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
               <div className="min-w-0 flex-1 pb-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <h1 className="min-w-0 truncate font-display text-2xl font-bold leading-tight tracking-tight">{s.me.name}</h1>
@@ -342,7 +342,7 @@ export function ProfileScreen() {
               <button onClick={() => s.push({ k: "edit" })} className="press mb-1 hidden shrink-0 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold sm:block">Edit profile</button>
             </div>
             {s.me.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90">{s.me.bio}</p>}
-            {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-purple/35 bg-purple/12 px-3 py-1 text-xs font-semibold text-purple-light">{g}</span>)}</div>}
+            {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-ruby/35 bg-ruby/12 px-3 py-1 text-xs font-semibold text-cream">{g}</span>)}</div>}
             <div data-profile-mode-content className="mt-4 grid grid-cols-5 divide-x divide-border rounded-2xl bg-background/60 py-2.5">
               {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
               <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
@@ -371,14 +371,14 @@ export function ProfileScreen() {
             </>}
             <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-primary lg:col-span-2"><Mic className="h-3.5 w-3.5" />Saved freestyles</p>
             {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No saved freestyles.</p>}
-            <p className="flex items-center gap-1.5 px-1 pt-4 text-xs font-semibold uppercase tracking-widest text-purple-light lg:col-span-2"><Music2 className="h-3.5 w-3.5" />Saved beats</p>
+            <p className="flex items-center gap-1.5 px-1 pt-4 text-xs font-semibold uppercase tracking-widest text-cream lg:col-span-2"><Music2 className="h-3.5 w-3.5" />Saved beats</p>
             {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>}
           </>
         )}
         {!P && t === 2 && (dl.length ? dl.map((b) => (
           <div key={b.id}>
             <BeatRow b={b} pill />
-            <p className="flex items-center gap-1 px-3 pt-1 text-[11px] text-purple-light"><Check className="h-3 w-3" />Available offline</p>
+            <p className="flex items-center gap-1 px-3 pt-1 text-[11px] text-cream"><Check className="h-3 w-3" />Available offline</p>
           </div>
         )) : <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground"><WifiOff className="h-6 w-6" />No downloaded beats.<br />Use the download icon on a beat.</div>)}
       </div>
@@ -447,7 +447,7 @@ export function EditProfile() {
         <div>
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Favorite genres</span>
           <div className="mt-2 flex flex-wrap gap-2">
-            {GENRES.map((g) => { const on = m.genres.includes(g); return <button key={g} onClick={() => setM({ ...m, genres: on ? m.genres.filter((x) => x !== g) : [...m.genres, g] })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>; })}
+            {GENRES.map((g) => { const on = m.genres.includes(g); return <button key={g} onClick={() => setM({ ...m, genres: on ? m.genres.filter((x) => x !== g) : [...m.genres, g] })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-ruby bg-ruby/20 text-cream" : "border-border text-muted-foreground"}`}>{g}</button>; })}
           </div>
         </div>
         {field("Instagram", "instagram")}
@@ -508,7 +508,7 @@ export function SessionPlayer({ s: x }: { s: Session }) {
           <button aria-label="Forward 15 seconds" onClick={() => seekTo(t + 15)} className="press"><SkipForward className="h-7 w-7" fill="currentColor" /></button>
         </div>
         {st === "loading" && <p className="mt-2 text-xs text-muted-foreground">Loading recording…</p>}
-        <div className="mt-6 flex w-full items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /></div>
+        <div className="mt-6 flex w-full items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--ruby)]" /></div>
         </>)}
         <div className="mt-5 flex w-full gap-2">
           <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Saved" : "Save"}</button>
