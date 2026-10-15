@@ -19,14 +19,15 @@ export function HomeScreen() {
       <header className="flex items-center justify-between px-5 pb-5 pt-2 md:px-8 lg:pt-6">
         <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Home</h1>
-        <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-11 w-11 place-items-center rounded-full glass-btn">
+        <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface">
           <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}
         </button>
       </header>
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:gap-8 lg:px-8">
         <div className="min-w-0">
-          <button onClick={() => s.push({ k: "lives" })} className="press mx-5 mb-7 block w-[calc(100%-2.5rem)] overflow-hidden rounded-3xl border border-border p-5 text-left md:mx-8 md:w-[calc(100%-4rem)] lg:mx-0 lg:w-full lg:p-8 grooves">
+          <button onClick={() => s.push({ k: "lives" })} className="press mx-5 mb-7 block w-[calc(100%-2.5rem)] overflow-hidden rounded-3xl border border-border p-5 text-left md:mx-8 md:w-[calc(100%-4rem)] lg:mx-0 lg:w-full lg:p-8"
+            style={{ background: "linear-gradient(135deg, oklch(0.32 0.13 26) 0%, oklch(0.25 0.14 295) 100%)" }}>
             <div className="lg:flex lg:items-end lg:justify-between lg:gap-8">
               <div>
                 <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />Live now</p>
@@ -46,9 +47,8 @@ export function HomeScreen() {
             {savedB.map((b) => (
               <button key={b.id} onClick={() => s.play(b)} className="press w-36 shrink-0 text-left">
                 <Cover index={beatIdx(b)} title={b.title} size={144} rounded="rounded-2xl" big />
-                <p className="mt-2 line-clamp-2 break-words text-sm font-semibold leading-tight">{b.title}</p>
-                <p className="truncate text-xs text-muted-foreground">Prod. {b.producer.replace("@", "")}</p>
-                <p className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{b.bpm} BPM · {b.duration}</p>
+                <p className="mt-2 truncate text-sm font-semibold">{b.title}</p>
+                <p className="truncate text-xs text-muted-foreground">Prod. {b.producer.replace("@", "")} · {b.bpm} BPM · {b.genre}</p>
               </button>
             ))}
           </div>
@@ -62,7 +62,7 @@ export function HomeScreen() {
               <button key={g} onClick={() => s.push({ k: "genre", g })} className="press relative h-20 overflow-hidden rounded-2xl border border-border bg-surface p-3 text-left">
                 <span className="font-display text-lg font-bold">{g}</span>
                 <span className="absolute bottom-2 left-3 text-[11px] text-muted-foreground">{BEATS.filter((b) => genresOf(b.genre).includes(g)).length} beats</span>
-                <span className={`absolute -bottom-6 -right-6 h-16 w-16 rounded-full border-[6px] ${i % 3 === 2 ? "border-ruby" : i % 2 ? "border-primary" : "border-surface-2"}`} />
+                <span className={`absolute -bottom-6 -right-6 h-16 w-16 rounded-full border-[6px] ${i % 3 === 2 ? "border-purple" : i % 2 ? "border-primary" : "border-surface-2"}`} />
               </button>
             ))}
           </div>
@@ -165,7 +165,7 @@ export function LivesScreen() {
       <div className="grid grid-cols-1 gap-3 px-4 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {real?.map((l) => { const b = beatById(l.beat_key); return (
           <button key={l.room_id} onClick={() => s.push({ k: "watch", room: l.room_id })} className="press overflow-hidden rounded-3xl border border-primary/50 bg-surface text-left">
-            <div className="grooves relative flex h-32 items-center justify-center gap-3" style={{}}>
+            <div className="relative flex h-32 items-center justify-center gap-3" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
               {l.participants.map((p, i) => <Avatar key={p} name={p} size={52} active={i === 0} />)}
               <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />LIVE</span>
               <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/60 px-2 py-0.5 text-[11px] font-semibold"><Eye className="h-3 w-3" />{l.viewer_count}</span>
@@ -181,7 +181,7 @@ export function LivesScreen() {
           const b = beatById(l.beat);
           return (
             <div key={l.id} className="overflow-hidden rounded-3xl border border-border bg-surface">
-              <button onClick={() => s.push({ k: "live", id: l.id })} className="press grooves relative block h-32 w-full text-left">
+              <button onClick={() => s.push({ k: "live", id: l.id })} className="press relative block h-32 w-full text-left" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
                 <div className="absolute inset-0 flex items-center justify-center gap-3">
                   {l.participants.map((p, i) => <Avatar key={p} name={p} size={52} active={i === 0} />)}
                 </div>
@@ -193,14 +193,14 @@ export function LivesScreen() {
                 <p className="flex items-center gap-2 font-display font-bold">{l.title}<Chip>Demo</Chip></p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{l.participants.join(", ")}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <Chip accent>{b.title}</Chip><Chip>{b.bpm} BPM</Chip>
+                  <Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip>
                   <span className="flex items-center gap-1 text-muted-foreground"><Clock className="h-3 w-3" />{l.waiting.length} waiting</span>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => s.push({ k: "live", id: l.id })} className="press flex-1 rounded-full bg-foreground py-2.5 text-sm font-semibold text-background">Watch</button>
                   {l.open && s.mode !== "producer" && (
                     <button onClick={() => { setQueued((q) => new Set(q).add(l.id)); s.toast(`In queue: position ${l.waiting.length + 1}`); }} disabled={queued.has(l.id)}
-                      className={`press flex-1 rounded-full py-2.5 text-sm font-semibold ${queued.has(l.id) ? "bg-ruby/20 text-cream" : "bg-primary text-primary-foreground"}`}>
+                      className={`press flex-1 rounded-full py-2.5 text-sm font-semibold ${queued.has(l.id) ? "bg-purple/20 text-purple-light" : "bg-primary text-primary-foreground"}`}>
                       {queued.has(l.id) ? "Waiting" : l.participants.length < 4 ? "Join" : "Get in line"}
                     </button>
                   )}
@@ -251,12 +251,12 @@ export function LiveScreen({ id }: { id: string }) {
         </div>
       </div>
       <p className="px-4 font-display text-xl font-bold">{l.title}</p>
-      <div className="mx-auto mt-2 rounded-full bg-ruby px-3 py-1 text-xs font-bold">{l.participants[active]}'s turn</div>
+      <div className="mx-auto mt-2 rounded-full bg-purple px-3 py-1 text-xs font-bold">{l.participants[active]}'s turn</div>
       <div className="grid flex-1 grid-cols-2 place-content-center gap-4 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-3xl lg:gap-8">
         {l.participants.map((p, i) => (
           <button key={p} onClick={() => s.toast("Demo participant · not a real account")} className="flex flex-col items-center gap-2">
-            {i === active ? <ProgressRing size={96} progress={prog} color="var(--ruby)"><Avatar name={p} size={80} /></ProgressRing> : <div className="grid h-24 w-24 place-items-center opacity-70"><Avatar name={p} size={80} /></div>}
-            <span className="flex h-4 items-center gap-1 text-sm font-semibold">{p}{i === active && <Wave playing bars={4} tall={12} color="bg-cream" />}</span>
+            {i === active ? <ProgressRing size={96} progress={prog} color="var(--purple)"><Avatar name={p} size={80} /></ProgressRing> : <div className="grid h-24 w-24 place-items-center opacity-70"><Avatar name={p} size={80} /></div>}
+            <span className="flex h-4 items-center gap-1 text-sm font-semibold">{p}{i === active && <Wave playing bars={4} tall={12} color="bg-purple-light" />}</span>
           </button>
         ))}
       </div>
@@ -266,7 +266,7 @@ export function LiveScreen({ id }: { id: string }) {
         <button onClick={() => setWaitSheet(true)} className="press flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-semibold"><Users className="h-3.5 w-3.5" />{waiting.length} waiting</button>
       </div>
       <div ref={listRef} className="no-scrollbar relative mx-4 mt-2 h-36 lg:hidden space-y-1.5 overflow-y-auto" style={{ maskImage: "linear-gradient(transparent, black 30%)" }}>
-        {comments.map((c, i) => <p key={i} className="animate-fade-up text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-cream"}`}>{c.u}</span> {c.t}</p>)}
+        {comments.map((c, i) => <p key={i} className="animate-fade-up text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-purple-light"}`}>{c.u}</span> {c.t}</p>)}
       </div>
       <div className="pointer-events-none absolute bottom-28 right-6">{hearts.map((h) => <Heart key={h} className="absolute h-6 w-6 text-primary" fill="currentColor" style={{ animation: "br-float 1.4s ease-out forwards" }} />)}</div>
       <div className="flex items-center gap-2 px-4 pt-2 safe-bottom lg:hidden">
@@ -278,7 +278,7 @@ export function LiveScreen({ id }: { id: string }) {
       <aside className="hidden w-[360px] shrink-0 flex-col border-l border-border bg-surface/40 lg:flex">
         <div className="border-b border-border p-4">
           <p className="font-display text-lg font-bold">{l.title}</p>
-          <div className="mt-2 flex flex-wrap gap-2 text-xs"><Chip accent>{b.title}</Chip><Chip>{b.bpm} BPM</Chip><Chip>{l.viewers + Math.floor(secs / 20)} viewers</Chip></div>
+          <div className="mt-2 flex flex-wrap gap-2 text-xs"><Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip><Chip>{l.viewers + Math.floor(secs / 20)} viewers</Chip></div>
           <div className="mt-3 flex items-center justify-between"><span className="text-sm font-semibold">Waitlist · {waiting.length}</span>
             {l.open && !queued && s.mode !== "producer" && <button onClick={() => { setQueued(true); s.toast(`You are in queue: position ${l.waiting.length + 1}`); }} className="press rounded-full bg-primary px-3 py-1.5 text-xs font-semibold">Get in line</button>}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">{waiting.map((w, i) => <span key={w} className={`rounded-full bg-surface-2 px-2 py-0.5 text-[11px] ${w === s.me.name ? "text-primary" : "text-muted-foreground"}`}>{i + 1}. {w === s.me.name ? "You" : w}</span>)}</div>
@@ -288,13 +288,13 @@ export function LiveScreen({ id }: { id: string }) {
           {comments.map((c, i) => (
             <div key={i} className="flex gap-2 animate-fade-up">
               <Avatar name={c.u} size={28} />
-              <p className="min-w-0 flex-1 text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-cream"}`}>{c.u}</span> <span className="text-[10px] text-muted-foreground">{c.at}</span><span className="block break-words">{c.t}</span></p>
+              <p className="min-w-0 flex-1 text-sm"><span className={`font-semibold ${c.me ? "text-primary" : "text-purple-light"}`}>{c.u}</span> <span className="text-[10px] text-muted-foreground">{c.at}</span><span className="block break-words">{c.t}</span></p>
             </div>
           ))}
         </div>
         <div className="flex items-center gap-2 border-t border-border p-3">
           <input value={txt} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Write a comment…" className="min-w-0 flex-1 rounded-full bg-surface px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground" />
-          <button onClick={send} aria-label="Send" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><Send className="h-4 w-4" /></button>
+          <button onClick={send} aria-label="Send" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Send className="h-4 w-4" /></button>
           <button onClick={react} aria-label="Reaction" className="press grid h-10 w-10 place-items-center rounded-full bg-primary"><Heart className="h-4 w-4" fill="currentColor" /></button>
         </div>
       </aside>

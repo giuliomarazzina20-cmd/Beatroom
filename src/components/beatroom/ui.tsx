@@ -10,11 +10,15 @@ export function Logo({ className = "", style, splashTarget }: { className?: stri
 }
 
 const COVER_STYLES: string[] = [
-  "repeating-radial-gradient(circle, var(--wine) 0 3px, var(--background) 3px 5px)",
-  "var(--wine)",
-  "repeating-radial-gradient(circle at 0% 100%, var(--surface-2) 0 4px, var(--surface) 4px 8px)",
-  "var(--surface-2)",
-  "repeating-radial-gradient(circle, var(--surface-2) 0 3px, var(--background) 3px 5px)",
+  "radial-gradient(circle at 30% 20%, var(--primary), oklch(0.2 0.08 26) 55%, var(--background))",
+  "linear-gradient(160deg, var(--surface-2), var(--background) 70%)",
+  "linear-gradient(135deg, var(--primary) 0%, oklch(0.3 0.12 26) 60%, var(--background))",
+  "repeating-linear-gradient(45deg, var(--surface) 0 8px, var(--surface-2) 8px 16px)",
+  "radial-gradient(circle at 70% 80%, var(--purple), var(--background) 60%)",
+  "conic-gradient(from 200deg, var(--background), var(--surface-2), var(--primary), var(--background))",
+  "linear-gradient(0deg, var(--background), var(--surface-2))",
+  "radial-gradient(circle at 50% 50%, var(--surface-2) 0 20%, var(--primary) 21% 23%, var(--background) 24%)",
+  "linear-gradient(150deg, oklch(0.3 0.12 26), var(--purple) 120%)",
 ];
 
 export const beatIdx = (b: Beat) => Math.max(0, BEATS.findIndex((x) => x.id === b.id));
@@ -29,19 +33,16 @@ export function Cover({ index, title, size = 56, rounded = "rounded-xl", big = f
           {Array.from({ length: 14 }).map((_, i) => <span key={i} className="flex-1 rounded-full bg-primary" style={{ height: `${25 + ((i * 37) % 75)}%` }} />)}
         </div>
       )}
-      <span className={`absolute left-2 top-2 right-2 font-display font-bold uppercase leading-none tracking-tight text-cream ${big ? "text-lg" : "text-[8px]"}`}>{title}</span>
+      <span className={`absolute left-2 top-2 right-2 font-display font-bold uppercase leading-none tracking-tight text-foreground ${big ? "text-lg" : "text-[8px]"}`}>{title}</span>
     </div>
   );
 }
-
-const AVATAR_BG = ["oklch(0.32 0.09 26)", "oklch(0.3 0.06 60)", "oklch(0.3 0.05 150)", "oklch(0.3 0.05 220)", "oklch(0.28 0.02 80)", "oklch(0.34 0.1 15)"];
-const avatarBg = (n: string) => AVATAR_BG[[...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_BG.length];
 
 export function Avatar({ name, size = 44, active = false, className = "", photo }: { name: string; size?: number; active?: boolean; className?: string; photo?: string | null }) {
   const initials = name.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase();
   return (
     <div className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-semibold text-foreground ${active ? "ring-2 ring-primary" : "ring-1 ring-border"} ${className}`}
-      style={{ width: size, height: size, fontSize: size * 0.34, background: avatarBg(name), color: "var(--cream)" }}>
+      style={{ width: size, height: size, fontSize: size * 0.34, background: "linear-gradient(145deg, var(--surface-2), var(--surface))" }}>
       {photo ? <img src={photo} alt="" draggable={false} className="aspect-square h-full w-full object-cover object-center" /> : initials}
     </div>
   );
@@ -67,15 +68,15 @@ export function SectionTitle({ children, action, onAction }: { children: ReactNo
   );
 }
 
-export function Chip({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${accent ? "bg-ruby/20 text-cream/90 font-medium" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
+export function Chip({ children, purple }: { children: ReactNode; purple?: boolean }) {
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${purple ? "bg-purple/20 text-purple-light" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
 }
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
   return (
     <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
-        <button onClick={onBack} aria-label="Back" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><ChevronLeft className="h-5 w-5" /></button>
+        <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
       <div className="mx-auto w-full max-w-6xl md:px-4">
@@ -122,7 +123,7 @@ export function Modal({ onClose, children }: { onClose: () => void; children: Re
 
 export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-ruby" : "bg-muted-foreground/40"}`}>
+    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-purple" : "bg-muted-foreground/40"}`}>
       <span className={`absolute top-1 h-5 w-5 rounded-full bg-foreground transition-all ${on ? "left-6" : "left-1"}`} />
     </button>
   );
@@ -130,7 +131,7 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) =
 
 export function CheckBox({ on, disabled }: { on: boolean; disabled?: boolean }) {
   return (
-    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 transition ${on ? "border-ruby bg-ruby" : "border-muted-foreground/50"} ${disabled ? "opacity-40" : ""}`}>
+    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 transition ${on ? "border-purple bg-purple" : "border-muted-foreground/50"} ${disabled ? "opacity-40" : ""}`}>
       {on && <Check className="h-4 w-4" strokeWidth={3} />}
     </span>
   );
@@ -150,13 +151,13 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
   const on = isCur && s.playing;
   const r = s.beatRating(b);
   return (
-    <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-ruby" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
+    <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
       <button onClick={onSelect ?? (() => s.play(b))} className="press relative shrink-0">
-        <span className={`block transition-[border-radius] duration-200 ${on ? "animate-slow-spin overflow-hidden rounded-full" : ""}`}><Cover index={beatIdx(b)} title={b.title} size={52} rounded={on ? "rounded-full" : "rounded-xl"} /></span>
-        {on && <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background ring-2 ring-primary" />}
+        <Cover index={beatIdx(b)} title={b.title} size={52} />
+        {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
       </button>
       <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect ?? (() => s.play(b))}>
-        <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`line-clamp-2 block max-w-full break-words text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
+        <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`block max-w-full truncate text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
         <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="mt-0.5 block max-w-full truncate text-left text-xs font-semibold text-foreground/85 underline-offset-2 enabled:hover:underline">
           Prod. {b.producer.replace("@", "")}
         </button>
@@ -168,10 +169,10 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
             <Bookmark className={`h-[18px] w-[18px] ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
           </button>
           <button className="press p-1" onClick={() => s.download(b)} aria-label="Download">
-            {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-cream" : "text-muted-foreground"}`} />}
+            {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
           </button>
         </div>
-        <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-cream">{b.bpm} BPM</span> · {b.duration}</p>
+        <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-purple-light">{b.bpm} BPM</span> · {b.duration}</p>
       </div>
       <PlayBtn on={on} onClick={() => s.play(b)} />
     </div>
@@ -193,7 +194,7 @@ export function ProgressRing({ size, progress, color, children }: { size: number
 
 export function Silhouette({ className = "" }: { className?: string }) {
   return (
-    <div className={`absolute inset-0 overflow-hidden ${className}`} style={{ background: "var(--surface)" }}>
+    <div className={`absolute inset-0 overflow-hidden ${className}`} style={{ background: "radial-gradient(ellipse at 50% 30%, var(--surface-2), var(--background) 80%)" }}>
       <div className="absolute left-1/2 top-[22%] aspect-square w-[34%] -translate-x-1/2 rounded-full bg-muted" />
       <div className="absolute bottom-0 left-1/2 h-[38%] w-[78%] -translate-x-1/2 rounded-t-[50%] bg-muted" />
     </div>

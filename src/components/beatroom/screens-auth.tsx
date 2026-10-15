@@ -7,7 +7,7 @@ import type { Me } from "./store";
 import type { Role } from "./social";
 import { Logo, fileToDataUrl, validUsername } from "./ui";
 
-const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-ruby";
+const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-purple";
 const label = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
 
 function Brand() {
@@ -197,7 +197,7 @@ export function Onboarding({ uid, onDone }: { uid: string; onDone: (m: Me) => vo
             <div className="relative"><span className="pointer-events-none absolute left-4 top-1/2 mt-0.5 -translate-y-1/2 text-muted-foreground">@</span>
               <input value={username} onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))} autoCapitalize="none" autoCorrect="off" placeholder="your.name" className={`${input} pl-8`} /></div>
             {(tried || avail === "taken") && uErr ? <span className="mt-1 block text-xs text-primary">{uErr}</span>
-              : avail === "free" ? <span className="mt-1 block text-xs text-cream">@{username} is available</span>
+              : avail === "free" ? <span className="mt-1 block text-xs text-purple-light">@{username} is available</span>
               : avail === "checking" ? <span className="mt-1 block text-xs text-muted-foreground">Checking…</span>
               : <span className="mt-1 block text-xs text-muted-foreground">3–24 characters: letters, numbers, dot and underscore.</span>}</label>
           <label className="block"><span className={label}>Bio <span className="normal-case tracking-normal">(optional)</span></span><textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={2} maxLength={140} placeholder="A couple of lines about you" className={`${input} resize-none`} /></label>
@@ -205,7 +205,7 @@ export function Onboarding({ uid, onDone }: { uid: string; onDone: (m: Me) => vo
           <div>
             <span className={label}>Preferred genres <span className="normal-case tracking-normal">(optional)</span></span>
             <div className="mt-2 flex flex-wrap gap-2">
-              {GENRES.map((g) => { const on = genres.includes(g); return <button key={g} onClick={() => setGenres(on ? genres.filter((x) => x !== g) : [...genres, g])} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-ruby bg-ruby/20 text-cream" : "border-border text-muted-foreground"}`}>{g}</button>; })}
+              {GENRES.map((g) => { const on = genres.includes(g); return <button key={g} onClick={() => setGenres(on ? genres.filter((x) => x !== g) : [...genres, g])} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>; })}
             </div>
           </div>
         </div>

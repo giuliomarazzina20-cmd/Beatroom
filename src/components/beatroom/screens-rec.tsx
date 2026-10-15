@@ -98,7 +98,7 @@ export function RecScreen() {
           <p className={label}>Video</p>
           <div className="grid grid-cols-2 gap-2">
             {[{ v: true, l: "Video ON", I: Video }, { v: false, l: "Video OFF", I: VideoOff }].map(({ v, l, I }) => (
-              <button key={l} onClick={() => setVideo(v)} className={`press flex items-center justify-center gap-2 rounded-2xl border py-3.5 font-semibold ${video === v ? "border-ruby bg-ruby/15" : "border-border bg-surface"}`}><I className="h-5 w-5" />{l}</button>
+              <button key={l} onClick={() => setVideo(v)} className={`press flex items-center justify-center gap-2 rounded-2xl border py-3.5 font-semibold ${video === v ? "border-purple bg-purple/15" : "border-border bg-surface"}`}><I className="h-5 w-5" />{l}</button>
             ))}
           </div>
           <p className={label}>Selected beat</p>
@@ -120,7 +120,7 @@ export function RecScreen() {
             <div className="mt-3 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3"><Search className="h-5 w-5 text-muted-foreground" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search beats, producers, genres" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" /></div>
           )}
           <div className="mt-3 space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-4 no-scrollbar">
-            <button onClick={() => setBeat(null)} className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${!beat ? "border-ruby" : "border-border"}`}><span className="flex-1 font-semibold">No beat (a cappella)</span>{!beat && <Check className="h-5 w-5 text-cream" />}</button>
+            <button onClick={() => setBeat(null)} className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${!beat ? "border-purple" : "border-border"}`}><span className="flex-1 font-semibold">No beat (a cappella)</span>{!beat && <Check className="h-5 w-5 text-purple-light" />}</button>
             {list.map((b) => <BeatRow key={b.id} b={b} pill selected={beat?.id === b.id} onSelect={() => setBeat(b)} />)}
             {src === "saved" && list.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No saved beats. Try “Explore”.</p>}
           </div>
