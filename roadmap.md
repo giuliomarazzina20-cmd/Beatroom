@@ -1,7 +1,7 @@
 # Beat Room roadmap
 
 ## Profile mode switching
-- [ ] Keep the profile open during repeated Freestyler/Producer switches, with a subtle transition; verify both layouts.
+- [x] Keep the profile open during repeated Freestyler/Producer switches, with a subtle transition; verified 8 consecutive switches on mobile and desktop with the signed-in profile.
 
 - [x] Prototipo base (brief 1)
 - [x] Brief 2: icone PWA/favicon/startup, niente status bar finta, safe area, splash unica ~1s
