@@ -47,3 +47,9 @@
 - [x] Step 3: beat loudness (desktop/Android chain; iPhone native)
 - [x] Step 4: lock-screen artwork/metadata (Media Session)
 - [x] Step 5: next/previous queue (in-app + lock screen)
+
+## Redesign (brief "liquid glass") — logo never altered
+- [x] Phase 1: iPhone layout bugs (bottom band, content under nav, truncated beat info)
+- [ ] Phase 2: visual identity (palette from logo, no purple, condensed display, vinyl motif, name-colored avatars, screens)
+- [ ] Phase 3: glass only on bottom nav pill, round icon buttons, active state glow
+- [ ] Phase 4: final review (contrast, states, a11y)

@@ -474,7 +474,7 @@ export default function BeatRoomApp() {
 
   return (
     <StoreCtx.Provider value={store}>
-      <div className={`relative h-[100dvh] w-full max-w-full overflow-hidden bg-background text-foreground lg:flex ${splash !== "done" ? "splashing" : ""}`}>
+      <div className={`fixed inset-0 h-[100dvh] w-full max-w-full overflow-hidden bg-background text-foreground lg:flex ${splash !== "done" ? "splashing" : ""}`}>
         {showNav && (
           <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface/40 px-4 py-6 lg:flex xl:w-64">
             <div className="mb-8 flex items-center gap-2 px-2"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
@@ -494,7 +494,7 @@ export default function BeatRoomApp() {
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
           {hydrated && uid === null && <AuthScreen />}
           {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); }} />}
-          {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
+          {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(env(safe-area-inset-bottom,0px)+9.5rem)] safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
               {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen />)}
