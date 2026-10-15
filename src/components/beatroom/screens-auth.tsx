@@ -34,8 +34,11 @@ export function AuthScreen() {
       if (error) setErr(error.message);
       else if (!data.session) setSent(true);
     } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password: pw });
-      if (error) setErr(error.message === "Invalid login credentials" ? "Wrong email or password" : error.message);
+      try {
+        const r = await startTwoFactor({ data: { email: email.trim(), password: pw } });
+        if (!r.ok) setErr(r.error);
+        else { setCode(""); setExpires(Date.now() + 120_000); setMode("code"); }
+      } catch { setErr("Couldn't sign in. Try again."); }
     }
     setBusy(false);
   };
