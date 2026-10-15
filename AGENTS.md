@@ -15,6 +15,7 @@
 - Buddy = mutual follow, derived from the follows table (no separate table) — why: brief defines Buddy as mutual follow.
 - Published beats live in the `beats` table (metadata only, audio never uploaded) and are merged into the shared BEATS array with ids `db:<uuid>` via registerBeats — why: every existing beat list shows them without refactoring.
 - Producer mode = role producer, or role both + switch (localStorage br_mode); it swaps Home/Record tab/central button/profile — why: brief keeps one nav with adapted destinations.
+- Profile mode switches update the existing mounted profile in place; mode-specific presentation animates without remounting its content — why: preserve navigation, scroll and interactive state during repeated switching.
 - Notifications are created only by database triggers/record_beat_use (types in notifications.ts), never by components — why: one central source that future Web Push can reuse.
 - Saved beats sync to saved_beats (beat_key = demo id or db:<uuid>); beat ratings for published beats live in beat_ratings; demo beats keep local ratings — why: brief keeps demo content working.
 - Real beat audio lives in the private `beat-audio` bucket at {producer}/{beat}/{uuid}.ext; played via signed URLs through one shared <audio> in BeatRoomApp (audio.ts) — why: workspace blocks public buckets, and one element prevents overlapping playback.
