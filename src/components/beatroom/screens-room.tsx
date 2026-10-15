@@ -20,7 +20,7 @@ export function RoomChooser() {
   const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: roomBeats()[0]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name] } });
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up md:px-[max(2rem,calc((100%-56rem)/2))] lg:pb-16">
-      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
+      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button>
       <h1 className="mt-6 font-display text-3xl font-bold leading-tight tracking-tight">Who do you want to freestyle with?</h1>
       <p className="mt-2 text-muted-foreground">Choose how to start your Beat Room</p>
       <div className="mt-8 grid flex-1 grid-rows-2 gap-4 md:max-h-[440px] md:grid-cols-2 md:grid-rows-1">
@@ -70,7 +70,7 @@ export function BuddiesScreen() {
         {list.map((b) => (
           <button key={b.name} onClick={() => toggle(b.name)} className="flex w-full min-w-0 items-center gap-3 py-2.5 text-left">
             <div className="relative"><Avatar name={b.name} />{b.online && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-primary" />}</div>
-            <div className="min-w-0 flex-1"><p className="truncate font-semibold">{b.name}</p><p className={`text-xs ${b.online ? "text-purple-light" : "text-muted-foreground"}`}>{b.online ? "Online" : "Offline"}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate font-semibold">{b.name}</p><p className={`text-xs ${b.online ? "text-cream" : "text-muted-foreground"}`}>{b.online ? "Online" : "Offline"}</p></div>
             <CheckBox on={sel.has(b.name)} />
           </button>
         ))}
@@ -87,7 +87,7 @@ export function BuddiesScreen() {
         <Sheet onClose={() => setSheet(false)} title="Prepare the Beat Room">
           <div className="flex items-center gap-3"><div className="flex -space-x-2">{[...sel].slice(0, 6).map((n) => <Avatar key={n} name={n} size={28} />)}</div><span className="text-xs text-muted-foreground">{sel.size} {sel.size === 1 ? "invite" : "invites"}</span></div>
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Beat</p>
-          <button onClick={() => setPickBeat(true)} className="press flex w-full items-center gap-3 rounded-2xl border border-purple bg-purple/10 p-2 text-left">
+          <button onClick={() => setPickBeat(true)} className="press flex w-full items-center gap-3 rounded-2xl border border-ruby bg-ruby/10 p-2 text-left">
             <Cover index={beatIdx(beat)} title={beat.title} src={beat.cover ?? null} size={44} rounded="rounded-lg" />
             <div className="min-w-0 flex-1"><p className="truncate font-display text-sm font-bold">{beat.title}</p><p className="truncate text-xs text-muted-foreground">{beat.producer} · {beat.bpm} BPM · {beat.genre}</p></div>
             <span className="shrink-0 rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Change</span>
@@ -95,7 +95,7 @@ export function BuddiesScreen() {
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Turn duration</p>
           <div className="grid grid-cols-3 gap-2">
             {([4, 8, 16] as const).map((n) => (
-              <button key={n} onClick={() => setBars(n)} className={`press rounded-xl border py-2.5 text-center ${bars === n ? "border-purple bg-purple/15" : "border-border"}`}>
+              <button key={n} onClick={() => setBars(n)} className={`press rounded-xl border py-2.5 text-center ${bars === n ? "border-ruby bg-ruby/15" : "border-border"}`}>
                 <p className="font-display font-bold">{n} bars</p><p className="text-[11px] text-muted-foreground">≈ {turnSecs(n, beat.bpm)} s</p>
               </button>
             ))}
@@ -107,7 +107,7 @@ export function BuddiesScreen() {
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</p>
           <div className="grid grid-cols-2 gap-2">
             {([["private", "Private", "Only invited Buddies", Lock], ["public", "Public", "Shown in Watch Lives", Globe]] as const).map(([k, l, d, I]) => (
-              <button key={k} onClick={() => setVis(k)} className={`press rounded-2xl border p-3 text-left ${vis === k ? "border-purple bg-purple/15" : "border-border"}`}>
+              <button key={k} onClick={() => setVis(k)} className={`press rounded-2xl border p-3 text-left ${vis === k ? "border-ruby bg-ruby/15" : "border-border"}`}>
                 <I className="h-5 w-5" /><p className="mt-1 font-semibold">{l}</p><p className="text-[11px] text-muted-foreground">{d}</p>
               </button>
             ))}
@@ -138,10 +138,10 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
   };
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-6 safe-top md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
+      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button>
       {(step === "perm" || step === "denied") && (
         <div className="flex flex-1 flex-col justify-center gap-5 pb-16 animate-fade-up">
-          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-purple/20 text-purple-light"><ShieldCheck className="h-8 w-8" /></div>
+          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-ruby/20 text-cream"><ShieldCheck className="h-8 w-8" /></div>
           <h1 className="font-display text-3xl font-bold leading-tight">Microphone and camera</h1>
           <p className="text-muted-foreground">Beat Room uses the <b className="text-foreground">microphone</b> to let others hear your bars and the <b className="text-foreground">camera</b> for video mode. You can turn them off at any time during the session.</p>
           {step === "denied" && (
@@ -157,7 +157,7 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
       {step === "hp" && (
         <Modal onClose={() => {}}>
           <div className="text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-purple/20 text-purple-light"><Headphones className="h-7 w-7" /></div>
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ruby/20 text-cream"><Headphones className="h-7 w-7" /></div>
             <h2 className="mt-3 font-display text-2xl font-bold">Use headphones</h2>
             <p className="mt-2 text-sm text-muted-foreground">Without headphones, the microphone might pick up the beat causing echo.</p>
             <button onClick={next} className="press mt-4 w-full rounded-full bg-primary py-3.5 font-semibold">I have headphones</button>
@@ -219,7 +219,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <div className="mt-2 flex w-full items-center justify-between">
-        <button onClick={s.pop} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
+        <button onClick={s.pop} aria-label="Cancel" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button>
         <span className="font-display font-bold">Beat Room Random</span><span className="w-10" />
       </div>
       {!me ? <p className="flex flex-1 items-center text-center text-muted-foreground">Sign in to find a real freestyler.</p> : !found ? (
@@ -318,16 +318,16 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   const title = chosen ? `@${chosen} accepted` : one ? (oneSt === "no" ? `@${one} declined` : oneSt === "expired" ? "Invite expired" : oneSt === "failed" ? "Invite not sent" : oneSt === "cancelled" ? "Invite cancelled" : `Waiting for @${one}…`) : allNo ? "Nobody joined" : "Waiting for your Buddies…";
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center overflow-x-hidden bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <div className="mt-2 flex w-full"><button onClick={cancel} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
+      <div className="mt-2 flex w-full"><button onClick={cancel} aria-label="Cancel" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button></div>
       <div className="mt-6 scale-75"><LoaderLogo /></div>
       {one && <div className="-mt-2 mb-3"><Avatar name={one} photo={s.real(one)?.profile.avatar_url ?? null} size={72} /></div>}
       <p className="text-center font-display text-2xl font-bold">{title}</p>
       <p className="text-sm text-muted-foreground">{chosen ? "Connecting…" : allNo ? "You can go back and try again" : "Invite sent · waiting for an answer"}</p>
       <div className="no-scrollbar mt-5 w-full flex-1 space-y-2 overflow-y-auto">
         {cfg.invited.map((n) => { const v = st[n] ?? "no"; const ok = v === "in"; return (
-          <div key={n} className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-all duration-500 ${ok ? "border-purple/60 bg-purple/10" : "border-border bg-surface"}`}>
+          <div key={n} className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-all duration-500 ${ok ? "border-ruby/60 bg-ruby/10" : "border-border bg-surface"}`}>
             <Avatar name={n} photo={s.real(n)?.profile.avatar_url ?? null} size={38} /><span className="min-w-0 flex-1 truncate font-semibold">{n}</span>
-            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-purple-light" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{(v === "sent" || v === "sending") && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{label[v]}</>}</span>
+            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-cream" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{(v === "sent" || v === "sending") && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{label[v]}</>}</span>
           </div>); })}
       </div>
       <div className="w-full space-y-2 pt-3 safe-bottom">
@@ -358,15 +358,15 @@ function MockWaiting({ cfg }: { cfg: SessionCfg }) {
   const order = [chosen, ...cfg.invited.filter((n) => n !== chosen)];
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center overflow-x-hidden bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <div className="mt-2 flex w-full"><button onClick={s.pop} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
+      <div className="mt-2 flex w-full"><button onClick={s.pop} aria-label="Cancel" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button></div>
       <div className="mt-6 scale-75"><LoaderLogo /></div>
       <p className="font-display text-2xl font-bold">{joined ? `${chosen} joined` : "Invites sent…"}</p>
       <p className="text-sm text-muted-foreground">{joined ? 1 : 0}/{cfg.invited.length} joined · {cfg.invited.length} {cfg.invited.length === 1 ? "invite" : "invites"}</p>
       <div className="no-scrollbar mt-5 w-full flex-1 space-y-2 overflow-y-auto">
         {order.map((n) => { const v = st[n] ?? "sent"; const ok = v === "in"; const off = !s.buddies.find((b) => b.name === n)?.online; return (
-          <div key={n} className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-all duration-500 ${ok ? "border-purple/60 bg-purple/10" : "border-border bg-surface"}`}>
+          <div key={n} className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-all duration-500 ${ok ? "border-ruby/60 bg-ruby/10" : "border-border bg-surface"}`}>
             <Avatar name={n} size={38} /><span className="min-w-0 flex-1 truncate font-semibold">{n}{off && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">offline</span>}</span>
-            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-purple-light" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{v === "seen" && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{joined && n !== chosen ? "Not joined" : label[v]}</>}</span>
+            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-cream" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{v === "seen" && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{joined && n !== chosen ? "Not joined" : label[v]}</>}</span>
           </div>); })}
       </div>
       <div className="w-full pt-3 safe-bottom">
@@ -539,10 +539,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     <>
       <div className="flex items-center gap-4">
         <Cover index={beatIdx(beat)} title={beat.title} size={desk ? 64 : 84} rounded="rounded-2xl" />
-        <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{beat.title}</p><p className="text-sm text-muted-foreground">{beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{beat.bpm} BPM · {beat.genre}</span></div>
+        <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{beat.title}</p><p className="text-sm text-muted-foreground">{beat.producer}</p><span className="mt-1 inline-block rounded-full bg-ruby/20 px-2 py-0.5 text-[11px] font-semibold text-cream">{beat.bpm} BPM · {beat.genre}</span></div>
       </div>
       <div className="mt-3 flex items-center gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${isBeatHost ? "bg-primary/15 text-primary" : "bg-purple/15 text-purple-light"}`}>{hostLabel}</span>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${isBeatHost ? "bg-primary/15 text-primary" : "bg-ruby/15 text-cream"}`}>{hostLabel}</span>
       </div>
       <div className="mt-4 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (pos / (dur || 1)) * 100)}%` }} /></div>
       <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(pos)}</span><span>{fmt(dur)}</span></div>
@@ -557,7 +557,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         </div>
       ) : <p className="mt-3 text-center text-xs text-muted-foreground">Only @{beatHost} can play, pause or change the beat.</p>}
       <p className="mt-2 text-center text-xs text-muted-foreground">{beatOn ? "Pausing will also pause the turn" : "Turn paused"}{cfg.room ? " · Beat timing between devices is approximate" : ""}</p>
-      <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
+      <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--ruby)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
     </>
   );
 
@@ -575,7 +575,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       </div>
       {cfg.turnOn && (
         <div className="flex flex-col items-center gap-1">
-          <span className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors ${mine ? "bg-primary" : "bg-purple"}`}>
+          <span className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors ${mine ? "bg-primary" : "bg-ruby"}`}>
             <span className="h-2 w-2 animate-pulse rounded-full bg-foreground" />{mine ? "It's your turn" : `${activeName}'s turn`}
           </span>
           <span className={`text-xs font-semibold tabular-nums ${bar === cfg.bars ? "text-primary" : "text-muted-foreground"}`}>{!beatOn ? "Paused" : bar === cfg.bars ? "Changing turns…" : `Bar ${bar}/${cfg.bars}`}</span>
@@ -655,9 +655,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           <div className="rounded-2xl border border-border bg-surface p-4">
             <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</span><span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span></div>
             {cfg.turnOn ? (<>
-              <p className={`mt-3 font-display text-lg font-bold ${mine ? "text-primary" : "text-purple-light"}`}>{mine ? "It's your turn" : `${activeName}'s turn`}</p>
+              <p className={`mt-3 font-display text-lg font-bold ${mine ? "text-primary" : "text-cream"}`}>{mine ? "It's your turn" : `${activeName}'s turn`}</p>
               <p className="text-xs text-muted-foreground tabular-nums">{!beatOn ? "Paused" : bar === cfg.bars ? "Changing turns…" : `Bar ${bar}/${cfg.bars}`} · Turn {turn.count}</p>
-              <div className="mt-2 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: mine ? "var(--primary)" : "var(--purple)" }} /></div>
+              <div className="mt-2 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: mine ? "var(--primary)" : "var(--ruby)" }} /></div>
             </>) : <p className="mt-3 text-sm text-muted-foreground">Open turns</p>}
           </div>
           <div className="rounded-2xl border border-border bg-surface p-4">{beatPanel}</div>
@@ -804,7 +804,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
       </div>
 
       {canAdd && (
-        <button disabled={added} onClick={() => { s.addBuddy(other!); setAdded(true); }} className={`press mt-4 flex items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold ${added ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>
+        <button disabled={added} onClick={() => { s.addBuddy(other!); setAdded(true); }} className={`press mt-4 flex items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold ${added ? "bg-ruby/20 text-cream" : "bg-surface-2"}`}>
           {added ? <><Check className="h-4 w-4" />Buddy added</> : <><UserPlus className="h-4 w-4" />Add to Buddies</>}
         </button>
       )}
@@ -826,11 +826,11 @@ export function EndScreen({ sum }: { sum: Summary }) {
       {saveSheet && (
         <Sheet onClose={() => setSaveSheet(false)} title="Save freestyle">
           <label className="block"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Title</span>
-            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Give your freestyle a name" className="mt-1 w-full rounded-2xl border border-transparent bg-surface-2 px-4 py-3 text-base outline-none focus:border-purple" /></label>
+            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Give your freestyle a name" className="mt-1 w-full rounded-2xl border border-transparent bg-surface-2 px-4 py-3 text-base outline-none focus:border-ruby" /></label>
           <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Visibility</p>
           <div className="grid grid-cols-2 gap-2">
             {([["public", "Public", "Appears in Posts", Globe], ["private", "Private", "Only for you, in Saved", Lock]] as const).map(([k, l, d, I]) => (
-              <button key={k} onClick={() => setVis(k)} className={`press rounded-2xl border p-3 text-left ${vis === k ? "border-purple bg-purple/15" : "border-border"}`}>
+              <button key={k} onClick={() => setVis(k)} className={`press rounded-2xl border p-3 text-left ${vis === k ? "border-ruby bg-ruby/15" : "border-border"}`}>
                 <I className="h-5 w-5" /><p className="mt-1 font-semibold">{l}</p><p className="text-[11px] text-muted-foreground">{d}</p>
               </button>
             ))}

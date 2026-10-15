@@ -533,8 +533,8 @@ export default function BeatRoomApp() {
             onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
 
           {showNav && (
-            <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
-              <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
+            <nav className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-4 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)" }}>
+              <div className="glass pointer-events-auto mx-auto grid h-16 max-w-xl grid-cols-5 items-center rounded-full px-2">
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
                 <NavBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
@@ -559,7 +559,7 @@ export default function BeatRoomApp() {
 
         {me && lobby.incoming && (() => { const iv = lobby.incoming; const b = beatById(iv.beat); const who = byUser.get(iv.from); return (
           <div className="absolute inset-0 z-[60] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up">
-            <div className="w-full max-w-sm rounded-3xl border border-purple/50 bg-surface p-6 text-center">
+            <div className="w-full max-w-sm rounded-3xl border border-ruby/50 bg-surface p-6 text-center">
               <div className="flex justify-center"><Avatar name={iv.from} photo={who?.avatar_url ?? null} size={72} active /></div>
               <p className="mt-3 font-display text-xl font-bold">@{iv.from} invited you to a Beat Room</p>
               <p className="mt-1 text-sm text-muted-foreground">{b.title} · {b.bpm} BPM · {iv.bars} bars</p>
@@ -577,7 +577,7 @@ export default function BeatRoomApp() {
 
         {share && (
           <Sheet onClose={() => setShare(false)} title="Invite to Beat Room">
-            <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-purple-light" /><span className="truncate">beatroom.app/u/{me?.username}</span></div>
+            <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-cream" /><span className="truncate">beatroom.app/u/{me?.username}</span></div>
             <div className="mt-4 grid grid-cols-3 gap-3">
               {[{ l: "WhatsApp", I: MessageCircle }, { l: "Messages", I: Smartphone }, { l: "Instagram", I: Instagram }, { l: "Telegram", I: Send }, { l: "Mail", I: Mail }, { l: "Copy link", I: Copy }].map(({ l, I }) => (
                 <button key={l} onClick={() => { if (l === "Copy link") navigator.clipboard?.writeText(`https://beatroom.app/u/${me?.username}`).catch(() => {}); setShare(false); toast(l === "Copy link" ? "Link copied" : `Shared to ${l}`); }}
@@ -612,9 +612,8 @@ function SideBtn({ icon: I, label, active, onClick }: { icon: typeof Home; label
 
 function NavBtn({ icon: I, label, active, onClick }: { icon: typeof Home; label: string; active: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-label={label} className="press flex flex-col items-center gap-1 py-1">
-      <I className={`h-6 w-6 ${active ? "text-foreground" : "text-muted-foreground"}`} strokeWidth={active ? 2.4 : 1.8} />
-      <span className={`h-1 w-1 rounded-full ${active ? "bg-primary" : "bg-transparent"}`} />
+    <button onClick={onClick} aria-label={label} aria-current={active ? "page" : undefined} className="press grid min-h-11 place-items-center py-1">
+      <I className={`h-6 w-6 ${active ? "text-primary drop-shadow-[0_0_8px_var(--primary)]" : "text-foreground/70"}`} strokeWidth={active ? 2.4 : 1.8} fill={active ? "currentColor" : "none"} fillOpacity={active ? 0.25 : 0} />
     </button>
   );
 }

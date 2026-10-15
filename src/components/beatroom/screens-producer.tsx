@@ -17,7 +17,7 @@ export function ModeSwitch({ className = "" }: { className?: string }) {
   return (
     <div className={`flex rounded-full border border-border bg-surface p-0.5 text-[11px] font-bold ${className}`}>
       {(["freestyler", "producer"] as const).map((m) => (
-        <button key={m} onClick={() => s.mode !== m && s.setMode(m)} className={`press rounded-full px-3 py-1.5 capitalize transition ${s.mode === m ? (m === "producer" ? "bg-purple text-foreground" : "bg-primary text-primary-foreground") : "text-muted-foreground"}`}>{m}</button>
+        <button key={m} onClick={() => s.mode !== m && s.setMode(m)} className={`press rounded-full px-3 py-1.5 capitalize transition ${s.mode === m ? (m === "producer" ? "bg-ruby text-foreground" : "bg-primary text-primary-foreground") : "text-muted-foreground"}`}>{m}</button>
       ))}
     </div>
   );
@@ -62,7 +62,7 @@ export function ProducerHome() {
         <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Studio</h1>
         <div className="flex items-center gap-2">
-          <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface"><Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}</button>
+          <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-11 w-11 place-items-center rounded-full glass-btn"><Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}</button>
         </div>
       </header>
 
@@ -77,8 +77,8 @@ export function ProducerHome() {
               <p className="mt-2 text-[11px] text-foreground/70">In Producer mode you join as a spectator.</p>
             </button>
             {lives.length > 0 && (
-              <button onClick={() => s.push({ k: "beatlives" })} className="press mt-3 flex w-full items-center gap-3 rounded-2xl border border-purple/40 bg-purple/10 p-3 text-left">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-purple/30"><Radio className="h-5 w-5 text-purple-light" /></span>
+              <button onClick={() => s.push({ k: "beatlives" })} className="press mt-3 flex w-full items-center gap-3 rounded-2xl border border-ruby/40 bg-ruby/10 p-3 text-left">
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-ruby/30"><Radio className="h-5 w-5 text-cream" /></span>
                 <span className="min-w-0 flex-1"><span className="block font-semibold">Your beats are live</span><span className="block truncate text-xs text-muted-foreground">{lives.length} Beat Rooms are using your beats</span></span>
               </button>
             )}
@@ -134,7 +134,7 @@ export function AnalyticsScreen() {
           {!mine.length && <p className="mt-3 text-xs text-muted-foreground">Sample trend — publish beats to start collecting data.</p>}
         </div>
         <div className="flex items-center gap-4 rounded-3xl border border-border bg-surface p-5">
-          <span className="grid h-12 w-12 place-items-center rounded-full bg-purple/20"><Trophy className="h-6 w-6 text-purple-light" /></span>
+          <span className="grid h-12 w-12 place-items-center rounded-full bg-ruby/20"><Trophy className="h-6 w-6 text-cream" /></span>
           <div><p className="text-xs text-muted-foreground">Producer ranking</p><p className="font-display text-2xl font-bold">#{mine.length ? Math.max(3, 60 - mine.length * 6) : "—"} <span className="text-sm font-semibold text-muted-foreground">this week</span></p></div>
         </div>
       </div>
@@ -173,7 +173,7 @@ export function PublishScreen() {
   if (!desk) return (
     <Screen onBack={s.pop}>
       <div className="flex flex-col items-center px-8 pb-40 pt-16 text-center">
-        <span className="grid h-20 w-20 place-items-center rounded-full bg-purple/20"><Monitor className="h-9 w-9 text-purple-light" /></span>
+        <span className="grid h-20 w-20 place-items-center rounded-full bg-ruby/20"><Monitor className="h-9 w-9 text-cream" /></span>
         <h1 className="mt-6 font-display text-3xl font-bold">Publish beats from desktop</h1>
         <p className="mt-3 text-sm text-muted-foreground">Uploading audio files works best on a computer. Open Beat Room on your desktop to publish a beat.</p>
         <button onClick={s.pop} className="press mt-8 w-full max-w-xs rounded-full bg-primary py-3.5 font-semibold text-primary-foreground">Got it</button>
@@ -233,7 +233,7 @@ export function PublishScreen() {
             </> : <><p className="font-semibold">Choose or drop an audio file</p><p className="text-xs text-muted-foreground">WAV or MP3 · up to 200 MB</p></>}
           </button>
           {fileErr && <p className="text-sm text-primary">{fileErr}</p>}
-          {stageLabel && <p className="text-center text-sm font-semibold text-purple-light">{stageLabel}</p>}
+          {stageLabel && <p className="text-center text-sm font-semibold text-cream">{stageLabel}</p>}
           <CoverPicker cover={f.cover} onChange={(c) => setF({ ...f, cover: c })} />
         </div>
         <div className="space-y-4">
@@ -250,7 +250,7 @@ type BeatForm = { title: string; cover: string | null; bpm: string; genre: strin
 const emptyForm = (): BeatForm => ({ title: "", cover: null, bpm: "90", genre: "Boom Bap", mood: "", desc: "" });
 const formErrors = (f: BeatForm) => ({ title: !f.title.trim() ? "Add a title" : null, bpm: !(Number(f.bpm) >= 40 && Number(f.bpm) <= 220) ? "BPM between 40 and 220" : null });
 const formOut = (f: BeatForm) => ({ title: f.title.trim(), cover: f.cover, bpm: Math.round(Number(f.bpm)), genre: f.genre, mood: f.mood, description: f.desc.trim() });
-const inputCls = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-sm outline-none focus:border-purple";
+const inputCls = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-sm outline-none focus:border-ruby";
 const labelCls = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
 
 function CoverPicker({ cover, onChange }: { cover: string | null; onChange: (c: string | null) => void }) {
@@ -270,7 +270,7 @@ function BeatFields({ f, setF, tried }: { f: BeatForm; setF: (f: BeatForm) => vo
     <label className="block"><span className={labelCls}>Beat title</span><input value={f.title} maxLength={60} onChange={(x) => setF({ ...f, title: x.target.value })} placeholder="BLUE ROOM" className={inputCls} />{tried && e.title && <span className="mt-1 block text-xs text-primary">{e.title}</span>}</label>
     <label className="block max-w-[180px]"><span className={labelCls}>BPM</span><input value={f.bpm} inputMode="numeric" onChange={(x) => setF({ ...f, bpm: x.target.value.replace(/\D/g, "") })} className={inputCls} />{tried && e.bpm && <span className="mt-1 block text-xs text-primary">{e.bpm}</span>}</label>
     <div><span className={labelCls}>Genres <span className="normal-case tracking-normal text-muted-foreground">(up to 3)</span></span><div className="no-scrollbar mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto overscroll-contain">{PUB_GENRES.map((g) => { const cur = genresOf(f.genre); const on = cur.includes(g); return <button key={g} onClick={() => setF({ ...f, genre: (on ? cur.filter((x) => x !== g) : cur.length >= 3 ? cur : [...cur, g]).join(", ") })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-primary bg-primary/15" : "border-border text-muted-foreground"}`}>{g}</button>; })}</div></div>
-    <div><span className={labelCls}>Mood <span className="normal-case tracking-normal">(optional)</span></span><div className="mt-2 flex flex-wrap gap-2">{MOODS.map((g) => <button key={g} onClick={() => setF({ ...f, mood: f.mood === g ? "" : g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.mood === g ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
+    <div><span className={labelCls}>Mood <span className="normal-case tracking-normal">(optional)</span></span><div className="mt-2 flex flex-wrap gap-2">{MOODS.map((g) => <button key={g} onClick={() => setF({ ...f, mood: f.mood === g ? "" : g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.mood === g ? "border-ruby bg-ruby/20 text-cream" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
     <label className="block"><span className={labelCls}>Description <span className="normal-case tracking-normal">(optional)</span></span><textarea value={f.desc} maxLength={280} onChange={(x) => setF({ ...f, desc: x.target.value })} rows={3} className={`${inputCls} resize-none`} /></label>
   </>;
 }
@@ -289,7 +289,7 @@ function BeatPlayer({ b }: { b: Beat }) {
         <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{cur ? m(s.audio.time) : "0:00"}</span>
         <input type="range" aria-label="Seek" disabled={!cur} min={0} max={cur ? s.audio.dur || 0 : 0} step={0.1} value={cur ? s.audio.time : 0} onChange={(e) => s.audio.seek(Number(e.target.value))} className="h-1 min-w-0 flex-1 accent-primary" />
         <span className="w-10 text-xs tabular-nums text-muted-foreground">{cur && s.audio.dur ? m(s.audio.dur) : b.duration}</span>
-        <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={s.audio.vol} onChange={(e) => s.audio.setVol(Number(e.target.value))} className="hidden h-1 w-20 accent-purple md:block" />
+        <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={s.audio.vol} onChange={(e) => s.audio.setVol(Number(e.target.value))} className="hidden h-1 w-20 accent-ruby md:block" />
         {cur && s.audio.loading && s.playing && <span className="text-[11px] text-muted-foreground">Loading…</span>}
       </>}
     </div>
@@ -337,7 +337,7 @@ export function BeatDetail({ id }: { id: string }) {
         <div className="mt-5 min-w-0 md:mt-0">
           <h1 className="line-clamp-2 break-words font-display text-3xl font-bold">{b.title}</h1>
           <ProducerLink b={b} />
-          <div className="mt-3 flex flex-wrap gap-1.5"><Chip purple>{b.bpm} BPM</Chip><Chip>{b.genre}</Chip>{b.mood && <Chip>{b.mood}</Chip>}<Chip>{b.duration}</Chip></div>
+          <div className="mt-3 flex flex-wrap gap-1.5"><Chip accent>{b.bpm} BPM</Chip><Chip>{b.genre}</Chip>{b.mood && <Chip>{b.mood}</Chip>}<Chip>{b.duration}</Chip></div>
           {b.description && <p className="mt-3 text-sm">{b.description}</p>}
           <div className="mt-4 grid grid-cols-4 rounded-2xl border border-border bg-surface py-3 text-center">
             <div><p className="font-display text-lg font-bold">{r.count ? r.avg.toFixed(1) : "—"}</p><p className="text-[11px] text-muted-foreground">★ · {r.count} ratings</p></div>
@@ -429,7 +429,7 @@ function BeatComments({ beatId }: { beatId: string }) {
     <section className="mt-8">
       <h2 className="font-display text-lg font-bold">Comments {list && list.length > 0 && <span className="text-muted-foreground">· {list.length}</span>}</h2>
       <div className="mt-2 flex items-end gap-2">
-        <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 300))} rows={1} placeholder="Say something about this beat" className="min-w-0 flex-1 resize-none rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-purple" />
+        <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 300))} rows={1} placeholder="Say something about this beat" className="min-w-0 flex-1 resize-none rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-ruby" />
         <button disabled={!body || busy} onClick={send} className="press shrink-0 rounded-full bg-primary px-5 py-3 font-semibold text-primary-foreground disabled:opacity-50">{busy ? "…" : "Post"}</button>
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span className="text-primary">{err}</span><span>{text.length}/300</span></div>
