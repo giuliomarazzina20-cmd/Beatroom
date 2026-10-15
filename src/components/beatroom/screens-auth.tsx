@@ -6,6 +6,7 @@ import { GENRES } from "./data";
 import type { Me } from "./store";
 import type { Role } from "./social";
 import { Logo, fileToDataUrl, validUsername } from "./ui";
+import { startTwoFactor, resendTwoFactor } from "@/lib/twofa.functions";
 
 const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-purple";
 const label = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
@@ -16,13 +17,40 @@ function Brand() {
 
 /** Sign in / sign up with email or Google */
 export function AuthScreen() {
-  const [mode, setMode] = useState<"in" | "up" | "forgot">("up");
+  const [mode, setMode] = useState<"in" | "up" | "forgot" | "code">("up");
   const [resetSent, setResetSent] = useState(false);
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [expires, setExpires] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (mode !== "code") return;
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [mode]);
+  const left = Math.max(0, Math.ceil((expires - now) / 1000));
+  const verify = async (c = code) => {
+    setErr(null);
+    if (!/^\d{6}$/.test(c)) return setErr("Enter the 6-digit code");
+    if (left === 0) return setErr("Code expired. Tap Resend Code.");
+    setBusy(true);
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: c, type: "email" });
+    setBusy(false);
+    if (error) { setCode(""); setErr(/expired/i.test(error.message) ? "Code expired. Tap Resend Code." : "Invalid or already used code"); }
+  };
+  const resend = async () => {
+    setErr(null); setBusy(true);
+    try {
+      const r = await resendTwoFactor({ data: { email: email.trim() } });
+      if (!r.ok) setErr(r.error); else { setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); }
+    } catch { setErr("Couldn't send the code. Try again."); }
+    setBusy(false);
+  };
+
 
   const submit = async () => {
     setErr(null);
@@ -63,7 +91,23 @@ export function AuthScreen() {
         <Brand />
         <h1 className="mt-10 font-display text-4xl font-bold tracking-tight">Beat the <span className="text-primary">distance.</span></h1>
         <p className="mt-2 text-sm text-muted-foreground">{mode === "up" ? "Create your account and start freestyling with anyone, anywhere." : "Welcome back. Sign in to your Beat Room."}</p>
-        {mode === "forgot" ? (
+        {mode === "code" ? (
+          <div className="mt-8">
+            <p className="font-display text-xl font-bold">Enter your code</p>
+            <p className="mt-1 text-sm text-muted-foreground">We sent a 6-digit code to <span className="text-foreground">{email}</span>.</p>
+            <input value={code} inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} placeholder="••••••"
+              onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) verify(v); }}
+              onKeyDown={(e) => e.key === "Enter" && verify()}
+              className={`${input} mt-4 text-center font-display text-3xl font-bold tracking-[0.5em]`} />
+            <div className="mt-2 flex items-center justify-between text-xs">
+              <span className="tabular-nums text-muted-foreground">{left > 0 ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Code expired"}</span>
+              <button disabled={left > 0 || busy} onClick={resend} className="press font-semibold text-foreground disabled:text-muted-foreground disabled:opacity-60">Resend Code</button>
+            </div>
+            {err && <p className="mt-3 text-sm text-primary">{err}</p>}
+            <button disabled={busy || left === 0} onClick={() => verify()} className="press glow-red mt-6 w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-60">{busy ? "…" : "Verify"}</button>
+            <button onClick={() => { setMode("in"); setErr(null); setCode(""); }} className="press mt-4 w-full text-center text-sm text-muted-foreground">Back to sign in</button>
+          </div>
+        ) : mode === "forgot" ? (
           resetSent ? (
             <div className="mt-8 rounded-3xl border border-border bg-surface p-5">
               <p className="font-display text-lg font-bold">Check your email</p>
