@@ -258,53 +258,64 @@ export function WaitingScreen({ cfg }: { cfg: SessionCfg }) {
 /** Real Buddies: send invites over the lobby, first one who joins enters the room. */
 function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   const s = useStore();
-  const room = useMemo(() => crypto.randomUUID(), []);
-  type St = "sent" | "in" | "no" | "off" | "expired" | "failed";
-  const [st, setSt] = useState<Record<string, St>>(() => Object.fromEntries(cfg.invited.map((n) => [n, real.includes(n) ? (s.lobby.online.has(n) ? "sent" : "off") : "no"])));
+  // One room per invite attempt; reused after a refresh/remount so no duplicate invites are created
+  const key = `br_wait:${s.me.username}:${[...real].sort().join(",")}`;
+  const [room, setRoom] = useState<string>(() => { try { const v = JSON.parse(sessionStorage.getItem(key) || "null"); if (v && Date.now() - v.t < 10 * 60_000) return v.room as string; } catch { /* ignore */ } return crypto.randomUUID(); });
+  const roomRef = useRef(room);
+  type St = "sending" | "sent" | "in" | "no" | "off" | "expired" | "failed" | "cancelled";
+  const [st, setSt] = useState<Record<string, St>>(() => Object.fromEntries(cfg.invited.map((n) => [n, real.includes(n) ? "sending" : "no"])));
   const [chosen, setChosen] = useState<string | null>(null);
   const ids = useRef<Record<string, string>>({});
+  const done = useRef(false);
   useEffect(() => {
-    // 1) Create the saved invite (the database also queues the phone push — push problems never fail the invite)
-    real.forEach((n) => {
-      void supabase.rpc("send_invite" as never, { _to_username: n, _room: room, _beat: cfg.beat.id, _bars: cfg.bars, _turn_on: cfg.turnOn } as never)
-        .then(({ data, error }) => {
-          if (error) { console.error("send_invite failed", error); setSt((x) => ({ ...x, [n]: "failed" })); s.toast(`Couldn't invite @${n}. Try again.`); }
-          else if (!data) { setSt((x) => ({ ...x, [n]: "no" })); s.toast(`@${n} can't receive Beat Room invites.`); }
-          else ids.current[n] = data as string;
-        });
-    });
-    // 2) Instant in-app invite for Buddies who have the app open
-    real.forEach((n) => s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }));
+    try { sessionStorage.setItem(key, JSON.stringify({ room, t: Date.now() })); } catch { /* ignore */ }
+    let alive = true;
+    // 1) Create (or reuse) the saved invite. The backend returns the already-active invite instead of a duplicate;
+    //    push problems never fail the invite.
+    const send = async (n: string, tries = 3): Promise<void> => {
+      const { data, error } = await supabase.rpc("send_invite" as never, { _to_username: n, _room: roomRef.current, _beat: cfg.beat.id, _bars: cfg.bars, _turn_on: cfg.turnOn } as never);
+      if (!alive) return;
+      if (error) { if (tries > 1) { await new Promise((r) => setTimeout(r, 1500)); return send(n, tries - 1); } console.error("send_invite failed", error); setSt((x) => ({ ...x, [n]: "failed" })); return; }
+      if (!data) { setSt((x) => ({ ...x, [n]: "no" })); s.toast(`@${n} can't receive Beat Room invites.`); return; }
+      const id = data as string; ids.current[n] = id;
+      const { data: row } = await supabase.from("beatroom_invites" as never).select("room_id").eq("id", id).maybeSingle();
+      const rid = (row as { room_id: string } | null)?.room_id;
+      if (rid && rid !== roomRef.current) { roomRef.current = rid; setRoom(rid); try { sessionStorage.setItem(key, JSON.stringify({ room: rid, t: Date.now() })); } catch { /* ignore */ } }
+      setSt((x) => (x[n] === "sending" ? { ...x, [n]: s.lobby.online.has(n) ? "sent" : "off" } : x));
+      // 2) Instant in-app invite for Buddies who have the app open (same room as the saved invite)
+      s.lobby.sendInvite({ to: n, from: s.me.username, room: roomRef.current, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn });
+      setTimeout(() => { if (alive && !done.current) s.lobby.sendInvite({ to: n, from: s.me.username, room: roomRef.current, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }); }, 1500);
+    };
+    real.forEach((n) => void send(n));
     const off = s.lobby.onReply((r) => {
-      if (r.room !== room) return;
+      if (r.room !== roomRef.current) return;
       setSt((x) => ({ ...x, [r.from]: r.ok ? "in" : "no" }));
       if (r.ok) setChosen((c) => c ?? r.from);
     });
-    // 3) Saved status check: catches answers given from a push/notification when the live message was missed
+    // 3) Saved status check: catches answers given from a push/notification and recovers after network drops
     const poll = window.setInterval(async () => {
-      const list = Object.entries(ids.current); if (!list.length) return;
+      const list = Object.entries(ids.current); if (!list.length || done.current) return;
       const { data } = await supabase.from("beatroom_invites" as never).select("id,status,expires_at").in("id", list.map(([, i]) => i));
       for (const r of (data ?? []) as { id: string; status: string; expires_at: string }[]) {
         const n = list.find(([, i]) => i === r.id)?.[0]; if (!n) continue;
-        const v: St | null = r.status === "accepted" ? "in" : r.status === "declined" ? "no" : r.status === "expired" || (r.status === "pending" && new Date(r.expires_at).getTime() < Date.now()) ? "expired" : null;
+        const v: St | null = r.status === "accepted" ? "in" : r.status === "declined" ? "no" : r.status === "cancelled" ? "cancelled" : r.status === "expired" || (r.status === "pending" && new Date(r.expires_at).getTime() < Date.now()) ? "expired" : null;
         if (!v) continue;
         setSt((x) => (x[n] === v ? x : { ...x, [n]: v }));
         if (v === "in") setChosen((c) => c ?? n);
       }
     }, 2000);
-    return () => { off(); clearInterval(poll); };
+    return () => { alive = false; off(); clearInterval(poll); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // resend once the lobby is connected, in case the first send was too early
-  useEffect(() => { const t = setTimeout(() => real.forEach((n) => { if (!chosen) s.lobby.sendInvite({ to: n, from: s.me.username, room, beat: cfg.beat.id, bars: cfg.bars, turnOn: cfg.turnOn }); }), 1500); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const cancel = () => { if (!chosen) { void supabase.rpc("cancel_room_invites" as never, { _room: room } as never); real.forEach((n) => s.lobby.cancelInvite(n, room)); } s.pop(); };
+  const clearKey = () => { done.current = true; try { sessionStorage.removeItem(key); } catch { /* ignore */ } };
+  const cancel = () => { if (!chosen) { void supabase.rpc("cancel_room_invites" as never, { _room: roomRef.current } as never); real.forEach((n) => s.lobby.cancelInvite(n, roomRef.current)); } clearKey(); s.pop(); };
   // Other invites stay open: a second Buddy can still join the room later (max 3 people)
-  const go = (who: string) => { s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room, host: true } }); };
+  const go = (who: string) => { clearKey(); s.replace({ k: "call", cfg: { ...cfg, participants: [s.me.name, who], room: roomRef.current, host: true } }); };
   useEffect(() => { if (!chosen) return; const t = setTimeout(() => go(chosen), 900); return () => clearTimeout(t); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const allNo = !chosen && Object.values(st).every((v) => v === "no" || v === "expired" || v === "failed");
-  const label = { sent: "Invite sent", in: "Accepted", no: "Declined", off: "Offline · push sent", expired: "Expired", failed: "Not sent" } as const;
+  const allNo = !chosen && Object.values(st).every((v) => v === "no" || v === "expired" || v === "failed" || v === "cancelled");
+  const label = { sending: "Sending…", cancelled: "Cancelled", sent: "Invite sent", in: "Accepted", no: "Declined", off: "Offline · push sent", expired: "Expired", failed: "Not sent" } as const;
   const one = cfg.invited.length === 1 ? cfg.invited[0]! : null;
   const oneSt = one ? st[one] : null;
-  const title = chosen ? `@${chosen} accepted` : one ? (oneSt === "no" ? `@${one} declined` : oneSt === "expired" ? "Invite expired" : oneSt === "failed" ? "Invite not sent" : `Waiting for @${one}…`) : allNo ? "Nobody joined" : "Waiting for your Buddies…";
+  const title = chosen ? `@${chosen} accepted` : one ? (oneSt === "no" ? `@${one} declined` : oneSt === "expired" ? "Invite expired" : oneSt === "failed" ? "Invite not sent" : oneSt === "cancelled" ? "Invite cancelled" : `Waiting for @${one}…`) : allNo ? "Nobody joined" : "Waiting for your Buddies…";
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center overflow-x-hidden bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <div className="mt-2 flex w-full"><button onClick={cancel} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
@@ -316,7 +327,7 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
         {cfg.invited.map((n) => { const v = st[n] ?? "no"; const ok = v === "in"; return (
           <div key={n} className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 transition-all duration-500 ${ok ? "border-purple/60 bg-purple/10" : "border-border bg-surface"}`}>
             <Avatar name={n} photo={s.real(n)?.profile.avatar_url ?? null} size={38} /><span className="min-w-0 flex-1 truncate font-semibold">{n}</span>
-            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-purple-light" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{v === "sent" && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{label[v]}</>}</span>
+            <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${ok ? "text-purple-light" : "text-muted-foreground"}`}>{ok ? <><Check className="h-3.5 w-3.5" />Joined</> : <>{(v === "sent" || v === "sending") && <Wave playing bars={3} tall={10} color="bg-muted-foreground" />}{label[v]}</>}</span>
           </div>); })}
       </div>
       <div className="w-full space-y-2 pt-3 safe-bottom">
