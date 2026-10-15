@@ -337,7 +337,7 @@ export function BeatDetail({ id }: { id: string }) {
         <div className="mt-5 min-w-0 md:mt-0">
           <h1 className="line-clamp-2 break-words font-display text-3xl font-bold">{b.title}</h1>
           <ProducerLink b={b} />
-          <div className="mt-3 flex flex-wrap gap-1.5"><Chip purple>{b.bpm} BPM</Chip><Chip>{b.genre}</Chip>{b.mood && <Chip>{b.mood}</Chip>}<Chip>{b.duration}</Chip></div>
+          <div className="mt-3 flex flex-wrap gap-1.5"><Chip accent>{b.bpm} BPM</Chip><Chip>{b.genre}</Chip>{b.mood && <Chip>{b.mood}</Chip>}<Chip>{b.duration}</Chip></div>
           {b.description && <p className="mt-3 text-sm">{b.description}</p>}
           <div className="mt-4 grid grid-cols-4 rounded-2xl border border-border bg-surface py-3 text-center">
             <div><p className="font-display text-lg font-bold">{r.count ? r.avg.toFixed(1) : "—"}</p><p className="text-[11px] text-muted-foreground">★ · {r.count} ratings</p></div>

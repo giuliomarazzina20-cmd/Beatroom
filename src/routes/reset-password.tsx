@@ -19,7 +19,7 @@ export const Route = createFileRoute("/reset-password")({
   component: ResetPassword,
 });
 
-const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-purple";
+const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-ruby";
 
 function ResetPassword() {
   const nav = useNavigate();

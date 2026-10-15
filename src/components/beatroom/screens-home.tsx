@@ -193,7 +193,7 @@ export function LivesScreen() {
                 <p className="flex items-center gap-2 font-display font-bold">{l.title}<Chip>Demo</Chip></p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{l.participants.join(", ")}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip>
+                  <Chip accent>{b.title}</Chip><Chip>{b.bpm} BPM</Chip>
                   <span className="flex items-center gap-1 text-muted-foreground"><Clock className="h-3 w-3" />{l.waiting.length} waiting</span>
                 </div>
                 <div className="mt-3 flex gap-2">
@@ -278,7 +278,7 @@ export function LiveScreen({ id }: { id: string }) {
       <aside className="hidden w-[360px] shrink-0 flex-col border-l border-border bg-surface/40 lg:flex">
         <div className="border-b border-border p-4">
           <p className="font-display text-lg font-bold">{l.title}</p>
-          <div className="mt-2 flex flex-wrap gap-2 text-xs"><Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip><Chip>{l.viewers + Math.floor(secs / 20)} viewers</Chip></div>
+          <div className="mt-2 flex flex-wrap gap-2 text-xs"><Chip accent>{b.title}</Chip><Chip>{b.bpm} BPM</Chip><Chip>{l.viewers + Math.floor(secs / 20)} viewers</Chip></div>
           <div className="mt-3 flex items-center justify-between"><span className="text-sm font-semibold">Waitlist · {waiting.length}</span>
             {l.open && !queued && s.mode !== "producer" && <button onClick={() => { setQueued(true); s.toast(`You are in queue: position ${l.waiting.length + 1}`); }} className="press rounded-full bg-primary px-3 py-1.5 text-xs font-semibold">Get in line</button>}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">{waiting.map((w, i) => <span key={w} className={`rounded-full bg-surface-2 px-2 py-0.5 text-[11px] ${w === s.me.name ? "text-primary" : "text-muted-foreground"}`}>{i + 1}. {w === s.me.name ? "You" : w}</span>)}</div>

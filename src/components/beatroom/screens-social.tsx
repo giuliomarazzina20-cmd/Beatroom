@@ -128,7 +128,7 @@ function RealProfile({ name }: { name: string }) {
             <p className="text-sm text-muted-foreground">@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
             <RoleBadge role={p.role} />
             {p.bio && <p className="mt-2 text-center text-sm lg:text-left">{p.bio}</p>}
-            <div className="mt-2 flex flex-wrap justify-center gap-1.5">{p.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
+            <div className="mt-2 flex flex-wrap justify-center gap-1.5">{p.genres.map((g) => <Chip key={g} accent>{g}</Chip>)}</div>
           </div>
         </div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
@@ -171,7 +171,7 @@ function MockUserProfile({ name }: { name: string }) {
         <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{u.name}</h1>
         <p className="text-sm text-muted-foreground">{u.city} · <span className="text-primary">★</span> <span className="font-semibold text-foreground">{s.userRating(name).avg.toFixed(1)}</span> avg rating</p>
         <p className="mt-2 text-center text-sm lg:text-left">{u.bio}</p>
-        <div className="mt-2 flex flex-wrap justify-center gap-1.5">{u.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
+        <div className="mt-2 flex flex-wrap justify-center gap-1.5">{u.genres.map((g) => <Chip key={g} accent>{g}</Chip>)}</div>
         </div></div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
           <Stat v={kfmt(u.followers + (s.following.has(name) ? 1 : 0))} l="Followers" /><Stat v={u.following} l="Following" /><Stat v={u.buddies} l="Buddy" /><Stat v={`${u.hours} h`} l="Freestyle" red /><Stat v={u.sessions} l="Sessions" />
@@ -206,7 +206,7 @@ function MockProducerProfile({ name }: { name: string }) {
       <div className="mx-auto flex max-w-2xl flex-col items-center px-5">
         <Avatar name={p.name} size={92} active />
         <h1 className="mt-3 font-display text-2xl font-bold">@{p.name}</h1>
-        <Chip purple>Producer</Chip>
+        <Chip accent>Producer</Chip>
         <p className="mt-2 text-center text-sm">{p.bio}</p>
         <p className="mt-2 text-sm text-muted-foreground">Average beat rating <span className="font-display font-bold text-foreground"><span className="text-primary">★</span> {avg.toFixed(1)}</span> · {tot} ratings</p>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3">

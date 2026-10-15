@@ -15,7 +15,7 @@
 ## Major update (real accounts) — phases
 - [x] Phase 1: app in English, real accounts (email + Google), onboarding with role, circular avatar picker, real profiles + role badge, real follow/Followers/Following, Buddy = mutual follow, real users in search
 - [x] Phase 2 (done): Producer mode (nav, home, analytics), mode switch for "both", publish beat (metadata only), beat detail
-- [ ] Phase 3 (done): beat ratings in database, in-app notifications (bell, badge, deep links), push-ready structure
+- [x] Phase 3 (done): beat ratings in database, in-app notifications (bell, badge, deep links), push-ready structure
 
 ## Next update (brief "NEXT UPDATE") — 3 steps
 - [x] Step 1: forgot/reset password, Sign out in Profile → Account, beat comments (+ notification), producer link on beat page, mode switch only top-left of Profile, real producer Activity
@@ -51,5 +51,5 @@
 ## Redesign (brief "liquid glass") — logo never altered
 - [x] Phase 1: iPhone layout bugs (bottom band, content under nav, truncated beat info)
 - [x] Phase 2: visual identity (palette from logo, no purple, condensed display, vinyl motif, name-colored avatars, screens)
-- [ ] Phase 3: glass only on bottom nav pill, round icon buttons, active state glow
+- [x] Phase 3: glass only on bottom nav pill, round icon buttons, active state glow
 - [ ] Phase 4: final review (contrast, states, a11y)
