@@ -19,11 +19,26 @@ export type Lobby = {
   onLive: (fn: (l: { from: string; room: string }) => void) => () => void;
 };
 
-/** STUN for direct paths + public TURN relay for strict NATs/mobile networks (fallback when direct fails). */
-export const ICE: RTCIceServer[] = [
-  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
-  { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp", "turns:openrelay.metered.ca:443"], username: "openrelayproject", credential: "openrelayproject" },
-];
+/**
+ * ICE servers. Starts with STUN; loadIce() swaps in short-lived TURN relay credentials from the
+ * server (mutated in place so every importer sees them). TURN is what makes calls work across
+ * different Wi-Fi / 4G / 5G networks where a direct path is blocked.
+ */
+export const ICE: RTCIceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+let icePromise: Promise<void> | null = null;
+let iceAt = 0;
+export function loadIce(): Promise<void> {
+  if (icePromise && Date.now() - iceAt < 6 * 3600_000) return icePromise;
+  iceAt = Date.now();
+  icePromise = (async () => {
+    try {
+      const { getIceServers } = await import("@/lib/turn.functions");
+      const r = await Promise.race([getIceServers(), new Promise<null>((res) => setTimeout(() => res(null), 4000))]);
+      if (r?.servers?.length) { ICE.splice(0, ICE.length, ...(r.servers as RTCIceServer[])); if (!r.turn) console.warn("[ice] no TURN relay configured: calls across strict networks may fail"); }
+    } catch (e) { console.warn("[ice] load failed", e); icePromise = null; }
+  })();
+  return icePromise;
+}
 
 /** Global presence (who is online) + invites. One channel per signed-in user. */
 export function useLobby(username: string | undefined): Lobby {
