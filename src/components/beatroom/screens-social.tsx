@@ -298,9 +298,9 @@ export function ProfileScreen() {
     <div ref={profileRef} className="animate-fade-up" data-profile-mode={s.mode}>
       <div className="flex items-center justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
         <ModeSwitch className="mr-auto" />
-        <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
-        <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><QrCode className="h-5 w-5" /></button>
-        <button onClick={() => setSettings(true)} aria-label="Settings" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Settings className="h-5 w-5" /></button>
+        <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><Pencil className="h-4 w-4" /></button>
+        <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><QrCode className="h-5 w-5" /></button>
+        <button onClick={() => setSettings(true)} aria-label="Settings" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><Settings className="h-5 w-5" /></button>
       </div>
       {settings && <Sheet onClose={() => setSettings(false)} title="Account">
         <p className="text-sm text-muted-foreground">Signed in as <span className="text-foreground">@{s.me.username}</span></p>

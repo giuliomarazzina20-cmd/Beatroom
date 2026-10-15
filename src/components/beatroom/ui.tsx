@@ -75,7 +75,7 @@ export function Screen({ title, onBack, children, right, sub }: { title?: string
   return (
     <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
-        <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        <button onClick={onBack} aria-label="Back" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
       <div className="mx-auto w-full max-w-6xl md:px-4">
@@ -193,7 +193,7 @@ export function ProgressRing({ size, progress, color, children }: { size: number
 
 export function Silhouette({ className = "" }: { className?: string }) {
   return (
-    <div className={`absolute inset-0 overflow-hidden ${className}`} style={{ background: "radial-gradient(ellipse at 50% 30%, var(--surface-2), var(--background) 80%)" }}>
+    <div className={`absolute inset-0 overflow-hidden ${className}`} style={{ background: "var(--surface)" }}>
       <div className="absolute left-1/2 top-[22%] aspect-square w-[34%] -translate-x-1/2 rounded-full bg-muted" />
       <div className="absolute bottom-0 left-1/2 h-[38%] w-[78%] -translate-x-1/2 rounded-t-[50%] bg-muted" />
     </div>

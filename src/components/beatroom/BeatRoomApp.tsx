@@ -533,8 +533,8 @@ export default function BeatRoomApp() {
             onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
 
           {showNav && (
-            <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
-              <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
+            <nav className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-4 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)" }}>
+              <div className="glass pointer-events-auto mx-auto grid h-16 max-w-xl grid-cols-5 items-center rounded-full px-2">
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
                 <NavBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
                 <div className="flex justify-center">
@@ -612,9 +612,8 @@ function SideBtn({ icon: I, label, active, onClick }: { icon: typeof Home; label
 
 function NavBtn({ icon: I, label, active, onClick }: { icon: typeof Home; label: string; active: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-label={label} className="press flex flex-col items-center gap-1 py-1">
-      <I className={`h-6 w-6 ${active ? "text-foreground" : "text-muted-foreground"}`} strokeWidth={active ? 2.4 : 1.8} />
-      <span className={`h-1 w-1 rounded-full ${active ? "bg-primary" : "bg-transparent"}`} />
+    <button onClick={onClick} aria-label={label} aria-current={active ? "page" : undefined} className="press grid min-h-11 place-items-center py-1">
+      <I className={`h-6 w-6 ${active ? "text-primary drop-shadow-[0_0_8px_var(--primary)]" : "text-foreground/70"}`} strokeWidth={active ? 2.4 : 1.8} fill={active ? "currentColor" : "none"} fillOpacity={active ? 0.25 : 0} />
     </button>
   );
 }

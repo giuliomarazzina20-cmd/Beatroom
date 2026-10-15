@@ -19,7 +19,7 @@ export function HomeScreen() {
       <header className="flex items-center justify-between px-5 pb-5 pt-2 md:px-8 lg:pt-6">
         <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Home</h1>
-        <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface">
+        <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-11 w-11 place-items-center rounded-full glass-btn">
           <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}
         </button>
       </header>
@@ -294,7 +294,7 @@ export function LiveScreen({ id }: { id: string }) {
         </div>
         <div className="flex items-center gap-2 border-t border-border p-3">
           <input value={txt} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Write a comment…" className="min-w-0 flex-1 rounded-full bg-surface px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground" />
-          <button onClick={send} aria-label="Send" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Send className="h-4 w-4" /></button>
+          <button onClick={send} aria-label="Send" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><Send className="h-4 w-4" /></button>
           <button onClick={react} aria-label="Reaction" className="press grid h-10 w-10 place-items-center rounded-full bg-primary"><Heart className="h-4 w-4" fill="currentColor" /></button>
         </div>
       </aside>

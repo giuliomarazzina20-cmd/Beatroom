@@ -20,7 +20,7 @@ export function RoomChooser() {
   const random = () => s.push({ k: "preflight", cfg: { mode: "random", beat: roomBeats()[0]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name] } });
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up md:px-[max(2rem,calc((100%-56rem)/2))] lg:pb-16">
-      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
+      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button>
       <h1 className="mt-6 font-display text-3xl font-bold leading-tight tracking-tight">Who do you want to freestyle with?</h1>
       <p className="mt-2 text-muted-foreground">Choose how to start your Beat Room</p>
       <div className="mt-8 grid flex-1 grid-rows-2 gap-4 md:max-h-[440px] md:grid-cols-2 md:grid-rows-1">
@@ -138,7 +138,7 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
   };
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-6 safe-top md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
+      <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button>
       {(step === "perm" || step === "denied") && (
         <div className="flex flex-1 flex-col justify-center gap-5 pb-16 animate-fade-up">
           <div className="grid h-16 w-16 place-items-center rounded-2xl bg-purple/20 text-purple-light"><ShieldCheck className="h-8 w-8" /></div>
@@ -219,7 +219,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
       <div className="mt-2 flex w-full items-center justify-between">
-        <button onClick={s.pop} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
+        <button onClick={s.pop} aria-label="Cancel" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button>
         <span className="font-display font-bold">Beat Room Random</span><span className="w-10" />
       </div>
       {!me ? <p className="flex flex-1 items-center text-center text-muted-foreground">Sign in to find a real freestyler.</p> : !found ? (
@@ -318,7 +318,7 @@ function RealWaiting({ cfg, real }: { cfg: SessionCfg; real: string[] }) {
   const title = chosen ? `@${chosen} accepted` : one ? (oneSt === "no" ? `@${one} declined` : oneSt === "expired" ? "Invite expired" : oneSt === "failed" ? "Invite not sent" : oneSt === "cancelled" ? "Invite cancelled" : `Waiting for @${one}…`) : allNo ? "Nobody joined" : "Waiting for your Buddies…";
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center overflow-x-hidden bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <div className="mt-2 flex w-full"><button onClick={cancel} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
+      <div className="mt-2 flex w-full"><button onClick={cancel} aria-label="Cancel" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button></div>
       <div className="mt-6 scale-75"><LoaderLogo /></div>
       {one && <div className="-mt-2 mb-3"><Avatar name={one} photo={s.real(one)?.profile.avatar_url ?? null} size={72} /></div>}
       <p className="text-center font-display text-2xl font-bold">{title}</p>
@@ -358,7 +358,7 @@ function MockWaiting({ cfg }: { cfg: SessionCfg }) {
   const order = [chosen, ...cfg.invited.filter((n) => n !== chosen)];
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center overflow-x-hidden bg-background px-6 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <div className="mt-2 flex w-full"><button onClick={s.pop} aria-label="Cancel" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button></div>
+      <div className="mt-2 flex w-full"><button onClick={s.pop} aria-label="Cancel" className="press grid h-11 w-11 place-items-center rounded-full glass-btn"><X className="h-5 w-5" /></button></div>
       <div className="mt-6 scale-75"><LoaderLogo /></div>
       <p className="font-display text-2xl font-bold">{joined ? `${chosen} joined` : "Invites sent…"}</p>
       <p className="text-sm text-muted-foreground">{joined ? 1 : 0}/{cfg.invited.length} joined · {cfg.invited.length} {cfg.invited.length === 1 ? "invite" : "invites"}</p>
