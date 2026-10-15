@@ -263,7 +263,8 @@ export function SessionCard({ s: x }: { s: Session }) {
 export function ProfileScreen() {
   const s = useStore();
   const [qr, setQr] = useState(false);
-  const t = s.profileTab;
+  // Downloads stays selected when returning to Freestyler; Producer uses Saved instead.
+  const t = s.mode === "producer" ? Math.min(s.profileTab, 1) : s.profileTab;
   const pubs = s.mySessions.filter((x) => x.visibility !== "private");
   const privs = s.mySessions.filter((x) => x.visibility === "private");
   const allSessions = [...pubs, ...SAVED_SESSIONS];
@@ -273,6 +274,20 @@ export function ProfileScreen() {
   const mins = Math.round(s.mySessions.reduce((a, x) => a + x.secs, 0) / 60);
   const hours = mins >= 60 ? `${Math.floor(mins / 60)} h` : `${mins} min`;
   const P = s.mode === "producer";
+  const profileRef = useRef<HTMLDivElement>(null);
+  const previousMode = useRef(s.mode);
+  useEffect(() => {
+    if (previousMode.current === s.mode) return;
+    previousMode.current = s.mode;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animations = Array.from(profileRef.current?.querySelectorAll<HTMLElement>("[data-profile-mode-content]") ?? []).map((element) =>
+      element.animate(
+        [{ opacity: 0.65, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      ),
+    );
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [s.mode]);
   const [settings, setSettings] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
   const mb = s.myBeats;
@@ -280,7 +295,7 @@ export function ProfileScreen() {
   const pr = mb.map(s.beatRating).filter((r) => r.count);
   const pAvg = pr.reduce((a, r) => a + r.count, 0) ? pr.reduce((a, r) => a + r.avg * r.count, 0) / pr.reduce((a, r) => a + r.count, 0) : 0;
   return (
-    <div className="animate-fade-up">
+    <div ref={profileRef} className="animate-fade-up" data-profile-mode={s.mode}>
       <div className="flex items-center justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
         <ModeSwitch className="mr-auto" />
         <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
@@ -316,11 +331,11 @@ export function ProfileScreen() {
           <div aria-hidden className="h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--primary)_45%,transparent),transparent_60%),radial-gradient(120%_140%_at_100%_0%,color-mix(in_oklab,var(--purple)_50%,transparent),transparent_60%)] md:h-28" />
           <div className="-mt-12 px-5 pb-5 md:px-7">
             <div className="flex items-end gap-4">
-              <div className="shrink-0 rounded-full border-4 border-surface"><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
+              <div data-profile-mode-content className={`shrink-0 rounded-full border-4 border-surface ring-2 transition-[box-shadow] duration-300 motion-reduce:transition-none ${P ? "ring-purple" : "ring-primary"}`}><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
               <div className="min-w-0 flex-1 pb-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <h1 className="min-w-0 truncate font-display text-2xl font-bold leading-tight tracking-tight">{s.me.name}</h1>
-                  {s.me.role && <RoleBadge role={s.me.role} />}
+                  {s.me.role && <span data-profile-mode-content><RoleBadge role={s.mode} /></span>}
                 </div>
                 <p className="truncate text-sm text-muted-foreground">@{s.me.username}</p>
               </div>
@@ -328,7 +343,7 @@ export function ProfileScreen() {
             </div>
             {s.me.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90">{s.me.bio}</p>}
             {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-purple/35 bg-purple/12 px-3 py-1 text-xs font-semibold text-purple-light">{g}</span>)}</div>}
-            <div className="mt-4 grid grid-cols-5 divide-x divide-border rounded-2xl bg-background/60 py-2.5">
+            <div data-profile-mode-content className="mt-4 grid grid-cols-5 divide-x divide-border rounded-2xl bg-background/60 py-2.5">
               {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
               <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
               <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
@@ -339,11 +354,11 @@ export function ProfileScreen() {
         </section>
       </div>
       <div className="mx-auto mt-5 max-w-5xl px-5 md:px-8">
-        <div className="flex gap-1 rounded-full border border-border bg-surface p-1 text-sm font-semibold sm:max-w-md">
+        <div data-profile-mode-content className="flex gap-1 rounded-full border border-border bg-surface p-1 text-sm font-semibold sm:max-w-md">
           {(P ? ["Beats", "Saved"] : ["Posts", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 rounded-full py-2 transition-colors duration-200 ${t === i ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{l}</button>)}
         </div>
       </div>
-      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 [&>p]:col-span-full">
+      <div data-profile-mode-content className="mx-auto grid max-w-5xl grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 [&>p]:col-span-full">
         {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
         {P && t === 1 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
         {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.goTab("rec")} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Record a freestyle</button></div>)}

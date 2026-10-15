@@ -361,7 +361,7 @@ export default function BeatRoomApp() {
     markNotifsRead: (id) => { if (!uid) return; setNotifs((l) => l.map((n) => (!id || n.id === id ? { ...n, read: true } : n))); void markRead(uid, id); },
     beatDist: (b) => { const l = isDbBeat(b) ? dbRatings.get(b.id) ?? [] : []; return [5, 4, 3, 2, 1].map((v) => ({ v, n: l.filter((x) => x === v).length, total: l.length })); },
     beatRating: (b) => { if (isDbBeat(b)) { const l = dbRatings.get(b.id) ?? []; return { avg: l.length ? l.reduce((a, x) => a + x, 0) / l.length : 0, count: l.length }; } const base = baseRating(b.id); const mine = beatRatings.filter((r) => r.beatId === b.id); const count = base.count + mine.length; return { avg: count ? (base.avg * base.count + mine.reduce((a, r) => a + r.value, 0)) / count : 0, count }; },
-    mode, setMode: (m) => { setModeState(m); setStack([]); setTab("home"); try { localStorage.setItem("br_mode", m); } catch { /* */ } toast(m === "producer" ? "Producer mode" : "Freestyler mode"); },
+    mode, setMode: (m) => { setModeState(m); if (tab !== "profile") { setStack([]); setTab("home"); } try { localStorage.setItem("br_mode", m); } catch { /* */ } if (tab !== "profile") toast(m === "producer" ? "Producer mode" : "Freestyler mode"); },
     myBeats: BEATS.filter((b) => isDbBeat(b) && b.producerId === uid),
     publishBeat: async (d, onStage) => {
       if (!uid) return null;

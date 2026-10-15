@@ -1,5 +1,8 @@
 # Beat Room roadmap
 
+## Profile mode switching
+- [ ] Keep the profile open during repeated Freestyler/Producer switches, with a subtle transition; verify both layouts.
+
 - [x] Prototipo base (brief 1)
 - [x] Brief 2: icone PWA/favicon/startup, niente status bar finta, safe area, splash unica ~1s
 - [x] Brief 2: viola secondario, notifiche, Live ora + lista live + live con chat/attesa
