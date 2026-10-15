@@ -35,7 +35,7 @@ export const Route = createFileRoute("/api/public/push")({
         const { count } = await supabaseAdmin.from("notifications").select("id", { count: "exact", head: true }).eq("recipient_id", n.recipient_id).eq("read", false);
         const { data: subs } = await supabaseAdmin.from("push_subscriptions")
           .select("id,endpoint,p256dh,auth").eq("user_id", n.recipient_id).eq("is_active", true);
-        const go = n.type === "beatroom_invite" ? `invite:${n.entity_id}` : !n.entity_id ? "notifs" : n.type === "new_follower" || n.type === "new_buddy" ? `user:${n.entity_id}` : `beat:${n.entity_id}`;
+        const go = n.type === "beatroom_invite" ? `invite:${n.entity_id}` : !n.entity_id ? "notifs" : n.type === "new_follower" || n.type === "new_buddy" || n.type === "invite_declined" ? `user:${n.entity_id}` : `beat:${n.entity_id}`;
         const payload = JSON.stringify({
           notificationId: n.id, type: n.type, title: n.title || "Beat Room", body: n.body,
           url: `/?go=${encodeURIComponent(go)}`, tag: n.id, badgeCount: count ?? 0,
