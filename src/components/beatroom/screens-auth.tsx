@@ -68,7 +68,7 @@ export function AuthScreen() {
       try {
         const r = await startTwoFactor({ data: { email: email.trim(), password: pw } });
         if (!r.ok) setErr(r.error);
-        else { setCode(""); setExpires(Date.now() + 120_000); setMode("code"); }
+        else { setIsSignup(false); setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); setMode("code"); }
       } catch { setErr("Couldn't sign in. Try again."); }
     }
     setBusy(false);
@@ -96,8 +96,8 @@ export function AuthScreen() {
         <p className="mt-2 text-sm text-muted-foreground">{mode === "up" ? "Create your account and start freestyling with anyone, anywhere." : "Welcome back. Sign in to your Beat Room."}</p>
         {mode === "code" ? (
           <div className="mt-8">
-            <p className="font-display text-xl font-bold">Enter your code</p>
-            <p className="mt-1 text-sm text-muted-foreground">We sent a 6-digit code to <span className="text-foreground">{email}</span>.</p>
+            <p className="font-display text-xl font-bold">Enter the 6-digit code</p>
+            <p className="mt-1 text-sm text-muted-foreground">We just emailed a 6-digit code to <span className="text-foreground">{email}</span>. Open the email and type the code here.</p>
             <input value={code} inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} placeholder="••••••"
               onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) verify(v); }}
               onKeyDown={(e) => e.key === "Enter" && verify()}
