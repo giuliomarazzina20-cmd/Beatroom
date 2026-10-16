@@ -6,7 +6,6 @@ import { GENRES } from "./data";
 import type { Me } from "./store";
 import type { Role } from "./social";
 import { Logo, fileToDataUrl, validUsername } from "./ui";
-import { startTwoFactor, resendTwoFactor } from "@/lib/twofa.functions";
 
 const input = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-base outline-none focus:border-purple";
 const label = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
@@ -48,7 +47,7 @@ export function AuthScreen() {
     try {
       const r = isSignup
         ? await supabase.auth.resend({ type: "signup", email: email.trim() }).then(({ error }) => error ? { ok: false as const, error: "Wait a moment before requesting a new code." } : { ok: true as const })
-        : await resendTwoFactor({ data: { email: email.trim() } });
+        : { ok: false as const, error: "Couldn't send the code." };
       if (!r.ok) setErr(r.error); else { setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); }
     } catch { setErr("Couldn't send the code. Try again."); }
     setBusy(false);
