@@ -1,3 +1,4 @@
+import { supabase } from "@/integrations/supabase/client";
 import { recordingUrl } from "./recorder";
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
@@ -118,6 +119,17 @@ function RealProfile({ name }: { name: string }) {
   const on = s.following.has(name);
   const isBuddy = s.buddies.some((b) => b.name === name);
   const followsMe = s.myFollowers.includes(name);
+  const [fs, setFs] = useState<{ mins: number; n: number } | null>(null);
+  useEffect(() => {
+    let off = false;
+    supabase.from("freestyles").select("secs").eq("user_id", p.id).then(({ data }) => {
+      if (off || !data) return;
+      const secs = data.reduce((a, r) => a + ((r as { secs: number }).secs ?? 0), 0);
+      setFs({ mins: Math.round(secs / 60), n: data.length });
+    });
+    return () => { off = true; };
+  }, [p.id]);
+  const fsLabel = fs ? (fs.mins >= 60 ? `${Math.floor(fs.mins / 60)} h` : `${fs.mins} min`) : "…";
   return (
     <Screen onBack={s.pop}>
       <div className="flex flex-col items-center px-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_220px] lg:items-center lg:gap-8">
@@ -132,7 +144,7 @@ function RealProfile({ name }: { name: string }) {
           </div>
         </div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={r.followers.length} l="Followers" /><Stat v={r.following.length} l="Following" /><Stat v={r.buddies.length} l="Buddy" />
+          <Stat v={r.followers.length} l="Followers" /><Stat v={r.following.length} l="Following" /><Stat v={r.buddies.length} l="Buddy" /><Stat v={fsLabel} l="Freestyle" red /><Stat v={fs?.n ?? "…"} l="Sessions" />
         </div>
         <div className="mt-4 flex w-full flex-col gap-2">
           <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>

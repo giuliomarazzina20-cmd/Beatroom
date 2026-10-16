@@ -74,15 +74,17 @@ export function Chip({ children, purple }: { children: ReactNode; purple?: boole
 
 export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
   return (
-    <div className="no-scrollbar absolute inset-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y bg-background safe-top animate-fade-up">
+    <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top animate-fade-up">
       <div className="flex items-center justify-between px-3 py-2">
         <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
-      <div className="mx-auto w-full max-w-6xl md:px-4">
-      {title && <h1 className="px-5 pt-2 font-display text-3xl font-bold tracking-tight">{title}</h1>}
-      {sub && <p className="px-5 pt-1 text-sm text-muted-foreground">{sub}</p>}
-      {children}
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y">
+        <div className="mx-auto w-full max-w-6xl md:px-4">
+        {title && <h1 className="px-5 pt-2 font-display text-3xl font-bold tracking-tight">{title}</h1>}
+        {sub && <p className="px-5 pt-1 text-sm text-muted-foreground">{sub}</p>}
+        {children}
+        </div>
       </div>
     </div>
   );
