@@ -61,15 +61,11 @@ export function AuthScreen() {
     if (pw.length < 6) return setErr("Password must be at least 6 characters");
     setBusy(true);
     if (mode === "up") {
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password: pw, options: { emailRedirectTo: window.location.origin } });
+      const { error } = await supabase.auth.signUp({ email: email.trim(), password: pw, options: { emailRedirectTo: window.location.origin } });
       if (error) setErr(/registered|exists/i.test(error.message) ? "This email already has an account. Sign in." : error.message);
-      else if (!data.session) { setIsSignup(true); setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); setMode("code"); }
     } else {
-      try {
-        const r = await startTwoFactor({ data: { email: email.trim(), password: pw } });
-        if (!r.ok) setErr(r.error);
-        else { setIsSignup(false); setCode(""); setExpires(Date.now() + 120_000); setNow(Date.now()); setMode("code"); }
-      } catch { setErr("Couldn't sign in. Try again."); }
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
+      if (error) setErr("Wrong email or password");
     }
     setBusy(false);
   };
