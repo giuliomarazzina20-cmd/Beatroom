@@ -1,5 +1,4 @@
-/// <reference types="bun" />
-import { test, expect } from "bun:test";
+import { test, expect } from "vitest";
 import { switchCameraStream } from "./camera-switch";
 
 function stream(id: string) {

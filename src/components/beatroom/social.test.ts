@@ -1,6 +1,5 @@
-/// <reference types="bun" />
-import { test, expect, mock } from "bun:test";
-mock.module("@/integrations/supabase/client", () => ({ supabase: {} }));
+import { test, expect, vi } from "vitest";
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 const { countsFor } = await import("./social");
 
 test("relationship counts deduplicate users and Buddy stays mutual follow", () => {
