@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Three targeted improvements
+- [ ] Real camera flip without restarting calls or microphone.
+- [ ] Interactive Followers/Following/Buddies on both profile types using the existing graph.
+- [ ] Edit Profile iOS-safe fields and keyboard layout; verify signed-in flows.
+
 ## Profile mode switching
 - [x] Keep the profile open during repeated Freestyler/Producer switches, with a subtle transition; verified 8 consecutive switches on mobile and desktop with the signed-in profile.
 
