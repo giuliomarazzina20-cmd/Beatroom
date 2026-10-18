@@ -30,11 +30,12 @@ function FollowBtn({ name }: { name: string }) {
 function UserRow({ name, info, producer }: { name: string; info: string; producer?: boolean }) {
   const s = useStore();
   const r = s.real(name);
+  const own = name === s.me.username;
   return (
     <div className="flex w-full items-center gap-3 py-2.5 text-left">
       <Button variant="ghost" onClick={() => s.push(producer || r?.profile.role === "producer" ? { k: "producer", name } : { k: "user", name })} className="h-auto min-w-0 flex-1 justify-start gap-3 p-0 text-left">
-      <Avatar name={r?.profile.display_name ?? name} photo={r?.profile.avatar_url ?? null} />
-      <div className="min-w-0 flex-1"><p className="truncate font-semibold">{producer || r ? "@" + name : name}</p><p className="truncate text-xs text-muted-foreground">{info}</p></div>
+      <Avatar name={own ? s.me.name : r?.profile.display_name ?? name} photo={own ? s.me.photo : r?.profile.avatar_url ?? null} />
+      <div className="min-w-0 flex-1"><p className="truncate font-semibold">{producer || r || own ? "@" + name : name}</p><p className="truncate text-xs text-muted-foreground">{info}</p></div>
       </Button>
       {name !== s.me.username && <FollowBtn name={name} />}
     </div>
@@ -432,7 +433,7 @@ export function QrModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies"; name?: string }) {
+export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies"; name?: string | undefined }) {
   const s = useStore();
   const owner = name ? s.real(name) : null;
   const list = [...new Set(name ? owner?.[mode] ?? [] : mode === "followers" ? s.myFollowers : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name))];
