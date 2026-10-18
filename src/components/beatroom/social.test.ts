@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 import { test, expect, mock } from "bun:test";
 mock.module("@/integrations/supabase/client", () => ({ supabase: {} }));
 const { countsFor } = await import("./social");
