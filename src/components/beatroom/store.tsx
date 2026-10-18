@@ -28,7 +28,7 @@ export type Scr =
   | { k: "user"; name: string }
   | { k: "producer"; name: string }
   | { k: "edit" }
-  | { k: "follows"; mode: "followers" | "following" | "buddies" }
+  | { k: "follows"; mode: "followers" | "following" | "buddies"; name?: string }
   | { k: "session"; s: Session }
   | { k: "room" }
   | { k: "buddies" }

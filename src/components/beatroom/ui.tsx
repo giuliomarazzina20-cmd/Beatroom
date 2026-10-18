@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Bookmark, ChevronLeft, Download, Loader2, Play, Pause, Check } from "lucide-react";
 import logo from "@/assets/beatroom-logo.png";
 import { BEATS, type Beat } from "./data";
@@ -72,14 +72,40 @@ export function Chip({ children, purple }: { children: ReactNode; purple?: boole
   return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${purple ? "bg-purple/20 text-purple-light" : "bg-surface-2 text-muted-foreground"}`}>{children}</span>;
 }
 
-export function Screen({ title, onBack, children, right, sub }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string }) {
-  return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top animate-fade-up">
+export function Screen({ title, onBack, children, right, sub, keyboardSafe = false }: { title?: string; onBack: () => void; children: ReactNode; right?: ReactNode; sub?: string; keyboardSafe?: boolean }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!keyboardSafe) return;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const el = frame.current;
+      // Leave pinch-to-zoom alone; only follow the keyboard-sized viewport.
+      if (!el || viewport.scale !== 1) return;
+      el.style.height = `${viewport.height}px`;
+      el.style.top = `${viewport.offsetTop}px`;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && el.contains(active) && active.matches("input, textarea")) {
+        requestAnimationFrame(() => {
+          const bounds = scroll.current?.getBoundingClientRect();
+          const field = active.getBoundingClientRect();
+          if (bounds && scroll.current && field.bottom > bounds.bottom - 16) scroll.current.scrollTop += field.bottom - bounds.bottom + 16;
+        });
+      }
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => { viewport.removeEventListener("resize", update); viewport.removeEventListener("scroll", update); };
+  }, [keyboardSafe]);
+  const content = (
+    <div ref={frame} className={`${keyboardSafe ? "fixed inset-x-0 top-0 h-dvh z-40 overflow-x-hidden" : "absolute inset-0 z-20 animate-fade-up"} flex flex-col bg-background safe-top`}>
       <div className="flex items-center justify-between px-3 py-2">
         <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y">
+      <div ref={scroll} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y">
         <div className="mx-auto w-full max-w-6xl md:px-4">
         {title && <h1 className="px-5 pt-2 font-display text-3xl font-bold tracking-tight">{title}</h1>}
         {sub && <p className="px-5 pt-1 text-sm text-muted-foreground">{sub}</p>}
@@ -88,6 +114,7 @@ export function Screen({ title, onBack, children, right, sub }: { title?: string
       </div>
     </div>
   );
+  return keyboardSafe ? <Overlay>{content}</Overlay> : content;
 }
 
 export function useIsDesktop() {

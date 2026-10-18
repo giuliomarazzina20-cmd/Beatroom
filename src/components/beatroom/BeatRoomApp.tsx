@@ -454,7 +454,7 @@ export default function BeatRoomApp() {
       case "user": return <UserProfile name={s.name} />;
       case "producer": return <ProducerProfile name={s.name} />;
       case "edit": return <EditProfile />;
-      case "follows": return <FollowsScreen mode={s.mode} />;
+      case "follows": return <FollowsScreen mode={s.mode} name={s.name} />;
       case "session": return <SessionPlayer s={s.s} />;
       case "room": return <RoomChooser />;
       case "buddies": return <BuddiesScreen />;

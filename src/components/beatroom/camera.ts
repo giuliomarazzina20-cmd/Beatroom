@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { switchCameraStream, type Facing } from "./camera-switch";
 
 /** Why the camera could not start — each case gets its own message. */
 export type CamError = "unsupported" | "insecure" | "denied" | "notfound" | "busy" | "unknown";
@@ -36,7 +37,32 @@ export function useCamera(on: boolean) {
   const [error, setError] = useState<CamError | null>(null);
   const [nonce, setNonce] = useState(0);
   const cur = useRef<MediaStream | null>(null);
+  const generation = useRef(0);
+  const facingRef = useRef<Facing>("user");
+  const [facing, setFacing] = useState<Facing>("user");
+  const [switching, setSwitching] = useState(false);
+  const switchBusy = useRef(false);
+  const flip = async () => {
+    const previous = cur.current;
+    if (!on || !previous || switchBusy.current) return false;
+    switchBusy.current = true; setSwitching(true);
+    const request = generation.current;
+    try {
+      const result = await switchCameraStream(previous, facingRef.current, navigator.mediaDevices);
+      if (generation.current !== request) { result.stream.getTracks().forEach((t) => t.stop()); return false; }
+      cur.current = result.stream;
+      facingRef.current = result.facing; setFacing(result.facing);
+      setStream(result.stream); setError(null);
+      // Give existing WebRTC replaceTrack effects time to attach the new track.
+      window.setTimeout(() => previous.getTracks().forEach((t) => t.stop()), 500);
+      return result.switched;
+    } catch (e) {
+      if (generation.current === request && previous.getVideoTracks().every((t) => t.readyState === "ended")) { setStream(null); setError(classify(e)); }
+      return false;
+    } finally { switchBusy.current = false; setSwitching(false); }
+  };
   useEffect(() => {
+    generation.current += 1;
     if (!on) return;
     let alive = true;
     setError(null);
@@ -45,7 +71,7 @@ export function useCamera(on: boolean) {
     (async () => {
       let st: MediaStream | null = null;
       try {
-        st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } });
+        st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facingRef.current, width: { ideal: 1280 }, height: { ideal: 720 } } });
       } catch (e) {
         // Retry with the loosest constraints before giving up (some devices reject facingMode/size)
         const k = classify(e);
@@ -54,14 +80,17 @@ export function useCamera(on: boolean) {
       }
       if (!alive) { st.getTracks().forEach((t) => t.stop()); return; }
       cur.current = st; setStream(st);
+      const actual = st.getVideoTracks()[0]?.getSettings().facingMode;
+      if (actual === "user" || actual === "environment") { facingRef.current = actual; setFacing(actual); }
     })();
     return () => {
       alive = false;
+      generation.current += 1;
       cur.current?.getTracks().forEach((t) => t.stop());
       cur.current = null; setStream(null);
     };
   }, [on, nonce]);
-  return { stream, error, retry: () => setNonce((n) => n + 1) };
+  return { stream, error, facing, switching, flip, retry: () => setNonce((n) => n + 1) };
 }
 
 /** Live microphone for real rooms. Opened once while `on`, stopped on leave. Mute = track.enabled. */

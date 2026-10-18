@@ -28,8 +28,8 @@ export async function loadSocial(): Promise<{ profiles: Profile[]; follows: Foll
 }
 
 export function countsFor(id: string, follows: Follow[]) {
-  const followers = follows.filter((f) => f.following_id === id).map((f) => f.follower_id);
-  const following = follows.filter((f) => f.follower_id === id).map((f) => f.following_id);
+  const followers = [...new Set(follows.filter((f) => f.following_id === id).map((f) => f.follower_id))];
+  const following = [...new Set(follows.filter((f) => f.follower_id === id).map((f) => f.following_id))];
   const buddies = following.filter((x) => followers.includes(x));
   return { followers, following, buddies };
 }

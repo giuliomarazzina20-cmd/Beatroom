@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
@@ -499,7 +500,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const hostLabel = isBeatHost ? "You control the beat" : `@${beatHost} controls the beat`;
   const feed = (i: number) => {
     if (i === 0) {
-      if (cam.stream) return <VideoEl stream={cam.stream} mirror />;
+      if (cam.stream) return <VideoEl stream={cam.stream} mirror={cam.facing === "user"} />;
     } else {
       if (!cfg.room) return <Silhouette />;
       const pr = rtc.peers[ps[i]!];
@@ -643,7 +644,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       </button>
       <div className="flex items-start justify-around px-4 pt-1 safe-bottom lg:justify-center lg:gap-8 lg:pb-2">
         <Ctl on={muted} label="Microphone" onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</Ctl>
-        <Ctl on={video} label="Video" onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</Ctl>
+        <div className="relative">
+          <Ctl on={video} label="Video" onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</Ctl>
+          {cfg.room && <Button variant="secondary" size="icon" aria-label="Switch camera" title="Switch camera" disabled={!video || !cam.stream || cam.switching} onClick={async () => { if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }} className="absolute -right-2 -top-2 h-8 w-8 rounded-full border border-border bg-surface text-foreground"> <SwitchCamera className={cam.switching ? "animate-pulse" : ""} /> </Button>}
+        </div>
         {cfg.room && <div className="flex flex-col items-center gap-1"><button onClick={() => void toggleRec()} aria-label={rec === "on" ? "Stop recording" : "Record"} className={`press grid h-14 w-14 place-items-center rounded-full transition ${rec === "on" ? "bg-primary text-primary-foreground" : "bg-surface-2"}`}>{rec === "on" ? <Square className="h-5 w-5" fill="currentColor" /> : <Circle className={`h-5 w-5 ${rec === "asking" ? "animate-pulse" : ""} text-primary`} fill="currentColor" />}</button><span className="text-[11px] text-muted-foreground">{rec === "asking" ? "Asking…" : rec === "on" ? "Stop" : "Record"}</span></div>}
         <Ctl on={desk ? side : panel} label="Beat" onClick={() => (desk ? setSide((x) => !x) : setPanel(true))}><Music2 /></Ctl>
         <div className="flex flex-col items-center gap-1"><button onClick={() => setExit(true)} aria-label="Leave" className="press glow-red grid h-14 w-14 place-items-center rounded-full bg-primary"><LogOut /></button><span className="text-[11px] text-muted-foreground">Leave</span></div>

@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Three targeted improvements
+- [x] Real camera flip without restarting calls or microphone; helper tests pass, physical front/rear call check needs user’s phone.
+- [x] Interactive Followers/Following/Buddies on both profile types using the existing graph; signed-in list/profile/back flows verified.
+- [x] Edit Profile iOS-safe fields and keyboard layout; signed-in editing/save verified at 390px, physical iPhone keyboard check remains.
+
 ## Profile mode switching
 - [x] Keep the profile open during repeated Freestyler/Producer switches, with a subtle transition; verified 8 consecutive switches on mobile and desktop with the signed-in profile.
 

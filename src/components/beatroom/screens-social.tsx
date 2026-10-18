@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2 } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
+import { Button } from "@/components/ui/button";
 import { ROLE_LABEL, type Role } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
@@ -29,12 +30,15 @@ function FollowBtn({ name }: { name: string }) {
 function UserRow({ name, info, producer }: { name: string; info: string; producer?: boolean }) {
   const s = useStore();
   const r = s.real(name);
+  const own = name === s.me.username;
   return (
-    <button onClick={() => s.push(producer ? { k: "producer", name } : { k: "user", name })} className="flex w-full items-center gap-3 py-2.5 text-left">
-      <Avatar name={r?.profile.display_name ?? name} photo={r?.profile.avatar_url ?? null} />
-      <div className="min-w-0 flex-1"><p className="truncate font-semibold">{producer || r ? "@" + name : name}</p><p className="truncate text-xs text-muted-foreground">{info}</p></div>
-      <FollowBtn name={name} />
-    </button>
+    <div className="flex w-full items-center gap-3 py-2.5 text-left">
+      <Button variant="ghost" onClick={() => s.push(producer || r?.profile.role === "producer" ? { k: "producer", name } : { k: "user", name })} className="h-auto min-w-0 flex-1 justify-start gap-3 p-0 text-left">
+      <Avatar name={own ? s.me.name : r?.profile.display_name ?? name} photo={own ? s.me.photo : r?.profile.avatar_url ?? null} />
+      <div className="min-w-0 flex-1"><p className="truncate font-semibold">{producer || r || own ? "@" + name : name}</p><p className="truncate text-xs text-muted-foreground">{info}</p></div>
+      </Button>
+      {name !== s.me.username && <FollowBtn name={name} />}
+    </div>
   );
 }
 
@@ -114,13 +118,14 @@ function RoleBadge({ role }: { role: Role }) {
 /** Profile of a real Beat Room account */
 function RealProfile({ name }: { name: string }) {
   const s = useStore();
-  const r = s.real(name)!;
-  const p = r.profile;
+  const r = s.real(name);
+  const p = r?.profile;
   const on = s.following.has(name);
   const isBuddy = s.buddies.some((b) => b.name === name);
   const followsMe = s.myFollowers.includes(name);
   const [fs, setFs] = useState<{ mins: number; n: number } | null>(null);
   useEffect(() => {
+    if (!p) return;
     let off = false;
     supabase.from("freestyles").select("secs").eq("user_id", p.id).then(({ data }) => {
       if (off || !data) return;
@@ -128,8 +133,9 @@ function RealProfile({ name }: { name: string }) {
       setFs({ mins: Math.round(secs / 60), n: data.length });
     });
     return () => { off = true; };
-  }, [p.id]);
+  }, [p?.id]);
   const fsLabel = fs ? (fs.mins >= 60 ? `${Math.floor(fs.mins / 60)} h` : `${fs.mins} min`) : "…";
+  if (!r || !p) return null;
   return (
     <Screen onBack={s.pop}>
       <div className="flex flex-col items-center px-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_220px] lg:items-center lg:gap-8">
@@ -144,7 +150,7 @@ function RealProfile({ name }: { name: string }) {
           </div>
         </div>
         <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={r.followers.length} l="Followers" /><Stat v={r.following.length} l="Following" /><Stat v={r.buddies.length} l="Buddy" /><Stat v={fsLabel} l="Freestyle" red /><Stat v={fs?.n ?? "…"} l="Sessions" />
+          <Stat v={r.followers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} /><Stat v={r.following.length} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} /><Stat v={r.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} /><Stat v={fsLabel} l="Freestyle" red /><Stat v={fs?.n ?? "…"} l="Sessions" />
         </div>
         <div className="mt-4 flex w-full flex-col gap-2">
           <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
@@ -165,6 +171,7 @@ function RealProfile({ name }: { name: string }) {
 
 export function UserProfile({ name }: { name: string }) {
   const s = useStore();
+  if (name === s.me.username) return <Screen onBack={s.pop}><ProfileScreen /></Screen>;
   if (s.real(name)) return <RealProfile name={name} />;
   return <MockUserProfile name={name} />;
 }
@@ -355,11 +362,12 @@ export function ProfileScreen() {
             </div>
             {s.me.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90">{s.me.bio}</p>}
             {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-purple/35 bg-purple/12 px-3 py-1 text-xs font-semibold text-purple-light">{g}</span>)}</div>}
-            <div data-profile-mode-content className="mt-4 grid grid-cols-5 divide-x divide-border rounded-2xl bg-background/60 py-2.5">
+            <div data-profile-mode-content className={`mt-4 grid ${P ? "grid-cols-6" : "grid-cols-5"} divide-x divide-border rounded-2xl bg-background/60 py-2.5`}>
               {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
               <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
               <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
-              {P ? <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" /> : <Stat v={s.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />}
+              <Stat v={new Set(s.buddies.map((b) => b.name)).size} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
+              {P && <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" />}
             </div>
             <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold sm:hidden">Edit profile</button>
           </div>
@@ -425,14 +433,16 @@ export function QrModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function FollowsScreen({ mode }: { mode: "followers" | "following" | "buddies" }) {
+export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies"; name?: string | undefined }) {
   const s = useStore();
-  const list = mode === "followers" ? [...s.myFollowers] : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name);
-  const sub = mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
+  const owner = name ? s.real(name) : null;
+  const list = [...new Set(name ? owner?.[mode] ?? [] : mode === "followers" ? s.myFollowers : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name))];
+  const sub = name ? `@${name}` : mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
   return (
-    <Screen onBack={s.pop} title={mode === "followers" ? "Followers" : mode === "following" ? "Following" : "Buddy"} sub={sub}>
+    <Screen onBack={s.pop} title={mode === "followers" ? "Followers" : mode === "following" ? "Following" : "Buddies"} sub={sub}>
       <div className="px-5 pb-10 pt-3 md:grid md:grid-cols-2 md:gap-x-8">
-        {list.map((n) => { const r = s.real(n); if (r) return <UserRow key={n} name={n} info={ROLE_LABEL[r.profile.role]} />; const isP = PRODUCERS.some((p) => p.name === n); const u = userByName(n); return <UserRow key={n} name={n} producer={isP} info={isP ? "Producer" : `${u.genres[0]} · ${u.city}`} />; })}
+        {!list.length && <p className="py-6 text-sm text-muted-foreground">No {mode} yet.</p>}
+        {list.map((n) => { const r = s.real(n); if (r) return <UserRow key={n} name={n} info={`${ROLE_LABEL[r.profile.role]}${s.buddies.some((b) => b.name === n) ? " · Buddy" : ""}`} />; if (n === s.me.username) return <UserRow key={n} name={n} info={ROLE_LABEL[s.me.role ?? "freestyler"]} />; const isP = PRODUCERS.some((p) => p.name === n); const u = userByName(n); return <UserRow key={n} name={n} producer={isP} info={isP ? "Producer" : `${u.genres[0]} · ${u.city}`} />; })}
       </div>
     </Screen>
   );
@@ -444,17 +454,17 @@ export function EditProfile() {
   const field = (label: string, key: "name" | "username" | "bio" | "instagram", area?: boolean) => (
     <label className="block">
       <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{label}</span>
-      {area ? <textarea value={m[key]} onChange={(e) => setM({ ...m, [key]: e.target.value })} rows={3} className="mt-1 w-full resize-none rounded-2xl bg-surface px-4 py-3 text-sm outline-none" />
-        : <input value={m[key]} onChange={(e) => setM({ ...m, [key]: e.target.value })} className="mt-1 w-full rounded-2xl bg-surface px-4 py-3 text-sm outline-none" />}
+      {area ? <textarea value={m[key]} onChange={(e) => setM({ ...m, [key]: e.target.value })} rows={3} className="mt-1 w-full min-w-0 max-w-full resize-none rounded-2xl bg-surface px-4 py-3 text-base outline-none" />
+        : <input value={m[key]} onChange={(e) => setM({ ...m, [key]: e.target.value })} className="mt-1 w-full min-w-0 max-w-full rounded-2xl bg-surface px-4 py-3 text-base outline-none" />}
     </label>
   );
   return (
-    <Screen onBack={s.pop} title="Edit profile" right={<button onClick={async () => { const e = validUsername(m.username) ?? (!m.name.trim() ? "Enter a name" : null); if (e) { s.toast(e); return; } if (await s.setMe({ ...m, name: m.name.trim() })) { s.toast("Profile updated"); s.pop(); } }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Save</button>}>
+    <Screen keyboardSafe onBack={s.pop} title="Edit profile" right={<button onClick={async () => { const e = validUsername(m.username) ?? (!m.name.trim() ? "Enter a name" : null); if (e) { s.toast(e); return; } if (await s.setMe({ ...m, name: m.name.trim() })) { s.toast("Profile updated"); s.pop(); } }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Save</button>}>
       <div className="space-y-4 px-5 pb-40 pt-4">
         <AvatarPicker photo={m.photo} name={m.name} onPick={(photo) => setM((x) => ({ ...x, photo }))} />
         {field("Name", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
         <label className="block"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">City</span>
-          <input value={m.city ?? ""} onChange={(e) => setM({ ...m, city: e.target.value })} className="mt-1 w-full rounded-2xl bg-surface px-4 py-3 text-sm outline-none" /></label>
+          <input value={m.city ?? ""} onChange={(e) => setM({ ...m, city: e.target.value })} className="mt-1 w-full min-w-0 max-w-full rounded-2xl bg-surface px-4 py-3 text-base outline-none" /></label>
         <div><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">I use Beat Room as</span><RolePicker value={m.role ?? "freestyler"} onChange={(role) => setM({ ...m, role })} /></div>
         <div>
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Favorite genres</span>
