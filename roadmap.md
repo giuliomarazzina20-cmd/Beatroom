@@ -1,8 +1,8 @@
 # Beat Room roadmap
 
 ## Simon test call
-- [ ] Add an isolated auto-answering Simon bot to Random, reusing call controls and recording/save flow.
-- [ ] Verify automatic entry, controls, recording and exit with no real bot invites or public room.
+- [x] Add an isolated auto-answering Simon bot to Random, reusing call controls and recording/save flow.
+- [x] Authenticated browser verification: automatic entry, microphone controls, beat pause/resume, real local recording, discard and Home; no bot invites or social actions. Existing recording upload/save reused; Simon cannot verify a real friend's media or network connection.
 
 ## Active call refinement
 - [x] Improve single-tap reliability, stable controls/video, lightweight glass and 56/72/56px main targets without redesigning the call.

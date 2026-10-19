@@ -261,7 +261,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
           <div className="animate-pulse-ring rounded-full"><Avatar name={found} photo={prof?.avatar_url ?? null} size={128} active /></div>
           <p className="font-display text-3xl font-bold">{prof?.display_name ?? found}</p>
           <p className="text-sm text-muted-foreground">{found === SIMON_NAME ? "Bot · camera off · microphone off" : `@${found}`}</p>
-          <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Wave playing bars={4} tall={12} />Entering Beat Room…</p>
+          <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Wave playing bars={4} tall={12} />Entering Beat Room…</div>
         </div>
       )}
     </div>
