@@ -25,9 +25,10 @@ export function RecScreen() {
   const take = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
   const [save, setSave] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const sid = useRef("");
+  const camRef = useRef(cam.stream); camRef.current = cam.stream;
   useEffect(() => {
     if (phase !== "rec" || !mic.stream || recRef.current) return;
-    void startRecording(beat && isDbBeat(beat) ? s.beatEl() : null, [mic.stream]).then((r) => { recRef.current = r; }).catch((e) => { s.toast(e instanceof Error ? e.message : "Recording couldn't start"); setPhase("setup"); });
+    void startRecording(beat && isDbBeat(beat) ? s.beatEl() : null, [mic.stream], video ? { tiles: () => [{ stream: camRef.current, name: s.me.username, mirror: cam.facing === "user" }] } : undefined).then((r) => { recRef.current = r; }).catch((e) => { s.toast(e instanceof Error ? e.message : "Recording couldn't start"); setPhase("setup"); });
   }, [phase, mic.stream]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mic.error && phase === "rec") { s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); setPhase("setup"); s.stop(); } }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { void recRef.current?.stop(); }, []);

@@ -208,9 +208,9 @@ export default function BeatRoomApp() {
       supabase.from("beat_ratings").select("beat_id,rating").limit(10000),
       supabase.from("saved_beats").select("beat_key").eq("user_id", id),
       loadNotifications(id),
-      supabase.from("freestyles").select("id,title,participants,beat_key,secs,visibility,created_at,audio_path").eq("user_id", id).order("created_at", { ascending: false }).limit(500),
+      supabase.from("freestyles").select("id,title,participants,beat_key,secs,visibility,created_at,audio_path,audio_mime").eq("user_id", id).order("created_at", { ascending: false }).limit(500),
     ]);
-    if (fs.data) setMySessions(fs.data.map((x) => ({ id: x.id, title: x.title, participants: x.participants, beat: x.beat_key, secs: x.secs, date: new Date(x.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), visibility: x.visibility as "public" | "private", audioPath: x.audio_path })));
+    if (fs.data) setMySessions(fs.data.map((x) => ({ id: x.id, title: x.title, participants: x.participants, beat: x.beat_key, secs: x.secs, date: new Date(x.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), visibility: x.visibility as "public" | "private", audioPath: x.audio_path, mime: x.audio_mime })));
     const m = new Map<string, number[]>();
     for (const x of rt.data ?? []) { const k = "db:" + x.beat_id; m.set(k, [...(m.get(k) ?? []), x.rating]); }
     setDbRatings(m); setNotifs(nt);
@@ -423,7 +423,7 @@ export default function BeatRoomApp() {
       if (!uid) return false;
       const { error } = await supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public", ...(au ? { audio_path: au.path, audio_mime: au.mime, participant_ids: au.participantIds } : {}) });
       if (error) { console.error("[freestyles]", error); return false; }
-      const y = { ...x, audioPath: au?.path ?? x.audioPath ?? null };
+      const y = { ...x, audioPath: au?.path ?? x.audioPath ?? null, mime: au?.mime ?? x.mime ?? null };
       setMySessions((l) => [y, ...l.filter((z) => z.id !== x.id)]);
       return true;
     },

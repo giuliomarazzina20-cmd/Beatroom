@@ -3,27 +3,29 @@ import { supabase } from "@/integrations/supabase/client";
 export const REC_BUCKET = "freestyle-audio";
 
 /**
- * Real session recorder: mixes the shared beat <audio>, my mic and every remote voice
- * into one track with WebAudio + MediaRecorder. The beat element is routed through the
- * context once (and kept routed to the speakers) so it is mixed in exactly once.
+ * Real session recorder. Everything is mixed on the recording device with WebAudio and
+ * captured by one MediaRecorder:
+ *  - the beat is decoded once into an AudioBuffer and scheduled as a continuous source that
+ *    follows the shared player (play/pause/seek/beat change) — it never depends on the
+ *    player's network buffering, so stalls can't punch holes into the file;
+ *  - every voice gets a high-pass, auto-gain (balances different mics) and a gentle compressor;
+ *  - the beat sits at ~22% and ducks further while someone raps;
+ *  - optional video: the participants are composited split-screen on a canvas.
  */
 let ctx: AudioContext | null = null;
 const elSources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
 
 function context() {
-  if (!ctx) ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+  if (!ctx) {
+    ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+  }
   return ctx;
 }
 
 /** iPhone/iPad suspend WebAudio when the screen locks, so there the beat stays on the native player. */
 export const isIOS = () => typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
-/**
- * Beat mastering chain (routed once per element): gentle make-up gain into a fast,
- * transparent peak limiter so beats sound louder and even without clipping.
- * gain 1.4 (~+3 dB) → limiter at -1.5 dBFS (ratio 20, hard knee). Returns the raw source
- * so the recorder can mix the beat pre-limiter.
- */
+/** Speaker playback chain for the shared beat player (desktop/Android): make-up gain into a limiter. */
 export function beatChain(el: HTMLMediaElement): MediaElementAudioSourceNode {
   const ac = context();
   let src = elSources.get(el);
@@ -36,88 +38,209 @@ export function beatChain(el: HTMLMediaElement): MediaElementAudioSourceNode {
   elSources.set(el, src);
   return src;
 }
-/** Desktop/Android: route the beat through the mastering chain and wake the audio engine. */
 export function enhanceBeat(el: HTMLMediaElement | null) {
   if (!el || isIOS()) return;
   try { beatChain(el); const ac = context(); if (ac.state !== "running") void ac.resume(); } catch (e) { console.warn("[audio] enhance", e); }
 }
 
-export function recMime(): string {
-  const c = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/aac"];
+/** Mix levels (initial control values; voices are auto-gained on top). */
+export const MIX = { voice: 1, beat: 0.22, beatDucked: 0.12 } as const;
+
+const AUDIO_TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4;codecs=aac", "audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
+const VIDEO_TYPES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"];
+/** Picks a container every player can open (never MP4+Opus, which Safari can't play). */
+export function recMime(video = false): string {
   if (typeof MediaRecorder === "undefined") return "";
-  return c.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+  return (video ? VIDEO_TYPES : AUDIO_TYPES).find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
 }
-export const extFor = (mime: string) => (mime.includes("mp4") || mime.includes("aac") ? "m4a" : "webm");
+export const isVideoMime = (m?: string | null) => !!m && m.startsWith("video/");
+export const extFor = (mime: string) => (mime.includes("mp4") || mime.includes("aac") ? (isVideoMime(mime) ? "mp4" : "m4a") : "webm");
 
-export type Rec = { addStream: (s: MediaStream) => void; stop: () => Promise<{ blob: Blob; mime: string; secs: number } | null> };
+export type Tile = { stream: MediaStream | null; name: string; mirror?: boolean };
+export type RecResult = { blob: Blob; mime: string; secs: number };
+export type Rec = { addStream: (s: MediaStream) => void; stop: () => Promise<RecResult | null> };
 
-export async function startRecording(beatEl: HTMLAudioElement | null, streams: (MediaStream | null)[]): Promise<Rec> {
+/* ---------- continuous beat feed ---------- */
+const bufCache = new Map<string, Promise<AudioBuffer | null>>();
+function decode(url: string): Promise<AudioBuffer | null> {
+  const key = url.split("?")[0] ?? url;
+  let p = bufCache.get(key);
+  if (!p) {
+    p = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((ab) => new Promise<AudioBuffer>((res, rej) => context().decodeAudioData(ab, res, rej)))
+      .catch((e) => { console.warn("[rec] beat decode failed, using live player", e); bufCache.delete(key); return null; });
+    bufCache.set(key, p);
+    if (bufCache.size > 3) bufCache.delete(bufCache.keys().next().value as string);
+  }
+  return p;
+}
+
+function beatFeed(el: HTMLMediaElement, out: AudioNode): () => void {
+  const ac = context();
+  let node: AudioBufferSourceNode | null = null;
+  let url = "";
+  let buf: AudioBuffer | null = null;
+  let fallback: (() => void) | null = null;
+  let gen = 0;
+  const halt = () => { if (node) { try { node.stop(); } catch { /* */ } node.disconnect(); node = null; } };
+  const useFallback = () => {
+    if (fallback) return;
+    if (!isIOS()) { const s = beatChain(el); s.connect(out); fallback = () => s.disconnect(out); }
+  };
+  const sync = async () => {
+    const my = ++gen;
+    const src = el.currentSrc;
+    if (!src) { halt(); return; }
+    if (src !== url) { url = src; buf = null; halt(); buf = await decode(src); if (my !== gen) return; }
+    if (!buf) { useFallback(); return; }
+    fallback?.(); fallback = null;
+    halt();
+    if (el.paused) return;
+    const n = ac.createBufferSource(); n.buffer = buf; n.loop = el.loop; n.connect(out);
+    n.start(0, Math.min(Math.max(0, el.currentTime), buf.duration - 0.01));
+    node = n;
+  };
+  const evs = ["play", "pause", "seeked", "loadeddata"] as const; // not "playing": a network stall must not jump the take
+  const on = () => void sync();
+  evs.forEach((e) => el.addEventListener(e, on));
+  void sync();
+  return () => { gen++; evs.forEach((e) => el.removeEventListener(e, on)); halt(); fallback?.(); };
+}
+
+/* ---------- split-screen video compositor ---------- */
+function compositor(tiles: () => Tile[]) {
+  const W = 720, H = 1280;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d")!;
+  const vids = new Map<string, HTMLVideoElement>();
+  const vidFor = (s: MediaStream) => {
+    const tr = s.getVideoTracks()[0]; if (!tr || tr.readyState !== "live" || !tr.enabled) return null;
+    let v = vids.get(tr.id);
+    if (!v) { v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = new MediaStream([tr]); void v.play().catch(() => {}); vids.set(tr.id, v); }
+    return v;
+  };
+  const draw = () => {
+    const ts = tiles().slice(0, 3);
+    g.fillStyle = "#0a0a0a"; g.fillRect(0, 0, W, H);
+    const h = H / Math.max(1, ts.length);
+    ts.forEach((t, i) => {
+      const y = i * h;
+      const v = t.stream ? vidFor(t.stream) : null;
+      if (v && v.videoWidth) {
+        const sc = Math.max(W / v.videoWidth, h / v.videoHeight);
+        const dw = v.videoWidth * sc, dh = v.videoHeight * sc;
+        g.save(); g.beginPath(); g.rect(0, y, W, h); g.clip();
+        if (t.mirror) { g.translate(W, 0); g.scale(-1, 1); }
+        g.drawImage(v, (W - dw) / 2, y + (h - dh) / 2, dw, dh); g.restore();
+      } else {
+        g.fillStyle = "#171717"; g.fillRect(0, y, W, h);
+        g.fillStyle = "#e11d2e"; g.beginPath(); g.arc(W / 2, y + h / 2 - 20, 70, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#fff"; g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText((t.name.replace("@", "")[0] ?? "?").toUpperCase(), W / 2, y + h / 2 - 20);
+      }
+      g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(16, y + h - 64, Math.min(W - 32, 30 + t.name.length * 22), 44);
+      g.fillStyle = "#fff"; g.font = "600 28px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+      g.fillText(t.name.startsWith("@") ? t.name : `@${t.name}`, 30, y + h - 42);
+      if (i > 0) { g.fillStyle = "#000"; g.fillRect(0, y - 2, W, 4); }
+    });
+  };
+  draw();
+  const iv = window.setInterval(draw, 1000 / 30);
+  const stream = cv.captureStream(30);
+  return { track: stream.getVideoTracks()[0]!, stop: () => { clearInterval(iv); stream.getTracks().forEach((t) => t.stop()); vids.forEach((v) => { v.pause(); v.srcObject = null; }); vids.clear(); } };
+}
+
+export async function startRecording(beatEl: HTMLAudioElement | null, streams: (MediaStream | null)[], opts?: { tiles?: () => Tile[] }): Promise<Rec> {
   if (typeof MediaRecorder === "undefined") throw new Error("Recording isn't supported on this browser.");
   const ac = context();
   if (ac.state !== "running") await ac.resume();
+  // Keep the engine running for the whole take (a suspended context = silent gaps in the file)
+  const wake = () => { if (ac.state !== "running" && ac.state !== "closed") void ac.resume(); };
+  ac.addEventListener("statechange", wake);
+  document.addEventListener("visibilitychange", wake);
+
   const dest = ac.createMediaStreamDestination();
-  const master = ac.createDynamicsCompressor(); // prevents clipping when voices + beat overlap
-  master.threshold.value = -10; master.ratio.value = 6;
-  master.connect(dest);
-  let unshadow = () => {};
-  if (beatEl && isIOS()) {
-    // iPhone: never route the shared player through WebAudio (it would go silent on lock/background).
-    // A hidden shadow copy follows the player and feeds only the recording mix.
-    const sh = new Audio(); sh.crossOrigin = "anonymous"; sh.preload = "auto";
-    const sync = () => {
-      if (sh.src !== beatEl.currentSrc && beatEl.currentSrc) { sh.src = beatEl.currentSrc; }
-      if (Math.abs(sh.currentTime - beatEl.currentTime) > 0.25) { try { sh.currentTime = beatEl.currentTime; } catch { /* not ready */ } }
-      if (beatEl.paused) sh.pause(); else void sh.play().catch(() => {});
-    };
-    const evs = ["play", "pause", "seeked", "loadeddata", "playing"] as const;
-    evs.forEach((e) => beatEl.addEventListener(e, sync));
-    const drift = window.setInterval(sync, 2000);
-    sync();
-    const ss = ac.createMediaElementSource(sh);
-    const g = ac.createGain(); g.gain.value = 0.7; ss.connect(g); g.connect(master);
-    unshadow = () => { evs.forEach((e) => beatEl.removeEventListener(e, sync)); clearInterval(drift); sh.pause(); sh.removeAttribute("src"); };
-  } else if (beatEl) {
-    const src = beatChain(beatEl);
-    const g = ac.createGain(); g.gain.value = 0.7; src.connect(g); g.connect(master);
-  }
+  const limiter = ac.createDynamicsCompressor(); // final safety: no clipping
+  limiter.threshold.value = -1; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.003; limiter.release.value = 0.1;
+  limiter.connect(dest);
+
+  const beatGain = ac.createGain(); beatGain.gain.value = MIX.beat; beatGain.connect(limiter);
+  const unbeat = beatEl ? beatFeed(beatEl, beatGain) : () => {};
+
+  // Voices: high-pass → auto-gain → light compression → limiter
+  type V = { an: AnalyserNode; agc: GainNode; buf: Float32Array<ArrayBuffer> };
+  const voices: V[] = [];
   const seen = new Set<string>();
   const addStream = (s: MediaStream) => {
     const t = s.getAudioTracks()[0]; if (!t || seen.has(t.id)) return; seen.add(t.id);
-    const n = ac.createMediaStreamSource(new MediaStream([t])); const g = ac.createGain(); g.gain.value = 1; n.connect(g); g.connect(master);
+    const n = ac.createMediaStreamSource(new MediaStream([t]));
+    const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80;
+    const agc = ac.createGain(); agc.gain.value = 1.5;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
+    const vol = ac.createGain(); vol.gain.value = MIX.voice * 1.6; // make-up after compression
+    const an = ac.createAnalyser(); an.fftSize = 1024;
+    n.connect(hp); hp.connect(agc); agc.connect(comp); comp.connect(vol); vol.connect(limiter); hp.connect(an);
+    voices.push({ an, agc, buf: new Float32Array(new ArrayBuffer(an.fftSize * 4)) });
   };
   streams.forEach((s) => s && addStream(s));
-  const mime = recMime();
-  const mr = new MediaRecorder(dest.stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : undefined);
+
+  // Auto-gain per voice + beat ducking while anyone raps
+  const TARGET = 0.08;
+  const loop = window.setInterval(() => {
+    let speaking = false;
+    for (const v of voices) {
+      v.an.getFloatTimeDomainData(v.buf);
+      let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i]! * v.buf[i]!;
+      const rms = Math.sqrt(sum / v.buf.length);
+      if (rms > 0.015) {
+        speaking = true;
+        const want = Math.min(4, Math.max(0.6, TARGET / rms));
+        v.agc.gain.setTargetAtTime(want, ac.currentTime, 0.8);
+      }
+    }
+    beatGain.gain.setTargetAtTime(speaking ? MIX.beatDucked : MIX.beat, ac.currentTime, speaking ? 0.08 : 0.6);
+  }, 60);
+
+  const comp = opts?.tiles ? compositor(opts.tiles) : null;
+  const mime = recMime(!!comp);
+  const out = new MediaStream([...dest.stream.getAudioTracks(), ...(comp ? [comp.track] : [])]);
+  const mr = new MediaRecorder(out, mime ? { mimeType: mime, audioBitsPerSecond: 160000, ...(comp ? { videoBitsPerSecond: 2_500_000 } : {}) } : undefined);
   const chunks: Blob[] = [];
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const t0 = Date.now();
   mr.start(1000);
+  const cleanup = () => { clearInterval(loop); unbeat(); comp?.stop(); ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake); beatGain.disconnect(); limiter.disconnect(); };
   return {
     addStream,
     stop: () => new Promise((res) => {
-      unshadow();
-      if (mr.state === "inactive") return res(null);
+      if (mr.state === "inactive") { cleanup(); return res(null); }
       mr.onstop = () => {
-        const type = mr.mimeType || mime || "audio/webm";
+        cleanup();
+        const type = mr.mimeType || mime || (comp ? "video/webm" : "audio/webm");
         const blob = new Blob(chunks, { type });
-        res(blob.size > 0 ? { blob, mime: type, secs: Math.max(1, Math.round((Date.now() - t0) / 1000)) } : null);
+        res(blob.size > 2048 ? { blob, mime: type, secs: Math.max(1, Math.round((Date.now() - t0) / 1000)) } : null);
       };
       mr.stop();
     }),
   };
 }
 
-/** Uploads and verifies the file is really readable before anyone calls it saved. */
+/** Uploads, then reads the stored file back and checks its size before anyone calls it saved. */
 export async function uploadRecording(uid: string, id: string, blob: Blob, mime: string): Promise<string> {
+  if (blob.size < 2048) throw new Error("Empty recording");
   const path = `${uid}/${id}.${extFor(mime)}`;
   const { error } = await supabase.storage.from(REC_BUCKET).upload(path, blob, { contentType: mime.split(";")[0] ?? mime, upsert: true });
   if (error) throw error;
   const { data, error: e2 } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60);
   if (e2 || !data?.signedUrl) throw e2 ?? new Error("Upload not readable");
+  const head = await fetch(data.signedUrl, { headers: { Range: "bytes=0-0" } });
+  if (!head.ok) throw new Error(`Stored file not readable (${head.status})`);
+  const total = Number(head.headers.get("content-range")?.split("/")[1] ?? head.headers.get("content-length") ?? 0);
+  if (total && total !== blob.size) throw new Error("Stored file incomplete");
   return path;
 }
 
 export async function recordingUrl(path: string): Promise<string | null> {
-  const { data } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 3600);
+  const { data } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60 * 60 * 6);
   return data?.signedUrl ?? null;
 }

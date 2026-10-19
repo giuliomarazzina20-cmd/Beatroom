@@ -1,11 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
-import { recordingUrl } from "./recorder";
+import { recordingUrl, isVideoMime } from "./recorder";
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { DemoSwitchButton } from "./DemoSwitch";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, SkipBack, SkipForward, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2 } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2 } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
@@ -483,34 +483,44 @@ export function SessionPlayer({ s: x }: { s: Session }) {
   const s = useStore();
   const b = beatById(x.beat);
   const desk = useIsDesktop();
-  const ref = useRef<HTMLAudioElement>(null);
+  const ref = useRef<HTMLVideoElement>(null);
+  const isVid = isVideoMime(x.mime);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(x.secs);
   const [on, setOn] = useState(false);
   const [vol, setVol] = useState(80);
+  const [drag, setDrag] = useState<number | null>(null);
   const [st, setSt] = useState<"loading" | "ready" | "none" | "error">(x.audioPath ? "loading" : "none");
   useEffect(() => { s.setPlaying(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!x.audioPath) return;
     let off = false;
     void recordingUrl(x.audioPath).then((u) => { if (off) return; const a = ref.current; if (!u || !a) { setSt("error"); return; } a.src = u; a.load(); });
-    return () => { off = true; };
+    return () => { off = true; const a = ref.current; if (a) { a.pause(); a.removeAttribute("src"); a.load(); } };
   }, [x.audioPath]);
   useEffect(() => { if (ref.current) ref.current.volume = vol / 100; }, [vol]);
+  // Browser-recorded WebM has no duration header: probe the end once so seeking works everywhere
+  const onMeta = (a: HTMLMediaElement) => {
+    if (Number.isFinite(a.duration) && a.duration > 0) { setDur(a.duration); setSt("ready"); return; }
+    const fix = () => { a.removeEventListener("timeupdate", fix); if (Number.isFinite(a.duration) && a.duration > 0) setDur(a.duration); a.currentTime = 0; setSt("ready"); };
+    a.addEventListener("timeupdate", fix); a.currentTime = 1e7;
+  };
   const toggle = () => { const a = ref.current; if (!a || st !== "ready") return; if (a.paused) void a.play().catch(() => setSt("error")); else a.pause(); };
-  const seekTo = (v: number) => { const a = ref.current; if (!a || st !== "ready") return; a.currentTime = Math.max(0, Math.min(dur, v)); };
-  const barRef = useRef<HTMLDivElement>(null);
-  const seek = (e: React.MouseEvent) => { const r = barRef.current!.getBoundingClientRect(); seekTo(((e.clientX - r.left) / r.width) * dur); };
-  const pct = dur ? (t / dur) * 100 : 0;
+  const seekTo = (v: number) => { const a = ref.current; if (!a || st !== "ready") return; const to = Math.max(0, Math.min(dur - 0.05, v)); a.currentTime = to; setT(to); };
+  const shown = drag ?? t;
+  const pct = dur ? Math.min(100, (shown / dur) * 100) : 0;
+  const media = { ref, preload: "auto", playsInline: true, onLoadedMetadata: (e: React.SyntheticEvent<HTMLVideoElement>) => onMeta(e.currentTarget), onDurationChange: (e: React.SyntheticEvent<HTMLVideoElement>) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); },
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => setT(e.currentTarget.currentTime), onPlay: () => setOn(true), onPause: () => setOn(false), onEnded: () => setOn(false), onError: () => { if (x.audioPath) setSt("error"); } };
   return (
     <Screen onBack={s.pop}>
-      <audio ref={ref} preload="auto" className="hidden" onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); setSt("ready"); }} onCanPlay={() => setSt((v) => (v === "loading" ? "ready" : v))}
-        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={() => setOn(false)} onError={() => { if (x.audioPath) setSt("error"); }} />
+      {!isVid && <audio {...media} ref={ref as unknown as React.Ref<HTMLAudioElement>} className="hidden" />}
       <div className="flex flex-col items-center px-6 pb-40 pt-2 lg:mx-auto lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:pt-8">
-        <div className="flex flex-col items-center"><div className="relative">
+        <div className="flex w-full flex-col items-center">{isVid ? (
+          <video {...media} onClick={toggle} className="aspect-[9/16] max-h-[60dvh] w-auto max-w-full rounded-3xl bg-surface object-contain" />
+        ) : <div className="relative">
           <Cover index={beatIdx(b) + 3} title={b.title} size={desk ? 380 : 260} rounded="rounded-3xl" big />
           <div className="absolute inset-x-0 bottom-4 flex justify-center"><Wave playing={on} bars={24} tall={32} /></div>
-        </div>
+        </div>}
         <h1 className="mt-6 max-w-full break-words text-center font-display text-2xl font-bold">{x.title}</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">{x.participants.join(", ")}</p>
         </div><div className="flex w-full flex-col items-center">
@@ -518,16 +528,19 @@ export function SessionPlayer({ s: x }: { s: Session }) {
         {st === "none" || st === "error" ? (
           <p className="mt-7 rounded-2xl bg-surface px-4 py-3 text-center text-sm text-muted-foreground">{st === "none" ? "No audio was recorded for this freestyle." : "This recording couldn't be loaded. Try again later."}</p>
         ) : (<>
-        <div ref={barRef} onClick={seek} className="relative mt-7 h-6 w-full cursor-pointer">
+        <div className="relative mt-7 h-6 w-full">
           <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-surface-2" />
           <div className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary" style={{ width: `${pct}%` }} />
           <div className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground" style={{ left: `${pct}%` }} />
+          <input type="range" aria-label="Seek" min={0} max={Math.max(1, dur)} step={0.1} value={shown} disabled={st !== "ready"}
+            onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={() => { if (drag !== null) { seekTo(drag); setDrag(null); } }} onKeyUp={() => { if (drag !== null) { seekTo(drag); setDrag(null); } }}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
         </div>
-        <div className="flex w-full justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(Math.floor(t))}</span><span>{fmt(Math.round(dur))}</span></div>
+        <div className="flex w-full justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(Math.floor(shown))}</span><span>{fmt(Math.round(dur))}</span></div>
         <div className="mt-4 flex items-center gap-8">
-          <button aria-label="Back 15 seconds" onClick={() => seekTo(t - 15)} className="press"><SkipBack className="h-7 w-7" fill="currentColor" /></button>
+          <button aria-label="Back 10 seconds" onClick={() => seekTo(t - 10)} className="press relative grid place-items-center"><RotateCcw className="h-7 w-7" /><span className="absolute text-[9px] font-bold">10</span></button>
           <button aria-label={on ? "Pause" : "Play"} disabled={st !== "ready"} onClick={toggle} className="press grid h-16 w-16 place-items-center rounded-full bg-primary disabled:opacity-50">{on ? <Pause className="h-7 w-7" fill="currentColor" /> : <Play className="h-7 w-7 translate-x-0.5" fill="currentColor" />}</button>
-          <button aria-label="Forward 15 seconds" onClick={() => seekTo(t + 15)} className="press"><SkipForward className="h-7 w-7" fill="currentColor" /></button>
+          <button aria-label="Forward 10 seconds" onClick={() => seekTo(t + 10)} className="press relative grid place-items-center"><RotateCw className="h-7 w-7" /><span className="absolute text-[9px] font-bold">10</span></button>
         </div>
         {st === "loading" && <p className="mt-2 text-xs text-muted-foreground">Loading recording…</p>}
         <div className="mt-6 flex w-full items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /></div>
