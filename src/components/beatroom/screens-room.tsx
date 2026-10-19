@@ -799,7 +799,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
                 <Button variant="ghost" size="icon" aria-label={`${s.saved.has(b.id) ? "Remove from Saved" : "Save beat"}: ${b.title}`} title={s.saved.has(b.id) ? "Remove from Saved" : "Save beat"} aria-pressed={s.saved.has(b.id)}
                   onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); clearTimeout(pressT.current); s.toggleSave(b); }}
-                  className={`h-11 w-11 shrink-0 rounded-full ${s.saved.has(b.id) ? "text-primary" : "text-foreground/70"}`}><Bookmark className="h-4 w-4" fill={s.saved.has(b.id) ? "currentColor" : "none"} /></Button>
+                  className={`h-11 w-11 shrink-0 rounded-full ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`}><Bookmark className="h-[18px] w-[18px]" fill={s.saved.has(b.id) ? "currentColor" : "none"} /></Button>
                 <Button variant="ghost" className="h-12 min-w-0 flex-1 justify-start rounded-lg px-1 py-2 text-left" title={b.title}
                   onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; openBeatMenu(b); }, 450); }}
                   onPointerMove={() => clearTimeout(pressT.current)} onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
