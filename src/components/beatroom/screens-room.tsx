@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye, SkipForward, PictureInPicture2, Hand, ListMusic, Bookmark, ArrowUp } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, PictureInPicture2, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";

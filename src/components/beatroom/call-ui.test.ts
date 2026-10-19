@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CALL_REVEAL_MS, createCallActionLock } from "./call-ui";
 
 describe("call interaction timing", () => {
-  it("hides secondary actions after four seconds", () => {
-    expect(CALL_REVEAL_MS).toBe(4000);
+  it("hides secondary actions after seven seconds", () => {
+    expect(CALL_REVEAL_MS).toBe(7000);
   });
   it("starts only one recording until its action completes", () => {
     const lock = createCallActionLock();
@@ -28,5 +28,25 @@ describe("call interaction timing", () => {
     expect(lock.acquire("request")).toBe(false);
     lock.release("next");
     expect(lock.acquire("next")).toBe(true);
+  });
+});
+import { moveItem, pickNext } from "./call-ui";
+describe("beat queue", () => {
+  it("dragging Beat D above Beat B gives A, D, B, C", () => {
+    expect(moveItem(["A", "B", "C", "D"], 3, 1)).toEqual(["A", "D", "B", "C"]);
+  });
+  it("shuffle off plays the queue head next and consumes it", () => {
+    expect(pickNext({ queue: ["A", "B", "C"], shuffle: false, current: "X", pool: ["X", "Y"] })).toEqual({ beat: "A", queue: ["B", "C"] });
+  });
+  it("shuffle on picks a random beat, never the current one, and keeps the queue intact", () => {
+    for (let i = 0; i < 20; i++) {
+      const r = pickNext({ queue: ["A", "B", "C"], shuffle: true, current: "X", pool: ["X", "Y", "Z"], rand: () => i / 20 })!;
+      expect(r.beat).not.toBe("X");
+      expect(r.queue).toEqual(["A", "B", "C"]);
+    }
+  });
+  it("after shuffle is turned off the next beat is Beat A again", () => {
+    pickNext({ queue: ["A", "B", "C"], shuffle: true, current: "X", pool: ["X", "Y"] });
+    expect(pickNext({ queue: ["A", "B", "C"], shuffle: false, current: "Y", pool: ["X", "Y"] })!.beat).toBe("A");
   });
 });
