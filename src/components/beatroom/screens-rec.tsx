@@ -3,7 +3,7 @@ import { Search, Video, VideoOff, Check, Square } from "lucide-react";
 import { BEATS, fmt, type Beat } from "./data";
 import { useStore } from "./store";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
-import { startRecording, uploadRecording, type Rec } from "./recorder";
+import { startRecording, uploadRecording, uploadErrorMessage, type Rec } from "./recorder";
 import { isDbBeat } from "./data";
 import { VideoEl } from "./screens-room";
 import { Cover, Wave, BeatRow, beatIdx } from "./ui";
@@ -42,7 +42,7 @@ export function RecScreen() {
       const ok = await s.addSession({ id: sid.current, title: `Solo — ${beat?.title ?? "A cappella"}`, participants: [s.me.name], beat: beat?.id ?? "nosignal", secs: r.secs, date: "Just now", visibility: "private", audioPath: path }, { path, mime: r.mime, participantIds: [s.uid] });
       if (!ok) throw new Error("save");
       setSave("saved"); s.toast("Recording saved");
-    } catch (e) { console.error("[solo rec]", e); setSave("failed"); }
+    } catch (e) { console.error("[solo rec]", e); setSave("failed"); s.toast(uploadErrorMessage(e)); }
   };
   const stopRec = async () => {
     const r = recRef.current; recRef.current = null;

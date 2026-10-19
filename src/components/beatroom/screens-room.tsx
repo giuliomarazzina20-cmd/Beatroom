@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
-import { startRecording, uploadRecording, type Rec, type Tile } from "./recorder";
+import { startRecording, uploadRecording, uploadErrorMessage, type Rec, type Tile } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
@@ -780,7 +780,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
       s.toast(sum.rec ? "Recording saved" : vis === "public" ? "Published to profile" : "Saved as private");
       setSaveSheet(false); setLeft("saved");
       setTimeout(goHome, 800);
-    } catch (e) { console.error("[rec] save", e); setSaveErr("Upload failed. Check your connection and try again."); }
+    } catch (e) { console.error("[rec] save", e); setSaveErr(uploadErrorMessage(e)); }
     finally { setBusy(false); }
   };
   const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex min-w-0 items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="shrink-0 text-sm text-muted-foreground">{l}</span><span className="min-w-0 break-words text-right font-semibold">{v}</span></div>;

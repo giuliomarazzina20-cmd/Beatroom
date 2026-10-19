@@ -225,19 +225,41 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   };
 }
 
+/** Decides whether the stored file is complete. content-range is often hidden by CORS, so only a real mismatch fails. */
+export function storedSizeOk(contentRange: string | null, contentLength: string | null, blobSize: number): boolean {
+  const total = Number(contentRange?.split("/")[1] ?? (contentRange ? contentLength : null) ?? 0);
+  return !total || total === blobSize;
+}
+
 /** Uploads, then reads the stored file back and checks its size before anyone calls it saved. */
 export async function uploadRecording(uid: string, id: string, blob: Blob, mime: string): Promise<string> {
-  if (blob.size < 2048) throw new Error("Empty recording");
+  if (blob.size < 2048) throw new Error("empty-recording");
   const path = `${uid}/${id}.${extFor(mime)}`;
   const { error } = await supabase.storage.from(REC_BUCKET).upload(path, blob, { contentType: mime.split(";")[0] ?? mime, upsert: true });
-  if (error) throw error;
+  if (error) { console.error("[rec] upload failed", { status: error.statusCode, message: error.message }); throw new Error(`upload:${error.statusCode ?? "?"}:${error.message}`); }
   const { data, error: e2 } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60);
-  if (e2 || !data?.signedUrl) throw e2 ?? new Error("Upload not readable");
-  const head = await fetch(data.signedUrl, { headers: { Range: "bytes=0-0" } });
-  if (!head.ok) throw new Error(`Stored file not readable (${head.status})`);
-  const total = Number(head.headers.get("content-range")?.split("/")[1] ?? head.headers.get("content-length") ?? 0);
-  if (total && total !== blob.size) throw new Error("Stored file incomplete");
+  if (e2 || !data?.signedUrl) { console.error("[rec] sign failed", e2); throw new Error(`sign:${e2?.message ?? "no url"}`); }
+  let head: Response;
+  try {
+    head = await fetch(data.signedUrl, { headers: { Range: "bytes=0-0" } });
+  } catch (e) { console.error("[rec] verify network", e); throw new Error("network:stored file not reachable"); }
+  if (!head.ok) { console.error("[rec] verify status", head.status); throw new Error(`verify:${head.status}`); }
+  if (!storedSizeOk(head.headers.get("content-range"), head.headers.get("content-length"), blob.size)) {
+    console.error("[rec] verify size mismatch", { range: head.headers.get("content-range"), len: head.headers.get("content-length"), blob: blob.size });
+    throw new Error("incomplete:stored file size mismatch");
+  }
   return path;
+}
+
+/** Turns an upload failure into a message that matches its real cause. */
+export function uploadErrorMessage(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (m.startsWith("empty-recording")) return "The recording is empty. Try recording again.";
+  if (m.includes("413") || m.toLowerCase().includes("too large") || m.toLowerCase().includes("exceeded")) return "The recording is too large to save.";
+  if (/^(upload|sign|verify):(401|403)|not signed in/i.test(m)) return "Your session expired. Sign in again and retry — the recording is still here.";
+  if (m.startsWith("network:") || m.includes("Failed to fetch") || m.includes("NetworkError")) return "No connection while saving. The recording is still here — try again.";
+  if (m.startsWith("incomplete:")) return "The upload was interrupted. The recording is still here — try again.";
+  return "Couldn't save the recording. It's still here — try again.";
 }
 
 export async function recordingUrl(path: string): Promise<string | null> {
