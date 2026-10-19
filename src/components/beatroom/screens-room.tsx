@@ -635,8 +635,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   // Glass control panel: hidden by default, collapses by itself after a few idle seconds
   const [ctrl, setCtrl] = useState(false);
   const ctrlT = useRef<number | undefined>(undefined);
-  const bump = () => { clearTimeout(ctrlT.current); ctrlT.current = window.setTimeout(() => setCtrl(false), CALL_REVEAL_MS); };
-  useEffect(() => { if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One timer: reset on every interaction, paused while the beat panel or a menu is open.
+  const holdRef = useRef(false);
+  const bump = () => { clearTimeout(ctrlT.current); if (holdRef.current) return; ctrlT.current = window.setTimeout(() => setCtrl(false), CALL_REVEAL_MS); };
   const [inviteOpen, setInviteOpen] = useState(false);
   const seekTo = (t: number) => { s.audio.seek(t); lastSeek.current = Date.now(); applyBeat({ seek: { t, at: lastSeek.current } }); };
   const requestT = useRef<number | undefined>(undefined);
@@ -661,18 +662,28 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   };
   const glass = "call-glass";
   const inviteable = s.buddies.filter((b) => s.real(b.name) && !ps.includes(b.name));
+  const recent = useRef<string[]>([]);
+  useEffect(() => { recent.current = [bs.beat, ...recent.current.filter((x) => x !== bs.beat)].slice(0, 4); }, [bs.beat]);
+  const advance = () => {
+    const q = (bsRef.current.queue ?? []).filter((id) => BEATS.some((b) => b.id === id));
+    const nx = pickNext({ queue: q, shuffle: !!bsRef.current.shuffle, current: bsRef.current.beat, pool: roomBeats().map((b) => b.id), recent: recent.current });
+    if (!nx) return false;
+    beatPos.current = 0; applyBeat({ beat: nx.beat, playing: true, queue: nx.queue }); return true;
+  };
   const nextBeat = () => {
     if (!isBeatHost) { s.toast(cfg.room ? "Request Beat Control to change the beat" : "Your partner controls the beat"); return; }
     if (!actions.acquire("next")) return;
     nextT.current = window.setTimeout(() => actions.release("next"), 150);
-    const q = (bsRef.current.queue ?? []).filter((id) => BEATS.some((b) => b.id === id));
-    const head = q[0];
-    if (head) { beatPos.current = 0; applyBeat({ beat: head, playing: true, queue: q.slice(1) }); return; }
-    const pool = roomBeats(); if (pool.length < 2) { s.toast("No other beats available"); return; }
-    const i = pool.findIndex((x) => x.id === bsRef.current.beat); const nb = pool[(i + 1) % pool.length];
-    if (!nb) return;
-    beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
+    if (!advance()) s.toast("No other beats available");
   };
+  // When the beat finishes, only the beat controller advances (queue or shuffle) — one change for everyone.
+  const advRef = useRef(advance); advRef.current = advance;
+  const hostRef = useRef(isBeatHost); hostRef.current = isBeatHost;
+  useEffect(() => {
+    const el = s.beatEl(); if (!el) return;
+    const on = () => { if (hostRef.current && actions.acquire("next")) { advRef.current(); window.setTimeout(() => actions.release("next"), 300); } };
+    el.addEventListener("ended", on); return () => el.removeEventListener("ended", on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const chat = useLiveChat(cfg.room, isPublic, s.me.username);
   const [menu, setMenu] = useState<Beat | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -695,18 +706,17 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch { s.toast("Picture in Picture isn't available here"); }
   };
 
-  const randomBeat = () => {
-    if (!isBeatHost) { requestControl(); return; }
-    const pool = roomBeats().filter((b) => b.id !== beat.id);
-    const nb = pool[Math.floor(Math.random() * pool.length)];
-    if (!nb) { s.toast("No other beats available"); return; }
-    beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
+  /** Shuffle only changes how the NEXT beat is chosen; the current beat and the queue stay untouched. */
+  const toggleShuffle = () => {
+    if (!isBeatHost) { if (cfg.room) requestControl(); else s.toast("Your partner controls the beat"); return; }
+    const on = !bsRef.current.shuffle; applyBeat({ shuffle: on }); s.toast(on ? "Shuffle on" : "Shuffle off");
   };
+  const addToQueue = (b: Beat) => { if (!isBeatHost) return; if (queue.includes(b.id)) { s.toast("Already in the queue"); return; } setQueue([...queue, b.id]); s.toast("Added to queue"); };
   const openBeatMenu = (b: Beat) => { setMenu(b); try { navigator.vibrate?.(10); } catch { /* optional haptics */ } };
   useEffect(() => () => clearTimeout(pressT.current), []);
   const library = useMemo(() => queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : roomBeats().filter((b) => !savedOnly || s.saved.has(b.id)), [queueOpen, queue, savedOnly, s.saved, BEATS.length]);
   return (
-    <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call>
+    <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call onPointerDownCapture={() => { if (ctrl) bump(); }}>
       {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
       <div className="absolute inset-0" data-call-video onClick={(e) => { if ((e.target as HTMLElement).closest("button, input")) return; if (panel || menu) { setPanel(false); setMenu(null); return; } setCtrl((c) => !c); }}>
         {mainName ? (
@@ -738,10 +748,15 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       <div aria-hidden={!ctrl} className="call-reveal call-glass call-glass-cluster absolute left-3 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-20 flex flex-col gap-2 rounded-full" data-call-secondary>
         <IBtn label="Leave Call" danger onClick={() => setExit(true)}><LogOut /></IBtn>
         <IBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => setInviteOpen(true)}><UserPlus /></IBtn>
-        <IBtn label={rec === "on" ? "Stop recording" : rec === "asking" ? "Awaiting recording consent" : "Record"} on={rec === "on"} disabled={(!cfg.room && !cfg.bot) || recBusy || rec === "saving" || rec === "asking"} onClick={() => void toggleRec()}>
-          {rec === "on" ? <Square fill="currentColor" /> : <Circle />}
-        </IBtn>
-        <IBtn label="Random beat" onClick={randomBeat}><Shuffle /></IBtn>
+        <div className="relative">
+          <Button variant="glass" size="icon" aria-label={rec === "on" ? "Stop recording" : rec === "asking" ? "Awaiting recording consent" : "Record"} title={rec === "on" ? "Stop recording" : "Record"} aria-pressed={rec === "on"}
+            disabled={(!cfg.room && !cfg.bot) || recBusy || rec === "saving" || rec === "asking"} onClick={(e) => { e.stopPropagation(); void toggleRec(); }}
+            className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${rec === "on" ? "ring-2 ring-primary" : ""}`}>
+            {rec === "on" ? <span className="h-5 w-5 rounded-[4px] bg-primary" /> : <span className={`h-7 w-7 rounded-full bg-primary ${rec === "asking" ? "animate-pulse" : ""}`} />}
+          </Button>
+          {rec === "on" && <span className="pointer-events-none absolute -right-1 -top-1 rounded-full bg-primary px-1 text-[8px] font-bold leading-4 text-primary-foreground">REC</span>}
+        </div>
+        <IBtn label={bs.shuffle ? "Shuffle on" : "Shuffle off"} on={!!bs.shuffle} onClick={toggleShuffle}><Shuffle /></IBtn>
       </div>
       <div className="pointer-events-none absolute left-4 top-[max(2.2rem,calc(env(safe-area-inset-top)+1.7rem))] z-10 flex items-center gap-2">
         {isPublic && <span className="flex items-center gap-1 text-[10px] font-bold text-primary">LIVE<Eye className="h-3 w-3" />{viewers}</span>}
@@ -750,7 +765,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
 
       <div data-call-primary className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-center justify-between px-7 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:mx-auto sm:max-w-md">
         <IBtn primary label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</IBtn>
-        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setCtrl(false); setMenu(null); }} className="call-logo h-[72px] w-[72px] shrink-0 overflow-hidden rounded-full p-1.5">
+        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setMenu(null); }} className="call-logo h-[72px] w-[72px] shrink-0 overflow-hidden rounded-full p-1.5">
           <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl h-full w-full rounded-full object-cover ${beatOn ? "" : "call-vinyl-paused"}`} />
         </Button>
         <IBtn primary label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => { mic.stream?.getAudioTracks().forEach((t) => { t.enabled = muted; }); setMuted((m) => !m); }}>{muted ? <MicOff /> : <Mic />}</IBtn>
@@ -774,8 +789,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             {!isBeatHost && cfg.room && <Button variant="ghost" disabled={reqPending} onClick={requestControl} className="mt-1 h-8 w-full rounded-full text-xs"><Hand />{reqPending ? "Request sent…" : "Request Beat Control"}</Button>}
           </div>
           <div className="call-beat-list no-scrollbar min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain pb-8" data-call-beat-list>
-            {library.map((b, i) => (
-              <div key={b.id + i} className={`flex items-center gap-1 rounded-lg ${b.id === beat.id ? "bg-foreground/10" : ""}`}>
+            {(() => {
+              const row = (b: Beat, i: number, handle: React.ReactNode) => (
+              <div className={`flex items-center gap-1 rounded-lg ${b.id === beat.id ? "bg-foreground/10" : ""}`}>
                 <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-lg px-2 py-2 text-left" title={b.title}
                   onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; openBeatMenu(b); }, 450); }}
                   onPointerMove={() => clearTimeout(pressT.current)} onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
@@ -784,13 +800,15 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
                   <Cover index={beatIdx(b)} title={b.title} size={34} rounded="rounded-md" />
                   <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{b.title}</span><span className="block truncate text-[10px] text-foreground/70">{b.bpm} BPM · {b.producer}</span></span>
                 </Button>
-                <Button variant="ghost" size="icon" aria-label={`Actions for ${b.title}`} title="Beat actions" onClick={() => openBeatMenu(b)} className="h-9 w-9 rounded-full"><ListMusic /></Button>
-                {queueOpen && isBeatHost && <>
-                  <Button variant="ghost" size="icon" aria-label={`Move ${b.title} up`} disabled={i === 0} onClick={() => { const q = [...queue]; const before = q[i - 1]; const current = q[i]; if (!before || !current) return; q[i - 1] = current; q[i] = before; setQueue(q); }} className="h-8 w-8"><ArrowUp /></Button>
-                  <Button variant="ghost" size="icon" aria-label={`Remove ${b.title} from queue`} onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="h-8 w-8"><X /></Button>
-                </>}
+                {!queueOpen && <Button variant="ghost" size="icon" aria-label={`Actions for ${b.title}`} title="Beat actions" onClick={() => openBeatMenu(b)} className="h-9 w-9 rounded-full"><ListMusic /></Button>}
+                {queueOpen && isBeatHost && <Button variant="ghost" size="icon" aria-label={`Remove ${b.title} from queue`} onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="h-8 w-8"><X /></Button>}
+                {handle}
               </div>
-            ))}
+              );
+              return queueOpen
+                ? <ReorderList items={library} keyOf={(b, i) => b.id + i} canDrag={isBeatHost} onMove={(from, to) => setQueue(moveItem(queue, from, to))} render={row} />
+                : library.map((b, i) => <SwipeRow key={b.id + i} enabled={isBeatHost} onSwipe={() => addToQueue(b)}>{row(b, i, null)}</SwipeRow>);
+            })()}
             {!library.length && <p className="py-5 text-center text-xs text-foreground/70">{queueOpen ? "The queue is empty." : "No beats available."}</p>}
             {queueOpen && isBeatHost && <Button variant="ghost" onClick={() => setQueueOpen(false)} className="mt-2 w-full rounded-full text-xs"><Music2 />Beat library</Button>}
             {pipOk && <Button variant="ghost" onClick={() => void enterPip()} className="mt-2 w-full rounded-full text-xs"><PictureInPicture2 />Picture in Picture</Button>}
