@@ -12,7 +12,8 @@ import { useLiveChat, ChatOverlay } from "./livechat";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 import monochrome from "@/assets/beatroom-monochrome.asset.json";
-import { CALL_REVEAL_MS, createCallActionLock } from "./call-ui";
+import { CALL_REVEAL_MS, createCallActionLock, moveItem, pickNext } from "./call-ui";
+import { ReorderList, SwipeRow } from "./call-queue";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 
 const LS = { perm: "br_perm_ok" };
@@ -715,6 +716,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const openBeatMenu = (b: Beat) => { setMenu(b); try { navigator.vibrate?.(10); } catch { /* optional haptics */ } };
   useEffect(() => () => clearTimeout(pressT.current), []);
   const library = useMemo(() => queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : roomBeats().filter((b) => !savedOnly || s.saved.has(b.id)), [queueOpen, queue, savedOnly, s.saved, BEATS.length]);
+  useEffect(() => { holdRef.current = panel || !!menu; if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl, panel, menu]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call onPointerDownCapture={() => { if (ctrl) bump(); }}>
       {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
