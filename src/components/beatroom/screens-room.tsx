@@ -231,7 +231,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
         s.replace({ k: "call", cfg: { ...cfg, beat: beatById(h.beat), participants: [s.me.name, o.k], room, host, vis: h.vis } });
       }, 2000);
     }).subscribe((x) => { if (x === "SUBSCRIBED" && !matched.current) void c.track({ at: at.current, vis: visRef.current, beat: cfg.beat.id }); });
-    return () => { void c.untrack().finally(() => supabase.removeChannel(c)); chRef.current = null; };
+    return () => { done = true; void supabase.removeChannel(c); chRef.current = null; };
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickVis = (v: "private" | "public") => { setVis(v); void chRef.current?.track({ at: at.current, vis: v, beat: cfg.beat.id }); };
   const prof = found ? s.real(found)?.profile : null;
