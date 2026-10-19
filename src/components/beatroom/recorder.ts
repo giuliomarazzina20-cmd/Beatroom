@@ -205,21 +205,27 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   const unbeat = beatEl ? beatFeed(beatEl, beatGain) : () => {};
 
   // Voices: high-pass → auto-gain → light compression → limiter
-  type V = { an: AnalyserNode; agc: GainNode; buf: Float32Array<ArrayBuffer> };
+  // Sources and their streams stay referenced for the whole take: an unreferenced stream can be
+  // garbage-collected and its source node then goes silent (seen with remote call audio).
+  type V = { an: AnalyserNode; agc: GainNode; buf: Float32Array<ArrayBuffer>; s: MediaStream; n: MediaStreamAudioSourceNode; peak: number };
   const voices: V[] = [];
   const seen = new Set<string>();
   const addStream = (s: MediaStream) => {
-    const t = s.getAudioTracks()[0]; if (!t || seen.has(t.id)) return; seen.add(t.id);
-    const n = ac.createMediaStreamSource(new MediaStream([t]));
+    const t = s.getAudioTracks()[0]; if (!t || t.readyState === "ended" || seen.has(t.id)) return; seen.add(t.id);
+    // the original stream (the one already playing in the call) — a fresh wrapper can stay silent on some browsers
+    const n = ac.createMediaStreamSource(s);
     const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80;
     const agc = ac.createGain(); agc.gain.value = 1.5;
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
     const vol = ac.createGain(); vol.gain.value = MIX.voice * 1.6; // make-up after compression
     const an = ac.createAnalyser(); an.fftSize = 1024;
     n.connect(hp); hp.connect(agc); agc.connect(comp); comp.connect(vol); vol.connect(limiter); hp.connect(an);
-    voices.push({ an, agc, buf: new Float32Array(new ArrayBuffer(an.fftSize * 4)) });
+    voices.push({ an, agc, buf: new Float32Array(new ArrayBuffer(an.fftSize * 4)), s, n, peak: 0 });
   };
-  streams.forEach((s) => s && addStream(s));
+  const watched = new Set<MediaStream>();
+  const watch = (s: MediaStream) => { if (watched.has(s)) return; watched.add(s); s.addEventListener("addtrack", () => addStream(s)); };
+  const add = (s: MediaStream) => { watch(s); addStream(s); };
+  streams.forEach((s) => s && add(s));
 
   // Auto-gain per voice + beat ducking while anyone raps
   const TARGET = 0.08;
@@ -229,6 +235,7 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
       v.an.getFloatTimeDomainData(v.buf);
       let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i]! * v.buf[i]!;
       const rms = Math.sqrt(sum / v.buf.length);
+      v.peak = Math.max(v.peak, rms);
       if (rms > 0.015) {
         speaking = true;
         const want = Math.min(4, Math.max(0.6, TARGET / rms));
@@ -237,6 +244,11 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
     }
     beatGain.gain.setTargetAtTime(speaking ? MIX.beatDucked : MIX.beat, ac.currentTime, speaking ? 0.08 : 0.6);
   }, 60);
+  // Diagnostics: which inputs actually carried sound (helps tell a silent friend from a dead input)
+  const diag = window.setInterval(() => {
+    console.info("[rec] levels", { beat: beatGain.gain.value.toFixed(2), voices: voices.map((v) => v.peak.toFixed(3)), ctx: ac.state, rate: ac.sampleRate });
+    voices.forEach((v) => { v.peak = 0; });
+  }, 5000);
 
   const comp = opts?.tiles ? compositor(opts.tiles) : null;
   const mime = recMime(!!comp);
@@ -246,9 +258,9 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const t0 = Date.now();
   mr.start(1000);
-  const cleanup = () => { clearInterval(loop); unbeat(); comp?.stop(); ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake); beatGain.disconnect(); limiter.disconnect(); };
+  const cleanup = () => { clearInterval(loop); clearInterval(diag); voices.forEach((v) => v.n.disconnect()); unbeat(); comp?.stop(); ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake); beatGain.disconnect(); limiter.disconnect(); };
   return {
-    addStream,
+    addStream: add,
     stop: () => new Promise((res) => {
       if (mr.state === "inactive") { cleanup(); return res(null); }
       mr.onstop = () => {
