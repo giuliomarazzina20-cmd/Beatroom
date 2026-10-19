@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -394,9 +394,18 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const cam = useCamera(video);
   const mic = useMic(!!cfg.room, muted);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
-  // Up to 3 people: anyone who joins the room later (a second invited Buddy) is added here
+  // Up to 3 people: anyone who joins later is added; anyone who leaves is removed at once
+  // (1-to-1 keeps the other person so the end-of-session flow still runs)
   const peerKey = Object.keys(rtc.peers).sort().join(",");
-  const ps = useMemo(() => [...ps0, ...Object.keys(rtc.peers).filter((n) => !ps0.includes(n))].slice(0, 3), [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [leftNames, setLeftNames] = useState<Set<string>>(new Set());
+  const goneKey0 = [...rtc.gone].sort().join(",") + "|" + [...leftNames].sort().join(",");
+  const ps = useMemo(() => {
+    const all = [...ps0, ...Object.keys(rtc.peers).filter((x) => !ps0.includes(x))];
+    if (!cfg.room) return all.slice(0, 3);
+    const live = all.filter((x, i) => i === 0 || (!leftNames.has(x) && (!!rtc.peers[x] || !rtc.gone.has(x))));
+    return (live.length >= 2 ? live : all.filter((x) => !leftNames.has(x) || x === ps0[1]).slice(0, 2)).slice(0, 3);
+  }, [peerKey, goneKey0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bsRef = useRef(bs); bsRef.current = bs;
   const roomVis = useRoomVisibility(cfg.room, cfg.host ? (cfg.vis ?? "private") : undefined);
   const isPublic = !!cfg.room && roomVis === "public";
   const announced = useRef(false);
@@ -432,7 +441,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
     else if (p.t === "rec-on") setPeerRec(true);
     else if (p.t === "rec-off") setPeerRec(false);
-    else if (p.t === "leave" && ps.length <= 2 && !endingRef.current) { s.toast(`@${p.from} has left the room`); setTimeout(() => void endRef.current(false), 1200); }
+    else if (p.t === "beat-req") { if (bsRef.current.host === meName) setBeatReq(p.from); }
+    else if (p.t === "beat-no") { setReqPending(false); s.toast(`@${p.from} kept beat control`); }
+    else if (p.t === "leave") {
+      if (ps.length <= 2) { if (!endingRef.current) { s.toast(`@${p.from} has left the room`); setTimeout(() => void endRef.current(false), 1200); } }
+      else setLeftNames((x) => new Set(x).add(p.from));
+    }
   }), [rtc.onCtl, mic.stream, rtc.remoteAudios.length, peerKey, ps]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { rtc.remoteAudios.forEach((a) => recRef.current?.addStream(a)); }, [rtc.remoteAudios.map((a) => `${a.id}:${a.getAudioTracks()[0]?.id ?? ""}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mic.stream) recRef.current?.addStream(mic.stream); }, [mic.stream]);
@@ -446,8 +460,27 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const pendingRec = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
   useEffect(() => () => { clearTimeout(askT.current); void recRef.current?.stop(); }, []);
   useEffect(() => { if (mic.error) s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  const applyBeat = (p: Partial<BeatState>) => { const n = { ...bs, ...p, rev: Math.max(Date.now(), bs.rev + 1) }; setBs(n); rtc.sendBeat(n); };
-  useEffect(() => { if (rtc.beatIn && rtc.beatIn.rev > bs.rev) setBs(rtc.beatIn); }, [rtc.beatIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyBeat = (p: Partial<BeatState>) => { const n = { ...bsRef.current, ...p, rev: Math.max(Date.now(), bsRef.current.rev + 1) }; bsRef.current = n; setBs(n); rtc.sendBeat(n); };
+  // Seeks travel with the shared beat state; recent ones are applied (with elapsed time) so positions stay aligned
+  const lastSeek = useRef(0);
+  useEffect(() => {
+    const b = rtc.beatIn; if (!b || b.rev <= bs.rev) return;
+    setBs(b);
+    if (b.seek && b.seek.at > lastSeek.current && Date.now() - b.seek.at < 5000) { lastSeek.current = b.seek.at; const t = b.seek.t + (b.playing ? (Date.now() - b.seek.at) / 1000 : 0); window.setTimeout(() => s.audio.seek(t), 50); }
+  }, [rtc.beatIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [beatReq, setBeatReq] = useState<string | null>(null);
+  const [reqPending, setReqPending] = useState(false);
+  useEffect(() => { setReqPending(false); setBeatReq(null); }, [bs.host]);
+  const [invited, setInvited] = useState<Set<string>>(new Set());
+  /** Invite one more person into this same room: reuses the saved invite + live lobby invite. */
+  const inviteMore = async (who: string) => {
+    if (!cfg.room) return;
+    setInvited((x) => new Set(x).add(who));
+    const { data, error } = await supabase.rpc("send_invite" as never, { _to_username: who, _room: cfg.room, _beat: bs.beat, _bars: cfg.bars, _turn_on: false } as never);
+    if (error || !data) { setInvited((x) => { const y = new Set(x); y.delete(who); return y; }); s.toast(error ? "Invite not sent — try again" : `@${who} can't receive Beat Room invites.`); return; }
+    s.lobby.sendInvite({ to: who, from: s.me.username, room: cfg.room, beat: bs.beat, bars: cfg.bars, turnOn: false });
+    s.toast(`Invite sent to @${who}`);
+  };
   const [picker, setPicker] = useState(false);
   const goneKey = [...rtc.gone].sort().join(",");
   const prevGone = useRef(new Set<string>());
@@ -518,7 +551,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const end = async (voluntary = true) => {
     if (endingRef.current) return; endingRef.current = true;
     // 2 people: a voluntary leave ends the session for both (3 people: only I leave)
-    if (voluntary && cfg.room && ps.length <= 2) { rtc.sendCtl({ t: "leave" }); setTimeout(() => rtc.sendCtl({ t: "leave" }), 300); }
+    if (voluntary && cfg.room) { rtc.sendCtl({ t: "leave" }); setTimeout(() => rtc.sendCtl({ t: "leave" }), 300); }
     try { s.beatEl()?.pause(); } catch { /* ignore */ }
     let r = pendingRec.current;
     if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
