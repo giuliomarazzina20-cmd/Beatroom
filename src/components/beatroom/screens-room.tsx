@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye, SkipForward, PictureInPicture2, Hand } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye, SkipForward, PictureInPicture2, Hand, ListMusic, Bookmark, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -10,6 +10,9 @@ import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
 import { useLiveChat, ChatOverlay } from "./livechat";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
+
+import monochrome from "@/assets/beatroom-monochrome.asset.json";
+import { CALL_REVEAL_MS } from "./call-ui";
 
 const LS = { perm: "br_perm_ok" };
 /** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
@@ -500,7 +503,6 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const giveTurn = (i: number) => { if (!cfg.room || !cfg.host || !TURNS) return; const n = ps[i]!; setTurn((t) => ({ idx: i, el: 0, count: t.count + 1, per: { ...t.per, [n]: (t.per[n] ?? 0) + 1 } })); rtc.sendCtl({ t: "turn", name: n === meName ? s.me.username : n }); };
   const [panel, setPanel] = useState(false);
   const [exit, setExit] = useState(false);
-  const [vol, setVol] = useState(70);
   const [turn, setTurn] = useState(() => { const i0 = cfg.room && !cfg.host ? 1 : 0; return { idx: i0, el: 0, count: 1, per: { [ps[i0]!]: 1 } as Record<string, number> }; });
   const beatPos = useRef(0);
   const [, force] = useState(0);
@@ -580,34 +582,11 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   // Glass control panel: hidden by default, collapses by itself after a few idle seconds
   const [ctrl, setCtrl] = useState(false);
   const ctrlT = useRef<number | undefined>(undefined);
-  const bump = () => { clearTimeout(ctrlT.current); ctrlT.current = window.setTimeout(() => setCtrl(false), 6000); };
+  const bump = () => { clearTimeout(ctrlT.current); ctrlT.current = window.setTimeout(() => setCtrl(false), CALL_REVEAL_MS); };
   useEffect(() => { if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const [inviteOpen, setInviteOpen] = useState(false);
   const seekTo = (t: number) => { s.audio.seek(t); lastSeek.current = Date.now(); applyBeat({ seek: { t, at: lastSeek.current } }); };
   const requestControl = () => { if (reqPending) return; setReqPending(true); rtc.sendCtl({ t: "beat-req", to: bsRef.current.host }); window.setTimeout(() => setReqPending(false), 20000); };
-  const beatPanel = (
-    <>
-      <div className="flex items-center gap-4">
-        <Cover index={beatIdx(beat)} title={beat.title} size={desk ? 64 : 76} rounded="rounded-2xl" />
-        <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{beat.title}</p><p className="text-sm text-muted-foreground">{beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{beat.bpm} BPM · {beat.genre}</span></div>
-      </div>
-      <p className={`mt-3 inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${isBeatHost ? "bg-primary/15 text-primary" : "bg-purple/15 text-purple-light"}`}>{hostLabel}</p>
-      {isBeatHost && realBeat
-        ? <input type="range" aria-label="Seek beat" min={0} max={dur || 0} step={0.1} value={Math.min(pos, dur || 0)} onChange={(e) => seekTo(Number(e.target.value))} className="mt-4 h-1 w-full accent-primary" />
-        : <div className="mt-4 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (pos / (dur || 1)) * 100)}%` }} /></div>}
-      <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(pos)}</span><span>{fmt(dur)}</span></div>
-      <div className="mt-4 flex items-center justify-center">
-        <button onClick={() => applyBeat({ playing: !bs.playing })} aria-label={beatOn ? "Pause beat" : "Play beat"} className="press grid h-14 w-14 place-items-center rounded-full bg-foreground text-background">{beatOn ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="h-6 w-6 translate-x-0.5" fill="currentColor" />}</button>
-      </div>
-      <p className="mt-2 text-center text-xs text-muted-foreground">Anyone can pause or resume the beat for everyone.</p>
-      {isBeatHost
-        ? <button onClick={() => setPicker(true)} className="press mt-4 w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Change beat</button>
-        : cfg.room ? <button disabled={reqPending} onClick={requestControl} className="press mt-4 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold disabled:opacity-60">{reqPending ? "Request sent…" : "Request Beat Control"}</button> : null}
-      <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
-    </>
-  );
-  const bigName = n === 1 ? ps[0]! : focus === meName ? meName : ps[1]!;
-  const smallName = n === 2 ? ps.find((p) => p !== bigName)! : null;
   const view = (p: string, label: boolean) => {
     const i = ps.indexOf(p);
     return (
@@ -619,11 +598,11 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       </>
     );
   };
-  const glass = "border border-foreground/15 bg-foreground/[0.07] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_color-mix(in_oklab,var(--foreground)_14%,transparent),0_8px_28px_color-mix(in_oklab,var(--background)_55%,transparent)]";
+  const glass = "call-glass";
   const inviteable = s.buddies.filter((b) => s.real(b.name) && !ps.includes(b.name));
-  const IBtn = ({ label, on, onClick, children, danger, disabled, wide }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode; danger?: boolean; disabled?: boolean; wide?: string }) => (
-    <button aria-label={label} title={label} disabled={disabled} onClick={(e) => { e.stopPropagation(); bump(); onClick(); }}
-      className={`press flex h-11 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition disabled:opacity-40 ${wide ? `px-4 ${wide}` : "w-11"} ${danger ? "bg-primary text-primary-foreground" : on ? "bg-foreground text-background" : glass}`}>{children}</button>
+  const IBtn = ({ label, on, onClick, children, danger, disabled }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode; danger?: boolean; disabled?: boolean }) => (
+    <Button variant="glass" size="icon" aria-label={label} title={label} aria-pressed={on} disabled={disabled} onClick={(e) => { e.stopPropagation(); bump(); onClick(); }}
+      className={`h-11 w-11 shrink-0 rounded-full ${danger || on ? "text-primary" : ""}`}>{children}</Button>
   );
   const nextBeat = () => {
     if (!isBeatHost) { s.toast(cfg.room ? "Request Beat Control to change the beat" : "Your partner controls the beat"); return; }
@@ -634,7 +613,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
   };
   const chat = useLiveChat(cfg.room, isPublic, s.me.username);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<Beat | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [qPick, setQPick] = useState(false);
   const pressT = useRef<number | undefined>(undefined);
@@ -654,116 +633,122 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch { s.toast("Picture in Picture isn't available here"); }
   };
 
+  const randomBeat = () => {
+    if (!isBeatHost) { requestControl(); return; }
+    const pool = roomBeats().filter((b) => b.id !== beat.id);
+    const nb = pool[Math.floor(Math.random() * pool.length)];
+    if (!nb) { s.toast("No other beats available"); return; }
+    beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
+  };
+  const openBeatMenu = (b: Beat) => { setMenu(b); try { navigator.vibrate?.(10); } catch { /* optional haptics */ } };
+  useEffect(() => () => clearTimeout(pressT.current), []);
+  const library = queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : roomBeats();
   return (
-    <div className="absolute inset-0 z-20 overflow-hidden bg-background">
+    <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call>
       {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
-      <div className="absolute inset-0" onClick={() => setCtrl((c) => !c)}>
+      <div className="absolute inset-0" data-call-video onClick={() => { setCtrl((c) => !c); setPanel(false); setMenu(null); }}>
         {mainName ? (
           <div className="absolute inset-0">{mainVideo ? <VideoEl stream={mainVideo} pip /> : view(mainName, false)}</div>
         ) : (
-          <div className={`absolute inset-0 grid gap-1 p-1 transition-all duration-300 ${remotes.length >= 2 ? "grid-rows-2 lg:grid-cols-2 lg:grid-rows-1" : ""}`}>
-            {remotes.map((p, i) => (
-              <div key={p} className="relative overflow-hidden rounded-2xl bg-surface animate-in fade-in zoom-in-95 duration-300">
-                {i === 0 && rtc.peers[p]?.cam && rtc.peers[p]?.video ? <VideoEl stream={rtc.peers[p]!.video!} pip /> : view(p, true)}
-                {i === 0 && rtc.peers[p]?.cam && <span className="absolute bottom-2 left-2 rounded-full bg-background/50 px-2 py-0.5 text-[11px] font-semibold backdrop-blur">{p}</span>}
-              </div>
-            ))}
+          <div className="absolute inset-0 grid grid-rows-2 gap-1 lg:grid-cols-2 lg:grid-rows-1">
+            {remotes.map((p, i) => {
+              const stream = rtc.peers[p]?.cam ? rtc.peers[p]?.video : null;
+              return <div key={p} className="relative overflow-hidden bg-surface animate-in fade-in duration-300">
+                {stream ? <VideoEl stream={stream} pip={i === 0} /> : view(p, true)}
+              </div>;
+            })}
           </div>
         )}
       </div>
       {pipName && (
         <Pip onTap={() => { if (remotes.length === 1) setFocus((f) => (f === meName ? null : meName)); }}
-          extra={ctrl && pipName === meName && video && cam.stream ? (
-            <span role="button" aria-label="Switch camera" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+          extra={pipName === meName && video && cam.stream ? (
+            <Button variant="glass" size="icon" aria-label="Switch camera" title="Switch camera" disabled={cam.switching}
+              onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
               onClick={async (e) => { e.stopPropagation(); bump(); if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }}
-              className={`absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full ${glass} animate-in fade-in zoom-in-90 duration-200`}><SwitchCamera className={`h-4 w-4 ${cam.switching ? "animate-pulse" : ""}`} /></span>
+              className="absolute right-1 top-1 h-7 w-7 rounded-full"><SwitchCamera className={cam.switching ? "animate-pulse" : ""} /></Button>
           ) : null}>
           {view(pipName, false)}
         </Pip>
       )}
 
-      {/* Top-left: extra actions, shown only after a tap */}
-      <div className={`absolute left-3 top-0 z-20 flex gap-2 pt-[max(0.75rem,env(safe-area-inset-top))] transition-all duration-300 ease-out ${ctrl ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"}`}>
-        <IBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => setInviteOpen(true)}><UserPlus className="h-[18px] w-[18px]" /></IBtn>
-        <IBtn label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff className="h-[18px] w-[18px]" /> : <Mic className="h-[18px] w-[18px]" />}</IBtn>
-        <IBtn label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video className="h-[18px] w-[18px]" /> : <VideoOff className="h-[18px] w-[18px]" />}</IBtn>
-        {pipOk && <IBtn label="Picture in Picture" onClick={() => void enterPip()}><PictureInPicture2 className="h-[18px] w-[18px]" /></IBtn>}
+      <div aria-hidden={!ctrl} className="call-reveal absolute left-4 top-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] z-20 text-xs font-medium tabular-nums drop-shadow" data-call-timer>{fmt(secs)}</div>
+      <div aria-hidden={!ctrl} className="call-reveal call-glass call-glass-cluster absolute left-3 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-20 flex flex-col gap-2 rounded-full" data-call-secondary>
+        <IBtn label="Leave Call" danger onClick={() => setExit(true)}><LogOut /></IBtn>
+        <IBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => setInviteOpen(true)}><UserPlus /></IBtn>
+        <IBtn label={rec === "on" ? "Stop recording" : rec === "asking" ? "Awaiting recording consent" : "Record"} on={rec === "on"} disabled={!cfg.room || rec === "saving" || rec === "asking"} onClick={() => void toggleRec()}>
+          {rec === "on" ? <Square fill="currentColor" /> : <Circle />}
+        </IBtn>
+        <IBtn label="Random beat" onClick={randomBeat}><Shuffle /></IBtn>
+      </div>
+      <div className="pointer-events-none absolute left-4 top-[max(2.2rem,calc(env(safe-area-inset-top)+1.7rem))] z-10 flex items-center gap-2">
+        {isPublic && <span className="flex items-center gap-1 text-[10px] font-bold text-primary">LIVE<Eye className="h-3 w-3" />{viewers}</span>}
+        {(rec === "on" || peerRec) && <span aria-label="Recording active" className="h-1.5 w-1.5 rounded-full bg-primary" />}
       </div>
 
-      <div className="pointer-events-none absolute right-3 top-0 z-10 flex items-center gap-1.5 pt-[max(1.1rem,calc(env(safe-area-inset-top)+0.35rem))]">
-        {isPublic && <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">LIVE<Eye className="h-3 w-3" />{viewers}</span>}
-        {(rec === "on" || peerRec) && <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />REC</span>}
-        {muted && <span className={`grid h-6 w-6 place-items-center rounded-full ${glass}`}><MicOff className="h-3 w-3 text-primary" /></span>}
-        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${glass}`}>{fmt(secs)}</span>
+      <div data-call-primary className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-7 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:mx-auto sm:max-w-md">
+        <IBtn label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</IBtn>
+        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setMenu(null); }} className="h-16 w-16 overflow-hidden rounded-full p-1.5">
+          <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl h-full w-full rounded-full object-cover ${beatOn ? "" : "call-vinyl-paused"}`} />
+        </Button>
+        <IBtn label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</IBtn>
       </div>
 
-      {/* Bottom: permanent glass beat bar + extra actions after a tap */}
-      <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 px-3 pb-[max(0.9rem,env(safe-area-inset-bottom))]">
-        <div className={`flex gap-2 transition-all duration-300 ease-out ${ctrl ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-2 scale-95 opacity-0"}`}>
-          <IBtn label={rec === "on" ? "Stop recording" : "Record"} on={rec === "on"} disabled={!cfg.room || rec === "saving"} onClick={() => void toggleRec()} wide="">
-            {rec === "on" ? <Square className="h-3.5 w-3.5" fill="currentColor" /> : <Circle className={`h-3.5 w-3.5 text-primary ${rec === "asking" ? "animate-pulse" : ""}`} fill="currentColor" />}{rec === "on" ? "Stop" : rec === "asking" ? "Asking…" : "Record"}
-          </IBtn>
-          <IBtn label="Request Beat Control" disabled={!cfg.room || isBeatHost || reqPending} onClick={requestControl} wide="">
-            <Hand className="h-3.5 w-3.5" />{isBeatHost ? "You have the beat" : reqPending ? "Requested…" : "Beat Control"}
-          </IBtn>
-          <IBtn label="Leave" danger onClick={() => setExit(true)} wide=""><LogOut className="h-3.5 w-3.5" />Leave</IBtn>
-        </div>
-        <div onClick={(e) => e.stopPropagation()} className={`flex w-full max-w-sm items-center gap-1 rounded-2xl p-1.5 ${glass}`}>
-          <button aria-label="Beat details · hold for more"
-            onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; try { navigator.vibrate?.(10); } catch { /* ignore */ } setMenu(true); }, 450); }}
-            onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
-            onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}
-            onClick={() => { if (longed.current) return; setPanel(true); bump(); }} style={{ WebkitTouchCallout: "none", userSelect: "none" }} className="press flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 text-left">
-            <Cover index={beatIdx(beat)} title={beat.title} size={36} rounded="rounded-lg" />
-            <span className="min-w-0"><span className="block truncate text-sm font-semibold leading-tight">{beat.title}</span><span className="block truncate text-[11px] text-muted-foreground">{isBeatHost ? "You control the beat" : `@${beatHost}`}</span></span>
-          </button>
-          <button aria-label={beatOn ? "Pause beat" : "Play beat"} onClick={() => applyBeat({ playing: !bs.playing })} className="press grid h-10 w-10 place-items-center rounded-full">{beatOn ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5 translate-x-0.5" fill="currentColor" />}</button>
-          <button aria-label="Next beat" onClick={nextBeat} className={`press grid h-10 w-10 place-items-center rounded-full ${isBeatHost ? "" : "opacity-40"}`}><SkipForward className="h-5 w-5" fill="currentColor" /></button>
-        </div>
-      </div>
-
-      {isPublic && <ChatOverlay msgs={chat.msgs} className="absolute bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+4.5rem)] right-3 z-10" />}
-      {menu && (
-        <div className="absolute inset-0 z-30 flex items-end justify-center bg-background/30 px-3 pb-[calc(max(0.9rem,env(safe-area-inset-bottom))+4.5rem)] animate-in fade-in duration-150" onClick={() => setMenu(false)}>
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-[17rem] overflow-hidden rounded-2xl ${glass} bg-background/60 animate-in zoom-in-95 slide-in-from-bottom-2 duration-200`}>
-            {([
-              ["Change Beat", isBeatHost, () => setPicker(true)],
-              ["Add to Queue", isBeatHost, () => setQPick(true)],
-              [`View Queue${queue.length ? ` (${queue.length})` : ""}`, true, () => setQueueOpen(true)],
-              ["Play Next", isBeatHost, nextBeat],
-              ["Beat Details", true, () => setPanel(true)],
-              [s.saved.has(beat.id) ? "Remove from Saved" : "Save Beat", true, () => s.toggleSave(beat)],
-            ] as [string, boolean, () => void][]).map(([label, ok, fn]) => (
-              <button key={label} disabled={!ok} onClick={() => { setMenu(false); fn(); }} className="press block w-full border-b border-foreground/10 px-4 py-3 text-left text-sm font-medium last:border-0 disabled:opacity-35">{label}</button>
+      {isPublic && !panel && !menu && <ChatOverlay msgs={chat.msgs} className="absolute bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] right-3 z-10" />}
+      {panel && (
+        <section aria-label="Beat panel" className="call-glass call-beat-panel call-panel-enter absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.75rem)] z-20 mx-auto flex max-h-[min(52dvh,27rem)] max-w-sm flex-col overflow-hidden rounded-3xl px-3 pb-7 pt-3">
+          <div className="flex shrink-0 items-center justify-between px-3 pb-2">
+            <Button variant="ghost" size="icon" aria-label={queueOpen ? "Beat library" : "View queue"} title={queueOpen ? "Beat library" : "View queue"} aria-pressed={queueOpen} onClick={() => setQueueOpen((v) => !v)} className="h-11 w-11 rounded-full"><ListMusic /></Button>
+            <Button variant="ghost" size="icon" aria-label={beatOn ? "Pause beat" : "Play beat"} title={beatOn ? "Pause beat" : "Play beat"} onClick={() => applyBeat({ playing: !bs.playing })} className="h-11 w-11 rounded-full bg-foreground text-background">{beatOn ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</Button>
+            <Button variant="ghost" size="icon" aria-label="Next beat" title="Next beat" disabled={!isBeatHost} onClick={nextBeat} className="h-11 w-11 rounded-full"><SkipForward /></Button>
+          </div>
+          <div className="shrink-0 px-1 pb-3">
+            <div className="flex items-center justify-between"><p className="min-w-0 truncate text-xs font-semibold">{queueOpen ? `Up next · ${queue.length}` : beat.title}</p><Button variant="ghost" size="icon" aria-label="Close beat panel" title="Close beat panel" onClick={() => setPanel(false)} className="h-7 w-7 rounded-full"><X /></Button></div>
+            <input type="range" aria-label="Seek beat" min={0} max={dur || 0} step={0.1} value={Math.min(pos, dur || 0)} disabled={!isBeatHost || !realBeat} onChange={(e) => seekTo(Number(e.target.value))} className="h-1 w-full accent-primary disabled:opacity-50" />
+            <div className="mt-1 flex justify-between text-[10px] tabular-nums text-foreground/70"><span>{fmt(pos)}</span><span>{fmt(dur)}</span></div>
+            {!isBeatHost && cfg.room && <Button variant="ghost" disabled={reqPending} onClick={requestControl} className="mt-1 h-8 w-full rounded-full text-xs"><Hand />{reqPending ? "Request sent…" : "Request Beat Control"}</Button>}
+          </div>
+          <div className="call-beat-list no-scrollbar min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain pb-8" data-call-beat-list>
+            {library.map((b, i) => (
+              <div key={b.id + i} className={`flex items-center gap-1 rounded-lg ${b.id === beat.id ? "bg-foreground/10" : ""}`}>
+                <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-lg px-2 py-2 text-left" title={b.title}
+                  onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; openBeatMenu(b); }, 450); }}
+                  onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
+                  onContextMenu={(e) => { e.preventDefault(); openBeatMenu(b); }}
+                  onClick={() => { if (longed.current || !isBeatHost) return; if (b.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: b.id, playing: true }); } }}>
+                  <Cover index={beatIdx(b)} title={b.title} size={34} rounded="rounded-md" />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{b.title}</span><span className="block truncate text-[10px] text-foreground/70">{b.bpm} BPM · {b.producer}</span></span>
+                </Button>
+                <Button variant="ghost" size="icon" aria-label={`Actions for ${b.title}`} title="Beat actions" onClick={() => openBeatMenu(b)} className="h-9 w-9 rounded-full"><ListMusic /></Button>
+                {queueOpen && isBeatHost && <>
+                  <Button variant="ghost" size="icon" aria-label={`Move ${b.title} up`} disabled={i === 0} onClick={() => { const q = [...queue]; const before = q[i - 1]; const current = q[i]; if (!before || !current) return; q[i - 1] = current; q[i] = before; setQueue(q); }} className="h-8 w-8"><ArrowUp /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Remove ${b.title} from queue`} onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="h-8 w-8"><X /></Button>
+                </>}
+              </div>
             ))}
-            {!isBeatHost && cfg.room && <button disabled={reqPending} onClick={() => { setMenu(false); requestControl(); }} className="press block w-full px-4 py-3 text-left text-sm font-semibold text-primary disabled:opacity-50">{reqPending ? "Request sent…" : "Request Beat Control"}</button>}
+            {!library.length && <p className="py-5 text-center text-xs text-foreground/70">{queueOpen ? "The queue is empty." : "No beats available."}</p>}
+            {queueOpen && isBeatHost && <Button variant="ghost" onClick={() => setQueueOpen(false)} className="mt-2 w-full rounded-full text-xs"><Music2 />Beat library</Button>}
+            {pipOk && <Button variant="ghost" onClick={() => void enterPip()} className="mt-2 w-full rounded-full text-xs"><PictureInPicture2 />Picture in Picture</Button>}
+          </div>
+        </section>
+      )}
+      {menu && (
+        <div className="absolute inset-0 z-30 flex items-end justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+6rem)]" onClick={() => setMenu(null)}>
+          <div role="menu" aria-label={`Actions for ${menu.title}`} onClick={(e) => e.stopPropagation()} className="call-glass call-panel-enter w-full max-w-[17rem] overflow-hidden rounded-2xl p-1">
+            <p className="truncate px-3 py-2 text-xs text-foreground/70">{menu.title}</p>
+            {([
+              ["Play Next", isBeatHost, () => setQueue([menu.id, ...queue.filter((id) => id !== menu.id)])],
+              ["Add to Queue", isBeatHost, () => { if (queue.includes(menu.id)) { s.toast("Already in the queue"); return; } setQueue([...queue, menu.id]); }],
+              ["View Beat", true, () => s.push({ k: "beat", id: menu.id })],
+              [s.saved.has(menu.id) ? "Remove from Saved" : "Save Beat", true, () => s.toggleSave(menu)],
+            ] as [string, boolean, () => void][]).map(([label, ok, fn]) => (
+              <Button variant="ghost" role="menuitem" key={label} disabled={!ok} onClick={() => { fn(); setMenu(null); }} className="h-11 w-full justify-start rounded-lg text-sm">{label === "Save Beat" ? <Bookmark /> : null}{label}</Button>
+            ))}
+            {!isBeatHost && cfg.room && <Button variant="ghost" disabled={reqPending} onClick={() => { setMenu(null); requestControl(); }} className="w-full justify-start rounded-lg text-xs"><Hand />{reqPending ? "Request sent…" : "Request Beat Control"}</Button>}
           </div>
         </div>
       )}
-      {queueOpen && (
-        <Sheet onClose={() => setQueueOpen(false)}>
-          <h2 className="font-display text-xl font-bold">Up next</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{isBeatHost ? "Next Beat plays the first one in the queue." : `Only @${beatHost} can change the queue.`}</p>
-          {queue.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">The queue is empty.</p> : (
-            <ul className="mt-3 space-y-1.5">
-              {queue.map((id, i) => { const b = BEATS.find((x) => x.id === id)!; return (
-                <li key={id + i} className="flex items-center gap-2 rounded-xl bg-surface p-2">
-                  <Cover index={beatIdx(b)} title={b.title} size={36} rounded="rounded-lg" />
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{b.title}</span>
-                  {isBeatHost && <>
-                    <button aria-label="Play now" onClick={() => { beatPos.current = 0; applyBeat({ beat: id, playing: true, queue: queue.filter((_, j) => j !== i) }); }} className="press grid h-8 w-8 place-items-center rounded-full bg-surface-2"><Play className="h-3.5 w-3.5" fill="currentColor" /></button>
-                    <button aria-label="Move up" disabled={i === 0} onClick={() => { const q = [...queue]; [q[i - 1], q[i]] = [q[i]!, q[i - 1]!]; setQueue(q); }} className="press grid h-8 w-8 place-items-center rounded-full bg-surface-2 text-xs disabled:opacity-30">↑</button>
-                    <button aria-label="Remove" onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="press grid h-8 w-8 place-items-center rounded-full bg-surface-2"><X className="h-3.5 w-3.5" /></button>
-                  </>}
-                </li>); })}
-            </ul>
-          )}
-          {isBeatHost ? <button onClick={() => setQPick(true)} className="press mt-4 w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Add beat</button>
-            : cfg.room ? <button disabled={reqPending} onClick={requestControl} className="press mt-4 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold disabled:opacity-60">{reqPending ? "Request sent…" : "Request Beat Control"}</button> : null}
-        </Sheet>
-      )}
       {qPick && <BeatPicker desk={desk} current={beat.id} title="Add to queue" onClose={() => setQPick(false)} onPick={(nb) => { setQPick(false); if (!isBeatHost) return; if (queue.includes(nb.id)) { s.toast("Already in the queue"); return; } setQueue([...queue, nb.id]); s.toast(`${nb.title} added to queue`); }} />}
-      {panel && <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>}
       {inviteOpen && (
         <Sheet onClose={() => setInviteOpen(false)}>
           <h2 className="font-display text-xl font-bold">Add to this Beat Room</h2>
@@ -859,18 +844,19 @@ function Pip({ onTap, children, extra }: { onTap: () => void; children: React.Re
   const [corner, setCorner] = useState<{ r: boolean; b: boolean }>({ r: true, b: false });
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const pos = corner.b ? "bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+8.5rem)]" : "top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))]";
+  const pos = corner.b ? "bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+8.5rem)]" : "top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))]";
   return (
-    <button aria-label="Swap video"
+    <div role="group" aria-label="My camera preview"
       onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
       onPointerMove={(e) => { const st = start.current; if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.abs(dx) + Math.abs(dy) > 8) st.moved = true; if (st.moved) setDrag({ x: dx, y: dy }); }}
-      onPointerUp={(e) => { const st = start.current; start.current = null; setDrag(null); if (!st) return; if (!st.moved) { onTap(); return; } setCorner({ r: e.clientX > window.innerWidth / 2, b: e.clientY > window.innerHeight / 2 }); }}
+      onPointerUp={(e) => { const st = start.current; start.current = null; setDrag(null); if (!st) return; if (!st.moved) return; setCorner({ r: e.clientX > window.innerWidth / 2, b: e.clientY > window.innerHeight / 2 }); }}
       onPointerCancel={() => { start.current = null; setDrag(null); }}
       style={drag ? { transform: `translate(${drag.x}px, ${drag.y}px)`, transition: "none" } : undefined}
       className={`absolute z-10 aspect-[3/4] w-24 touch-none overflow-hidden rounded-2xl border border-foreground/15 bg-surface shadow-xl transition-all duration-300 ease-out sm:w-28 lg:w-40 ${corner.r ? "right-3" : "left-3"} ${pos}`}>
       {children}
+      <Button variant="ghost" aria-label="Swap video" title="Swap video" onClick={onTap} className="absolute inset-0 h-full w-full rounded-none p-0" />
       {extra}
-    </button>
+    </div>
   );
 }
 
