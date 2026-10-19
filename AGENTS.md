@@ -25,3 +25,4 @@
 - Freestyle posts live in the `freestyles` table; device-only extras (downloads, demo follows/Buddies, demo ratings) use localStorage keys suffixed with :<uid>, and new accounts start empty — why: each account must see only its own state.
 - No in-app account switching UI: the demo Switch Account button and its server-side token minting were removed — why: user no longer needs it, real sign-in/sign-out is the only path.
 - Recordings mix on-device: beat decoded to an AudioBuffer that follows the shared player (never tapped from the streaming element), voices auto-gained/compressed, beat ducked, optional canvas split-screen video; codecs avoid MP4+Opus — why: player stalls caused beat gaps and Safari could not play Opus-in-MP4 files.
+- Call beat control: anyone may pause/resume via shared BeatState; only BeatState.host changes beat/seeks, and host transfers only via beat-req/accept ctl — why: one controller, no restart on transfer.
