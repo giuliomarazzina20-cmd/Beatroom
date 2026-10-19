@@ -1,6 +1,8 @@
 # Beat Room roadmap
 
 ## Call beat list
+- [x] Direct Library/Queue top-left toggle with destination icon; redundant Library/Picture in Picture options removed, section scroll positions retained.
+- [x] Authenticated Simon call at 402×725: 24 first-tap transitions, destination icons, unchanged queue, Saved filter and restored scroll; same audio advances with zero pause/reload events. Physical iOS PWA verification requires the user’s device.
 - [x] Reuse Saved Beats toggle at the left of each call beat title; remove redundant artwork/actions icon, retain queue removal and drag handle.
 - [x] Measure overflowing titles and animate slowly with pauses, clipped to their space and respecting reduced motion.
 - [x] Signed-in Simon call at 390px and desktop: Save/Saved sync without playback change, real swipe, two-row drag reorder, queue X, overflowing-title animation and reduced motion verified; original save state restored. Existing save persistence reused; physical iPhone/two-device call check remains device-dependent.
