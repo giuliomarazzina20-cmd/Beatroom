@@ -1,3 +1,4 @@
+import { instagramHref, normalizeInstagram } from "./instagram";
 import { supabase } from "@/integrations/supabase/client";
 import { recordingUrl, isVideoMime } from "./recorder";
 import { notifTarget } from "./notifications";
