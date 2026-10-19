@@ -377,6 +377,8 @@ function MockWaiting({ cfg }: { cfg: SessionCfg }) {
   );
 }
 
+/** Turn indicators are retired in the call UI; turn logic stays dormant. */
+const TURNS = false as boolean;
 export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
   const ps0 = cfg.participants;
