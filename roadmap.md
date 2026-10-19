@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Call beat list
+- [x] Reuse Saved Beats toggle at the left of each call beat title; remove redundant artwork/actions icon, retain queue removal and drag handle.
+- [x] Measure overflowing titles and animate slowly with pauses, clipped to their space and respecting reduced motion.
+- [x] Signed-in Simon call at 390px and desktop: Save/Saved sync without playback change, real swipe, two-row drag reorder, queue X, overflowing-title animation and reduced motion verified; original save state restored. Existing save persistence reused; physical iPhone/two-device call check remains device-dependent.
+
 ## Simon test call
 - [x] Add an isolated auto-answering Simon bot to Random, reusing call controls and recording/save flow.
 - [x] Authenticated browser verification: automatic entry, microphone controls, beat pause/resume, real local recording, discard and Home; no bot invites or social actions. Existing recording upload/save reused; Simon cannot verify a real friend's media or network connection.
