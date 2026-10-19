@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye, SlidersHorizontal } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Circle, Square, Eye, SkipForward, PictureInPicture2, Hand } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -618,46 +618,93 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       </>
     );
   };
-  const glass = "border border-foreground/10 bg-background/30 backdrop-blur-xl shadow-lg";
+  const glass = "border border-foreground/15 bg-foreground/[0.07] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_color-mix(in_oklab,var(--foreground)_14%,transparent),0_8px_28px_color-mix(in_oklab,var(--background)_55%,transparent)]";
   const inviteable = s.buddies.filter((b) => s.real(b.name) && !ps.includes(b.name));
-  const GBtn = ({ label, on, onClick, children, danger, disabled }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode; danger?: boolean; disabled?: boolean }) => (
-    <button aria-label={label} title={label} disabled={disabled} onClick={() => { bump(); onClick(); }} className={`press grid h-12 w-12 place-items-center rounded-full transition disabled:opacity-40 ${danger ? "bg-primary text-primary-foreground" : on ? "bg-foreground text-background" : "bg-foreground/10"}`}>{children}</button>
+  const IBtn = ({ label, on, onClick, children, danger, disabled, wide }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode; danger?: boolean; disabled?: boolean; wide?: string }) => (
+    <button aria-label={label} title={label} disabled={disabled} onClick={(e) => { e.stopPropagation(); bump(); onClick(); }}
+      className={`press flex h-11 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition disabled:opacity-40 ${wide ? `px-4 ${wide}` : "w-11"} ${danger ? "bg-primary text-primary-foreground" : on ? "bg-foreground text-background" : glass}`}>{children}</button>
   );
+  const nextBeat = () => {
+    if (!isBeatHost) { s.toast(cfg.room ? "Request Beat Control to change the beat" : "Your partner controls the beat"); return; }
+    const pool = roomBeats(); if (pool.length < 2) { s.toast("No other beats available"); return; }
+    const i = pool.findIndex((x) => x.id === bs.beat); const nb = pool[(i + 1) % pool.length]!;
+    beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
+  };
+  // 1:1 → remote full screen, me in the floating card (tap card to swap). 3 people → remote tiles fill, me floating.
+  const remotes = ps.slice(1);
+  const solo = n === 1;
+  const mainName = solo ? ps[0]! : remotes.length === 1 ? (focus === meName ? meName : remotes[0]!) : null;
+  const pipName = solo ? null : remotes.length === 1 ? (mainName === meName ? remotes[0]! : meName) : meName;
+  const mainVideo = mainName && mainName !== meName ? (rtc.peers[mainName]?.cam ? rtc.peers[mainName]?.video ?? null : null) : null;
+  const pipOk = typeof document !== "undefined" && "pictureInPictureEnabled" in document && document.pictureInPictureEnabled;
+  const enterPip = async () => {
+    const v = document.querySelector<HTMLVideoElement>("video[data-call-main]");
+    if (!v) { s.toast("Picture in Picture starts when your Buddy's camera is on"); return; }
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch { s.toast("Picture in Picture isn't available here"); }
+  };
 
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-background">
       {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
-      {n <= 2 ? (
-        <div className="absolute inset-0" onClick={() => setCtrl(false)}>{view(bigName, false)}</div>
-      ) : (
-        <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-1 p-1 lg:grid-cols-3 lg:grid-rows-1" onClick={() => setCtrl(false)}>
-          {ps.map((p, i) => (
-            <div key={p} className={`relative overflow-hidden rounded-2xl bg-surface transition-all duration-300 ${i === 0 ? "col-span-2 lg:col-span-1" : ""}`}>{view(p, true)}</div>
-          ))}
-        </div>
+      <div className="absolute inset-0" onClick={() => setCtrl((c) => !c)}>
+        {mainName ? (
+          <div className="absolute inset-0">{mainVideo ? <VideoEl stream={mainVideo} pip /> : view(mainName, false)}</div>
+        ) : (
+          <div className={`absolute inset-0 grid gap-1 p-1 transition-all duration-300 ${remotes.length >= 2 ? "grid-rows-2 lg:grid-cols-2 lg:grid-rows-1" : ""}`}>
+            {remotes.map((p, i) => (
+              <div key={p} className="relative overflow-hidden rounded-2xl bg-surface animate-in fade-in zoom-in-95 duration-300">
+                {i === 0 && rtc.peers[p]?.cam && rtc.peers[p]?.video ? <VideoEl stream={rtc.peers[p]!.video!} pip /> : view(p, true)}
+                {i === 0 && rtc.peers[p]?.cam && <span className="absolute bottom-2 left-2 rounded-full bg-background/50 px-2 py-0.5 text-[11px] font-semibold backdrop-blur">{p}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {pipName && (
+        <Pip onTap={() => { if (remotes.length === 1) setFocus((f) => (f === meName ? null : meName)); }}
+          extra={ctrl && pipName === meName && video && cam.stream ? (
+            <span role="button" aria-label="Switch camera" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+              onClick={async (e) => { e.stopPropagation(); bump(); if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }}
+              className={`absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full ${glass} animate-in fade-in zoom-in-90 duration-200`}><SwitchCamera className={`h-4 w-4 ${cam.switching ? "animate-pulse" : ""}`} /></span>
+          ) : null}>
+          {view(pipName, false)}
+        </Pip>
       )}
-      {smallName && <Pip onTap={() => setFocus((f) => (f === meName ? null : meName))}>{view(smallName, false)}</Pip>}
 
-      <div className="pointer-events-none absolute right-3 top-0 z-10 flex items-center gap-1.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      {/* Top-left: extra actions, shown only after a tap */}
+      <div className={`absolute left-3 top-0 z-20 flex gap-2 pt-[max(0.75rem,env(safe-area-inset-top))] transition-all duration-300 ease-out ${ctrl ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"}`}>
+        <IBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => setInviteOpen(true)}><UserPlus className="h-[18px] w-[18px]" /></IBtn>
+        <IBtn label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff className="h-[18px] w-[18px]" /> : <Mic className="h-[18px] w-[18px]" />}</IBtn>
+        <IBtn label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video className="h-[18px] w-[18px]" /> : <VideoOff className="h-[18px] w-[18px]" />}</IBtn>
+        {pipOk && <IBtn label="Picture in Picture" onClick={() => void enterPip()}><PictureInPicture2 className="h-[18px] w-[18px]" /></IBtn>}
+      </div>
+
+      <div className="pointer-events-none absolute right-3 top-0 z-10 flex items-center gap-1.5 pt-[max(1.1rem,calc(env(safe-area-inset-top)+0.35rem))]">
         {isPublic && <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">LIVE<Eye className="h-3 w-3" />{viewers}</span>}
         {(rec === "on" || peerRec) && <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />REC</span>}
+        {muted && <span className={`grid h-6 w-6 place-items-center rounded-full ${glass}`}><MicOff className="h-3 w-3 text-primary" /></span>}
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${glass}`}>{fmt(secs)}</span>
       </div>
 
-      <div className="absolute bottom-0 left-0 z-20 flex flex-col items-start gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className={`grid origin-bottom-left grid-cols-4 gap-2 rounded-3xl p-3 transition-all duration-300 ease-out ${glass} ${ctrl ? "pointer-events-auto translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-3 scale-90 opacity-0"}`}>
-          <GBtn label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}</GBtn>
-          <GBtn label={video ? "Turn camera off" : "Turn camera on"} on={video} onClick={() => setVideo((v) => !v)}>{video ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}</GBtn>
-          <GBtn label="Switch camera" disabled={!video || !cam.stream || cam.switching} onClick={async () => { if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }}><SwitchCamera className={`h-5 w-5 ${cam.switching ? "animate-pulse" : ""}`} /></GBtn>
-          <GBtn label={rec === "on" ? "Stop recording" : "Record"} on={rec === "on"} disabled={!cfg.room} onClick={() => void toggleRec()}>{rec === "on" ? <Square className="h-4 w-4" fill="currentColor" /> : <Circle className={`h-4 w-4 text-primary ${rec === "asking" ? "animate-pulse" : ""}`} fill="currentColor" />}</GBtn>
-          <GBtn label={beatOn ? "Pause beat" : "Play beat"} onClick={() => applyBeat({ playing: !bs.playing })}>{beatOn ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5 translate-x-0.5" fill="currentColor" />}</GBtn>
-          <GBtn label="Beat" onClick={() => { setPanel(true); setCtrl(false); }}><Music2 className="h-5 w-5" /></GBtn>
-          <GBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => { setInviteOpen(true); setCtrl(false); }}><UserPlus className="h-5 w-5" /></GBtn>
-          <GBtn label="Leave" danger onClick={() => { setExit(true); setCtrl(false); }}><LogOut className="h-5 w-5" /></GBtn>
+      {/* Bottom: permanent glass beat bar + extra actions after a tap */}
+      <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 px-3 pb-[max(0.9rem,env(safe-area-inset-bottom))]">
+        <div className={`flex gap-2 transition-all duration-300 ease-out ${ctrl ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-2 scale-95 opacity-0"}`}>
+          <IBtn label={rec === "on" ? "Stop recording" : "Record"} on={rec === "on"} disabled={!cfg.room || rec === "saving"} onClick={() => void toggleRec()} wide="">
+            {rec === "on" ? <Square className="h-3.5 w-3.5" fill="currentColor" /> : <Circle className={`h-3.5 w-3.5 text-primary ${rec === "asking" ? "animate-pulse" : ""}`} fill="currentColor" />}{rec === "on" ? "Stop" : rec === "asking" ? "Asking…" : "Record"}
+          </IBtn>
+          <IBtn label="Request Beat Control" disabled={!cfg.room || isBeatHost || reqPending} onClick={requestControl} wide="">
+            <Hand className="h-3.5 w-3.5" />{isBeatHost ? "You have the beat" : reqPending ? "Requested…" : "Beat Control"}
+          </IBtn>
+          <IBtn label="Leave" danger onClick={() => setExit(true)} wide=""><LogOut className="h-3.5 w-3.5" />Leave</IBtn>
         </div>
-        <button aria-label={ctrl ? "Hide controls" : "Show controls"} onClick={() => setCtrl((c) => !c)} className={`press grid h-11 w-11 place-items-center rounded-full ${glass}`}>
-          {ctrl ? <X className="h-5 w-5" /> : <SlidersHorizontal className="h-5 w-5" />}
-        </button>
+        <div onClick={(e) => e.stopPropagation()} className={`flex w-full max-w-sm items-center gap-1 rounded-2xl p-1.5 ${glass}`}>
+          <button aria-label="Beat details" onClick={() => { setPanel(true); bump(); }} className="press flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 text-left">
+            <Cover index={beatIdx(beat)} title={beat.title} size={36} rounded="rounded-lg" />
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold leading-tight">{beat.title}</span><span className="block truncate text-[11px] text-muted-foreground">{isBeatHost ? "You control the beat" : `@${beatHost}`}</span></span>
+          </button>
+          <button aria-label={beatOn ? "Pause beat" : "Play beat"} onClick={() => applyBeat({ playing: !bs.playing })} className="press grid h-10 w-10 place-items-center rounded-full">{beatOn ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5 translate-x-0.5" fill="currentColor" />}</button>
+          <button aria-label="Next beat" onClick={nextBeat} className={`press grid h-10 w-10 place-items-center rounded-full ${isBeatHost ? "" : "opacity-40"}`}><SkipForward className="h-5 w-5" fill="currentColor" /></button>
+        </div>
       </div>
 
       {panel && <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>}
@@ -727,10 +774,19 @@ export function RemoteAudio({ stream }: { stream: MediaStream }) {
   return <audio ref={r} autoPlay playsInline className="hidden" />;
 }
 
-export function VideoEl({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
+export function VideoEl({ stream, mirror, pip }: { stream: MediaStream; mirror?: boolean; pip?: boolean }) {
   const r = useRef<HTMLVideoElement>(null);
   useEffect(() => { const v = r.current; if (!v) return; if (v.srcObject !== stream) v.srcObject = stream; void v.play().catch(() => {}); }, [stream]);
-  return <video ref={r} autoPlay playsInline muted className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
+  useEffect(() => {
+    const v = r.current; if (!v || !pip) return;
+    // System Picture-in-Picture: Safari auto-PiP when the app goes to background; Chrome's media-session PiP action
+    (v as HTMLVideoElement & { autoPictureInPicture?: boolean }).autoPictureInPicture = true;
+    v.setAttribute("autopictureinpicture", "");
+    const ms = typeof navigator !== "undefined" ? navigator.mediaSession : undefined;
+    try { ms?.setActionHandler("enterpictureinpicture" as MediaSessionAction, () => { void v.requestPictureInPicture?.().catch(() => {}); }); } catch { /* unsupported */ }
+    return () => { try { ms?.setActionHandler("enterpictureinpicture" as MediaSessionAction, null); } catch { /* unsupported */ } };
+  }, [pip]);
+  return <video ref={r} data-call-main={pip ? "" : undefined} autoPlay playsInline muted className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
 }
 
 function Ctl({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
@@ -743,11 +799,11 @@ function Ctl({ on, label, onClick, children }: { on: boolean; label: string; onC
 }
 
 /** My small floating preview: drag it, it snaps to the nearest corner; tap swaps views. */
-function Pip({ onTap, children }: { onTap: () => void; children: React.ReactNode }) {
+function Pip({ onTap, children, extra }: { onTap: () => void; children: React.ReactNode; extra?: React.ReactNode }) {
   const [corner, setCorner] = useState<{ r: boolean; b: boolean }>({ r: true, b: false });
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const pos = corner.b ? "bottom-24" : "top-[max(3rem,calc(env(safe-area-inset-top)+2.5rem))]";
+  const pos = corner.b ? "bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+8.5rem)]" : "top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))]";
   return (
     <button aria-label="Swap video"
       onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
@@ -757,6 +813,7 @@ function Pip({ onTap, children }: { onTap: () => void; children: React.ReactNode
       style={drag ? { transform: `translate(${drag.x}px, ${drag.y}px)`, transition: "none" } : undefined}
       className={`absolute z-10 aspect-[3/4] w-24 touch-none overflow-hidden rounded-2xl border border-foreground/15 bg-surface shadow-xl transition-all duration-300 ease-out sm:w-28 lg:w-40 ${corner.r ? "right-3" : "left-3"} ${pos}`}>
       {children}
+      {extra}
     </button>
   );
 }
