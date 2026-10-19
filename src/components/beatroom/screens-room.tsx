@@ -383,8 +383,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
   const ps0 = cfg.participants;
   const meName = ps0[0]!;
+  const meId = s.me.username; // beat control is keyed by username on every device
   const other0 = cfg.room ? ps0[1] : undefined;
-  const [bs, setBs] = useState<BeatState>(() => ({ beat: cfg.beat.id, playing: true, host: cfg.room && !cfg.host && other0 ? other0 : meName, rev: 0 }));
+  const [bs, setBs] = useState<BeatState>(() => ({ beat: cfg.beat.id, playing: true, host: cfg.room && !cfg.host && other0 ? other0 : meId, rev: 0 }));
   const beat = beatById(bs.beat);
   const beatOn = bs.playing;
   const barMs = 240000 / beat.bpm;
@@ -443,8 +444,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
     else if (p.t === "rec-on") setPeerRec(true);
     else if (p.t === "rec-off") setPeerRec(false);
-    else if (p.t === "beat-req") { if (bsRef.current.host === meName) setBeatReq(p.from); }
-    else if (p.t === "beat-no") { setReqPending(false); s.toast(`@${p.from} kept beat control`); }
+    else if (p.t === "beat-req") { if ((!p.to || p.to === meId) && bsRef.current.host === meId) setBeatReq(p.from); }
+    else if (p.t === "beat-no") { if (p.to && p.to !== meId) return; setReqPending(false); s.toast(`@${p.from} kept beat control`); }
     else if (p.t === "leave") {
       if (ps.length <= 2) { if (!endingRef.current) { s.toast(`@${p.from} has left the room`); setTimeout(() => void endRef.current(false), 1200); } }
       else setLeftNames((x) => new Set(x).add(p.from));
@@ -473,22 +474,27 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [beatReq, setBeatReq] = useState<string | null>(null);
   const [reqPending, setReqPending] = useState(false);
   useEffect(() => { setReqPending(false); setBeatReq(null); }, [bs.host]);
-  const [invited, setInvited] = useState<Set<string>>(new Set());
+  /** One active invite per person: sent time; resend allowed after 30s; cleared when they join. */
+  const [invited, setInvited] = useState<Record<string, number>>({});
+  const [, tick] = useState(0);
+  useEffect(() => { if (!Object.keys(invited).length) return; const i = window.setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(i); }, [invited]);
+  const inviteWait = (who: string) => { const at = invited[who]; return at ? Math.max(0, 30 - Math.floor((Date.now() - at) / 1000)) : -1; };
   /** Invite one more person into this same room: reuses the saved invite + live lobby invite. */
   const inviteMore = async (who: string) => {
     if (!cfg.room) return;
-    setInvited((x) => new Set(x).add(who));
+    if (inviteWait(who) > 0) return;
+    setInvited((x) => ({ ...x, [who]: Date.now() }));
     const { data, error } = await supabase.rpc("send_invite" as never, { _to_username: who, _room: cfg.room, _beat: bs.beat, _bars: cfg.bars, _turn_on: false } as never);
-    if (error || !data) { setInvited((x) => { const y = new Set(x); y.delete(who); return y; }); s.toast(error ? "Invite not sent — try again" : `@${who} can't receive Beat Room invites.`); return; }
+    if (error || !data) { setInvited((x) => { const y = { ...x }; delete y[who]; return y; }); s.toast(error ? "Invite not sent — try again" : `@${who} can't receive Beat Room invites.`); return; }
     s.lobby.sendInvite({ to: who, from: s.me.username, room: cfg.room, beat: bs.beat, bars: cfg.bars, turnOn: false });
-    s.toast(`Invite sent to @${who}`);
+    s.toast(`Waiting for @${who}`);
   };
   const [picker, setPicker] = useState(false);
   const goneKey = [...rtc.gone].sort().join(",");
   const prevGone = useRef(new Set<string>());
   useEffect(() => { rtc.gone.forEach((n) => { if (!prevGone.current.has(n)) s.toast(`${n} left the room`); }); prevGone.current = new Set(rtc.gone); }, [goneKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevPeers = useRef(new Set<string>());
-  useEffect(() => { const now = new Set(Object.keys(rtc.peers)); now.forEach((n) => { if (!prevPeers.current.has(n) && !ps0.includes(n)) s.toast(`${n} joined the room`); }); setLeftNames((x) => { if (![...now].some((n) => x.has(n))) return x; const y = new Set(x); now.forEach((n) => y.delete(n)); return y; }); prevPeers.current = now; }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const now = new Set(Object.keys(rtc.peers)); now.forEach((n) => { if (!prevPeers.current.has(n) && !ps0.includes(n)) s.toast(`${n} joined the room`); }); setLeftNames((x) => { if (![...now].some((n) => x.has(n))) return x; const y = new Set(x); now.forEach((n) => y.delete(n)); return y; }); setInvited((x) => { if (![...now].some((n) => n in x)) return x; const y = { ...x }; now.forEach((n) => delete y[n]); return y; }); prevPeers.current = now; }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Host decides turns: tap a participant to give them the turn. */
   const giveTurn = (i: number) => { if (!cfg.room || !cfg.host || !TURNS) return; const n = ps[i]!; setTurn((t) => ({ idx: i, el: 0, count: t.count + 1, per: { ...t.per, [n]: (t.per[n] ?? 0) + 1 } })); rtc.sendCtl({ t: "turn", name: n === meName ? s.me.username : n }); };
   const [panel, setPanel] = useState(false);
@@ -517,7 +523,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const mine = TURNS && turn.idx === 0;
   // Beat control follows the freestyle turn when turns are on; otherwise it is passed by hand
   const beatHost = TURNS ? activeName : bs.host;
-  const isBeatHost = beatHost === meName;
+  const isBeatHost = beatHost === meId || beatHost === meName;
   const firstHost = useRef(true);
   useEffect(() => { if (firstHost.current) { firstHost.current = false; return; } if (isBeatHost) s.toast("You control the beat now"); }, [isBeatHost]); // eslint-disable-line react-hooks/exhaustive-deps
   const firstBeat = useRef(true);
@@ -531,8 +537,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   useEffect(() => () => { s.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Demo partner: when they hold the beat, they pick one and hand control back after a few seconds
   useEffect(() => {
-    if (cfg.room || TURNS || bs.host === meName) return;
-    const t = window.setTimeout(() => { const pool = roomBeats().filter((x) => x.id !== bs.beat); const nb = pool[Math.floor(Math.random() * pool.length)] ?? beat; applyBeat({ beat: nb.id, playing: true, host: meName }); }, 4000);
+    if (cfg.room || TURNS || bs.host === meId) return;
+    const t = window.setTimeout(() => { const pool = roomBeats().filter((x) => x.id !== bs.beat); const nb = pool[Math.floor(Math.random() * pool.length)] ?? beat; applyBeat({ beat: nb.id, playing: true, host: meId }); }, 4000);
     return () => clearTimeout(t);
   }, [bs.host, cfg.room, TURNS]); // eslint-disable-line react-hooks/exhaustive-deps
   const passTo = ps.find((x) => x !== meName) ?? meName;
@@ -577,7 +583,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   useEffect(() => { if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const [inviteOpen, setInviteOpen] = useState(false);
   const seekTo = (t: number) => { s.audio.seek(t); lastSeek.current = Date.now(); applyBeat({ seek: { t, at: lastSeek.current } }); };
-  const requestControl = () => { if (reqPending) return; setReqPending(true); rtc.sendCtl({ t: "beat-req" }); window.setTimeout(() => setReqPending(false), 20000); };
+  const requestControl = () => { if (reqPending) return; setReqPending(true); rtc.sendCtl({ t: "beat-req", to: bsRef.current.host }); window.setTimeout(() => setReqPending(false), 20000); };
   const beatPanel = (
     <>
       <div className="flex items-center gap-4">
@@ -664,7 +670,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
               <div key={b.name} className="flex items-center gap-3 py-2">
                 <Avatar name={b.name} photo={s.real(b.name)?.profile.avatar_url ?? null} size={40} />
                 <div className="min-w-0 flex-1"><p className="truncate font-semibold">{b.name}</p><p className="text-[11px] text-muted-foreground">{b.online ? "Online" : "Offline · push"}</p></div>
-                <button disabled={invited.has(b.name)} onClick={() => void inviteMore(b.name)} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:bg-surface-2 disabled:text-muted-foreground">{invited.has(b.name) ? "Invited" : "Invite"}</button>
+                {(() => { const w = inviteWait(b.name); return (
+                  <button disabled={w > 0} onClick={() => void inviteMore(b.name)} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:bg-surface-2 disabled:text-muted-foreground">{w > 0 ? `Waiting… ${w}s` : w === 0 ? "Invite again" : "Invite"}</button>
+                ); })()}
               </div>
             )) : <p className="py-6 text-center text-sm text-muted-foreground">No other Buddies to invite.</p>}
           </div>
@@ -672,10 +680,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       )}
       {picker && <BeatPicker desk={desk} current={beat.id} onClose={() => setPicker(false)} onPick={(nb) => { setPicker(false); if (nb.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: nb.id, playing: true }); } }} />}
       {beatReq && (
-        <Modal onClose={() => { rtc.sendCtl({ t: "beat-no" }); setBeatReq(null); }}>
+        <Modal onClose={() => { rtc.sendCtl({ t: "beat-no", to: beatReq ?? undefined }); setBeatReq(null); }}>
           <h2 className="text-center font-display text-2xl font-bold">@{beatReq} wants beat control</h2>
           <div className="mt-5 flex gap-2">
-            <button onClick={() => { rtc.sendCtl({ t: "beat-no" }); setBeatReq(null); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
+            <button onClick={() => { rtc.sendCtl({ t: "beat-no", to: beatReq ?? undefined }); setBeatReq(null); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
             <button onClick={() => { applyBeat({ host: beatReq }); setBeatReq(null); }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold">Accept</button>
           </div>
         </Modal>
