@@ -607,14 +607,17 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const nextBeat = () => {
     if (!isBeatHost) { s.toast(cfg.room ? "Request Beat Control to change the beat" : "Your partner controls the beat"); return; }
     const q = (bs.queue ?? []).filter((id) => BEATS.some((b) => b.id === id));
-    if (q.length) { beatPos.current = 0; applyBeat({ beat: q[0]!, playing: true, queue: q.slice(1) }); return; }
+    const head = q[0];
+    if (head) { beatPos.current = 0; applyBeat({ beat: head, playing: true, queue: q.slice(1) }); return; }
     const pool = roomBeats(); if (pool.length < 2) { s.toast("No other beats available"); return; }
-    const i = pool.findIndex((x) => x.id === bs.beat); const nb = pool[(i + 1) % pool.length]!;
+    const i = pool.findIndex((x) => x.id === bs.beat); const nb = pool[(i + 1) % pool.length];
+    if (!nb) return;
     beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
   };
   const chat = useLiveChat(cfg.room, isPublic, s.me.username);
   const [menu, setMenu] = useState<Beat | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
   const [qPick, setQPick] = useState(false);
   const pressT = useRef<number | undefined>(undefined);
   const longed = useRef(false);
@@ -642,7 +645,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   };
   const openBeatMenu = (b: Beat) => { setMenu(b); try { navigator.vibrate?.(10); } catch { /* optional haptics */ } };
   useEffect(() => () => clearTimeout(pressT.current), []);
-  const library = queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : roomBeats();
+  const library = queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : roomBeats().filter((b) => !savedOnly || s.saved.has(b.id));
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call>
       {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
@@ -688,7 +691,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
 
       <div data-call-primary className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-7 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:mx-auto sm:max-w-md">
         <IBtn label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</IBtn>
-        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setMenu(null); }} className="h-16 w-16 overflow-hidden rounded-full p-1.5">
+        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setCtrl(false); setMenu(null); }} className="h-16 w-16 overflow-hidden rounded-full p-1.5">
           <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl h-full w-full rounded-full object-cover ${beatOn ? "" : "call-vinyl-paused"}`} />
         </Button>
         <IBtn label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</IBtn>
@@ -706,6 +709,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             <div className="flex items-center justify-between"><p className="min-w-0 truncate text-xs font-semibold">{queueOpen ? `Up next · ${queue.length}` : beat.title}</p><Button variant="ghost" size="icon" aria-label="Close beat panel" title="Close beat panel" onClick={() => setPanel(false)} className="h-7 w-7 rounded-full"><X /></Button></div>
             <input type="range" aria-label="Seek beat" min={0} max={dur || 0} step={0.1} value={Math.min(pos, dur || 0)} disabled={!isBeatHost || !realBeat} onChange={(e) => seekTo(Number(e.target.value))} className="h-1 w-full accent-primary disabled:opacity-50" />
             <div className="mt-1 flex justify-between text-[10px] tabular-nums text-foreground/70"><span>{fmt(pos)}</span><span>{fmt(dur)}</span></div>
+            {!queueOpen && <div className="mt-2 flex gap-1" aria-label="Beat library filters">
+              <Button variant="ghost" aria-pressed={!savedOnly} onClick={() => setSavedOnly(false)} className={`h-7 flex-1 rounded-full text-[11px] ${!savedOnly ? "bg-foreground/10" : ""}`}><Music2 />Explore</Button>
+              <Button variant="ghost" aria-pressed={savedOnly} onClick={() => setSavedOnly(true)} className={`h-7 flex-1 rounded-full text-[11px] ${savedOnly ? "bg-foreground/10" : ""}`}><Bookmark />Saved</Button>
+            </div>}
             {!isBeatHost && cfg.room && <Button variant="ghost" disabled={reqPending} onClick={requestControl} className="mt-1 h-8 w-full rounded-full text-xs"><Hand />{reqPending ? "Request sent…" : "Request Beat Control"}</Button>}
           </div>
           <div className="call-beat-list no-scrollbar min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain pb-8" data-call-beat-list>
@@ -713,7 +720,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
               <div key={b.id + i} className={`flex items-center gap-1 rounded-lg ${b.id === beat.id ? "bg-foreground/10" : ""}`}>
                 <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-lg px-2 py-2 text-left" title={b.title}
                   onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; openBeatMenu(b); }, 450); }}
-                  onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
+                  onPointerMove={() => clearTimeout(pressT.current)} onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
                   onContextMenu={(e) => { e.preventDefault(); openBeatMenu(b); }}
                   onClick={() => { if (longed.current || !isBeatHost) return; if (b.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: b.id, playing: true }); } }}>
                   <Cover index={beatIdx(b)} title={b.title} size={34} rounded="rounded-md" />
@@ -847,8 +854,8 @@ function Pip({ onTap, children, extra }: { onTap: () => void; children: React.Re
   const pos = corner.b ? "bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+8.5rem)]" : "top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))]";
   return (
     <div role="group" aria-label="My camera preview"
-      onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
-      onPointerMove={(e) => { const st = start.current; if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.abs(dx) + Math.abs(dy) > 8) st.moved = true; if (st.moved) setDrag({ x: dx, y: dy }); }}
+      onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
+      onPointerMove={(e) => { const st = start.current; if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.abs(dx) + Math.abs(dy) > 8) { st.moved = true; e.currentTarget.setPointerCapture(e.pointerId); } if (st.moved) setDrag({ x: dx, y: dy }); }}
       onPointerUp={(e) => { const st = start.current; start.current = null; setDrag(null); if (!st) return; if (!st.moved) return; setCorner({ r: e.clientX > window.innerWidth / 2, b: e.clientY > window.innerHeight / 2 }); }}
       onPointerCancel={() => { start.current = null; setDrag(null); }}
       style={drag ? { transform: `translate(${drag.x}px, ${drag.y}px)`, transition: "none" } : undefined}
