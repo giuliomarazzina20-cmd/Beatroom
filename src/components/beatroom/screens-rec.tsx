@@ -3,7 +3,7 @@ import { Search, Video, VideoOff, Check, Square } from "lucide-react";
 import { BEATS, fmt, type Beat } from "./data";
 import { useStore } from "./store";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
-import { startRecording, uploadRecording, type Rec } from "./recorder";
+import { startRecording, uploadRecording, uploadErrorMessage, type Rec } from "./recorder";
 import { isDbBeat } from "./data";
 import { VideoEl } from "./screens-room";
 import { Cover, Wave, BeatRow, beatIdx } from "./ui";

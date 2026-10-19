@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIX, extFor, isVideoMime } from "./recorder";
+import { MIX, extFor, isVideoMime, storedSizeOk, uploadErrorMessage } from "./recorder";
 
 describe("recording mix", () => {
   it("keeps the beat between 20% and 25% with voices at 100%", () => {
