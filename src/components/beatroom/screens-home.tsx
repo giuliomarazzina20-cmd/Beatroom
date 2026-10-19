@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
-import { loadLives, type LiveRow } from "./live";
+import { loadLives, loadMyPrivateLives, type LiveRow } from "./live";
 import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
 
 const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -159,9 +159,31 @@ export function LivesScreen() {
   const s = useStore();
   const [queued, setQueued] = useState<Set<string>>(new Set());
   const [real, setReal] = useState<LiveRow[] | null>(null);
-  useEffect(() => { let on = true; const f = () => void loadLives().then((r) => { if (on) setReal(r); }); f(); const i = setInterval(f, 10000); return () => { on = false; clearInterval(i); }; }, []);
+  const [mine, setMine] = useState<(LiveRow & { host_username: string })[]>([]);
+  useEffect(() => { let on = true; const f = () => { void loadLives().then((r) => { if (on) setReal(r); }); if (s.uid) void loadMyPrivateLives(s.uid).then((r) => { if (on) setMine(r); }); }; f(); const i = setInterval(f, 10000); return () => { on = false; clearInterval(i); }; }, [s.uid]);
+  const rejoin = (l: LiveRow & { host_username: string }) => {
+    if (s.mode === "producer") { s.toast("Switch to Freestyler mode to start a session"); return; }
+    s.push({ k: "preflight", cfg: { mode: "buddy", beat: beatById(l.beat_key), bars: 8, turnOn: false, invited: [], participants: [s.me.name, l.host_username], room: l.room_id, host: false } });
+  };
   return (
     <Screen onBack={s.pop} title="Live now" sub="Public freestyles happening now">
+      {mine.length > 0 && (<>
+        <p className="px-5 pt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Private · you're invited</p>
+        <div className="grid grid-cols-1 gap-3 px-4 pt-3 md:grid-cols-2 xl:grid-cols-3">
+          {mine.map((l) => { const b = beatById(l.beat_key); return (
+            <div key={l.room_id} className="overflow-hidden rounded-3xl border border-purple/50 bg-surface">
+              <div className="relative flex h-24 items-center justify-center gap-3" style={{ background: "linear-gradient(135deg, oklch(0.22 0.12 295), oklch(0.28 0.11 26))" }}>
+                {l.participants.map((p, i) => <Avatar key={p} name={p} size={44} active={i === 0} />)}
+                <span className="absolute left-3 top-3"><Chip purple>Private</Chip></span>
+              </div>
+              <div className="flex items-center gap-2 p-3">
+                <div className="min-w-0 flex-1"><p className="truncate font-display font-bold">@{l.host_username}'s room</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{b.title} · {b.bpm} BPM</p></div>
+                <button onClick={() => rejoin(l)} className="press rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground">Join</button>
+              </div>
+            </div>
+          ); })}
+        </div>
+      </>)}
       <div className="grid grid-cols-1 gap-3 px-4 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {real?.map((l) => { const b = beatById(l.beat_key); return (
           <button key={l.room_id} onClick={() => s.push({ k: "watch", room: l.room_id })} className="press overflow-hidden rounded-3xl border border-primary/50 bg-surface text-left">

@@ -81,7 +81,7 @@ export function useLobby(username: string | undefined): Lobby {
 export type BeatState = { beat: string; playing: boolean; host: string; rev: number; seek?: { t: number; at: number } };
 
 /** Room control messages (recording consent / indicator). */
-export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" | "turn" | "leave" | "beat-req" | "beat-no"; name?: string };
+export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" | "turn" | "leave" | "beat-req" | "beat-no"; name?: string; to?: string };
 
 type Signal = { from: string; to: string; sid?: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean; hello?: boolean };
 

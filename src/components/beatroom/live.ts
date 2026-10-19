@@ -18,6 +18,16 @@ export async function loadLives(): Promise<LiveRow[]> {
   return (data ?? []) as LiveRow[];
 }
 
+/** Private lives I may rejoin: the database only returns rooms I was invited to (and haven't been revoked from). */
+export async function loadMyPrivateLives(uid: string): Promise<(LiveRow & { host_username: string })[]> {
+  const since = new Date(Date.now() - LIVE_STALE_MS).toISOString();
+  const { data } = await supabase.from("live_sessions").select("*").eq("visibility", "private").neq("host_id", uid).gt("heartbeat_at", since).order("started_at", { ascending: false }).limit(20);
+  const rows = (data ?? []) as LiveRow[];
+  if (!rows.length) return [];
+  const { data: ps } = await supabase.from("profiles").select("id,username").in("id", rows.map((r) => r.host_id));
+  return rows.flatMap((r) => { const u = ps?.find((p) => p.id === r.host_id)?.username; return u ? [{ ...r, host_username: u }] : []; });
+}
+
 /** Host only: keeps the session row alive while the call is open, removes it on leave. */
 export function useLiveRow(room: string | undefined, host: boolean, uid: string | null, d: { title: string; participants: string[]; participantIds: string[]; beat: string; vis: "public" | "private"; viewers: number }) {
   const dRef = useRef(d); dRef.current = d;
