@@ -432,15 +432,26 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [peerRec, setPeerRec] = useState(false);
   const [askFrom, setAskFrom] = useState<string | null>(null);
   const recRef = useRef<Rec | null>(null);
+  const recWork = useRef<Promise<void> | null>(null);
+  const recStop = useRef<Promise<void> | null>(null);
+  const recAlive = useRef(true);
   // Live view of every participant for the split-screen recording (read each frame, so camera on/off is followed)
   const tilesRef = useRef<() => Tile[]>(() => []);
   tilesRef.current = () => ps.map((n, i) => i === 0 ? { stream: cam.stream, name: n, mirror: cam.facing === "user" } : { stream: rtc.peers[n]?.cam ? rtc.peers[n]?.video ?? null : null, name: n });
   const recSt = useRef(rec); recSt.current = rec;
   const askT = useRef<number | undefined>(undefined);
   const beginRec = async () => {
-    try { const anyCam = !!cam.stream || Object.values(rtc.peers).some((p) => p.cam);
-      recRef.current = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
-    catch (e) { console.error("[rec]", e); setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); }
+    if (recWork.current) return recWork.current;
+    const work = (async () => {
+      try {
+        const anyCam = !!cam.stream || Object.values(rtc.peers).some((p) => p.cam);
+        const recording = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined);
+        if (!recAlive.current || endingRef.current) { pendingRec.current = (await recording.stop()) ?? pendingRec.current; return; }
+        recRef.current = recording; setRec("on"); rtc.sendCtl({ t: "rec-on" });
+      } catch (e) { console.error("[rec]", e); if (recAlive.current) { setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); } }
+    })();
+    recWork.current = work;
+    try { await work; } finally { recWork.current = null; }
   };
   const beginRecRef = useRef(beginRec); beginRecRef.current = beginRec;
   const oks = useRef(new Set<string>());
@@ -473,7 +484,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       if (recSt.current === "on") {
         const r = recRef.current; recRef.current = null; recSt.current = "off";
         setRec("off"); setRecBusy(true); rtc.sendCtl({ t: "rec-off" });
-        pendingRec.current = (await r?.stop()) ?? pendingRec.current;
+        const work = (async () => { pendingRec.current = (await r?.stop()) ?? pendingRec.current; })();
+        recStop.current = work;
+        try { await work; } finally { recStop.current = null; }
         s.toast(pendingRec.current ? "Recording stopped — save it at the end" : "Nothing was recorded"); return;
       }
       if (recSt.current !== "off") return;
@@ -483,7 +496,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     } finally { setRecBusy(false); actions.release("record"); }
   };
   const pendingRec = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
-  useEffect(() => () => { clearTimeout(askT.current); void recRef.current?.stop(); }, []);
+  useEffect(() => { recAlive.current = true; return () => { recAlive.current = false; clearTimeout(askT.current); void recRef.current?.stop(); }; }, []);
   useEffect(() => { if (mic.error) s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const applyBeat = (p: Partial<BeatState>) => { const n = { ...bsRef.current, ...p, rev: Math.max(Date.now(), bsRef.current.rev + 1) }; bsRef.current = n; setBs(n); rtc.sendBeat(n); };
   // Seeks travel with the shared beat state; recent ones are applied (with elapsed time) so positions stay aligned
@@ -579,13 +592,15 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
       : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.failed ? "Connection lost · retrying…" : rtc.peers[ps[i]!]?.state === "reconnecting" ? "Reconnecting…" : rtc.peers[ps[i]!]?.state !== "connected" ? "Connecting…" : rtc.peers[ps[i]!]?.cam === false ? "Connected · camera off" : "Connecting video…";
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
-      {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<button onClick={cam.retry} className="press pointer-events-auto rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">Try again</button></>}</div></div>;
+      {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<Button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); cam.retry(); }} className="pointer-events-auto relative z-10 rounded-full" variant="secondary">Try again</Button></>}</div></div>;
   };
   const end = async (voluntary = true) => {
     if (endingRef.current) return; endingRef.current = true;
     // 2 people: a voluntary leave ends the session for both (3 people: only I leave)
     if (voluntary && cfg.room) { rtc.sendCtl({ t: "leave" }); setTimeout(() => rtc.sendCtl({ t: "leave" }), 300); }
     try { s.beatEl()?.pause(); } catch { /* ignore */ }
+    await recWork.current;
+    await recStop.current;
     let r = pendingRec.current;
     if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
     const sum: Summary = { cfg: { ...cfg, beat, participants: ps }, secs, turns: TURNS ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
