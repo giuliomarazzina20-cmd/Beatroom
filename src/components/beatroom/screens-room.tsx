@@ -455,7 +455,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const prevPeers = useRef(new Set<string>());
   useEffect(() => { const now = new Set(Object.keys(rtc.peers)); now.forEach((n) => { if (!prevPeers.current.has(n) && !ps0.includes(n)) s.toast(`${n} joined the room`); }); prevPeers.current = now; }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Host decides turns: tap a participant to give them the turn. */
-  const giveTurn = (i: number) => { if (!cfg.room || !cfg.host || !cfg.turnOn) return; const n = ps[i]!; setTurn((t) => ({ idx: i, el: 0, count: t.count + 1, per: { ...t.per, [n]: (t.per[n] ?? 0) + 1 } })); rtc.sendCtl({ t: "turn", name: n === meName ? s.me.username : n }); };
+  const giveTurn = (i: number) => { if (!cfg.room || !cfg.host || !TURNS) return; const n = ps[i]!; setTurn((t) => ({ idx: i, el: 0, count: t.count + 1, per: { ...t.per, [n]: (t.per[n] ?? 0) + 1 } })); rtc.sendCtl({ t: "turn", name: n === meName ? s.me.username : n }); };
   const [panel, setPanel] = useState(false);
   const [exit, setExit] = useState(false);
   const [vol, setVol] = useState(70);
@@ -467,7 +467,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     if (!beatOn) return;
     const i = setInterval(() => {
       beatPos.current += 0.1; force((x) => x + 1);
-      if (!cfg.turnOn) return;
+      if (!TURNS) return;
       setTurn((t) => {
         const el = t.el + 100;
         if (el < turnMs) return { ...t, el };
@@ -476,12 +476,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       });
     }, 100);
     return () => clearInterval(i);
-  }, [beatOn, cfg.turnOn, turnMs, ps]);
+  }, [beatOn, TURNS, turnMs, ps]);
   const bar = Math.min(cfg.bars, Math.floor(turn.el / barMs) + 1);
   const activeName = ps[turn.idx]!;
-  const mine = cfg.turnOn && turn.idx === 0;
+  const mine = TURNS && turn.idx === 0;
   // Beat control follows the freestyle turn when turns are on; otherwise it is passed by hand
-  const beatHost = cfg.turnOn ? activeName : bs.host;
+  const beatHost = TURNS ? activeName : bs.host;
   const isBeatHost = beatHost === meName;
   const firstHost = useRef(true);
   useEffect(() => { if (firstHost.current) { firstHost.current = false; return; } if (isBeatHost) s.toast("You control the beat now"); }, [isBeatHost]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -496,10 +496,10 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   useEffect(() => () => { s.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Demo partner: when they hold the beat, they pick one and hand control back after a few seconds
   useEffect(() => {
-    if (cfg.room || cfg.turnOn || bs.host === meName) return;
+    if (cfg.room || TURNS || bs.host === meName) return;
     const t = window.setTimeout(() => { const pool = roomBeats().filter((x) => x.id !== bs.beat); const nb = pool[Math.floor(Math.random() * pool.length)] ?? beat; applyBeat({ beat: nb.id, playing: true, host: meName }); }, 4000);
     return () => clearTimeout(t);
-  }, [bs.host, cfg.room, cfg.turnOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bs.host, cfg.room, TURNS]); // eslint-disable-line react-hooks/exhaustive-deps
   const passTo = ps.find((x) => x !== meName) ?? meName;
   const hostLabel = isBeatHost ? "You control the beat" : `@${beatHost} controls the beat`;
   const feed = (i: number) => {
@@ -522,7 +522,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     try { s.beatEl()?.pause(); } catch { /* ignore */ }
     let r = pendingRec.current;
     if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
-    const sum: Summary = { cfg: { ...cfg, beat, participants: ps }, secs, turns: cfg.turnOn ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
+    const sum: Summary = { cfg: { ...cfg, beat, participants: ps }, secs, turns: TURNS ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
   };
   endRef.current = end;
   // Fallback if the leave message was missed: the other person stayed gone well past a normal reconnect
@@ -557,7 +557,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       {isBeatHost ? (
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button onClick={() => setPicker(true)} className="press rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Change beat</button>
-          {!cfg.turnOn ? <button onClick={() => applyBeat({ host: passTo })} className="press rounded-full bg-surface-2 py-2.5 text-sm font-semibold">Pass beat control</button>
+          {!TURNS ? <button onClick={() => applyBeat({ host: passTo })} className="press rounded-full bg-surface-2 py-2.5 text-sm font-semibold">Pass beat control</button>
             : <span className="grid place-items-center text-center text-[11px] text-muted-foreground">Passes with the turn</span>}
         </div>
       ) : <p className="mt-3 text-center text-xs text-muted-foreground">Only @{beatHost} can play, pause or change the beat.</p>}
@@ -578,7 +578,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span>
         </div>
       </div>
-      {cfg.turnOn && (
+      {TURNS && (
         <div className="flex flex-col items-center gap-1">
           <span className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors ${mine ? "bg-primary" : "bg-purple"}`}>
             <span className="h-2 w-2 animate-pulse rounded-full bg-foreground" />{mine ? "It's your turn" : `${activeName}'s turn`}
@@ -591,12 +591,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         // 2 people: the other person full screen, me in a small floating window (tap to swap).
         // 3 people: the active rapper big with a glowing ring, the others as tap-to-promote tiles.
         const idxOf = (p: string) => ps.indexOf(p);
-        const bigName = n === 1 ? ps[0]! : n === 2 ? (focus === meName ? meName : ps[1]!) : (focus && ps.includes(focus) ? focus : cfg.turnOn ? activeName : ps[1]!);
+        const bigName = n === 1 ? ps[0]! : n === 2 ? (focus === meName ? meName : ps[1]!) : (focus && ps.includes(focus) ? focus : TURNS ? activeName : ps[1]!);
         const smalls = ps.filter((p) => p !== bigName);
         const left = Math.max(0, Math.ceil((turnMs - turn.el) / 1000));
         const view = (p: string, big: boolean) => {
           const i = idxOf(p);
-          const active = cfg.turnOn && i === turn.idx;
+          const active = TURNS && i === turn.idx;
           const label = i === 0 ? (muted ? "You · muted" : "You") : p;
           return (
             <>
@@ -616,7 +616,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             </>
           );
         };
-        const glow = (p: string) => cfg.turnOn && idxOf(p) === turn.idx ? { boxShadow: "0 0 0 3px var(--primary), 0 0 36px var(--primary)" } : undefined;
+        const glow = (p: string) => TURNS && idxOf(p) === turn.idx ? { boxShadow: "0 0 0 3px var(--primary), 0 0 36px var(--primary)" } : undefined;
         const tap = (p: string) => { if (n === 2) setFocus((f) => (f === meName ? null : meName)); else { setFocus(p); giveTurn(idxOf(p)); } };
         return (
           <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-3 py-2 lg:flex-row lg:px-0 lg:py-4">
@@ -662,7 +662,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         <aside className="hidden w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-surface/40 p-5 lg:flex">
           <div className="rounded-2xl border border-border bg-surface p-4">
             <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</span><span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span></div>
-            {cfg.turnOn ? (<>
+            {TURNS ? (<>
               <p className={`mt-3 font-display text-lg font-bold ${mine ? "text-primary" : "text-purple-light"}`}>{mine ? "It's your turn" : `${activeName}'s turn`}</p>
               <p className="text-xs text-muted-foreground tabular-nums">{!beatOn ? "Paused" : bar === cfg.bars ? "Changing turns…" : `Bar ${bar}/${cfg.bars}`} · Turn {turn.count}</p>
               <div className="mt-2 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: mine ? "var(--primary)" : "var(--purple)" }} /></div>
@@ -673,7 +673,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Participants ({n})</p>
             {ps.map((p, i) => (
               <div key={p} className="flex items-center gap-3 py-1.5">
-                <Avatar name={p} photo={photoOf(s, p, i)} size={30} active={cfg.turnOn && i === turn.idx} />
+                <Avatar name={p} photo={photoOf(s, p, i)} size={30} active={TURNS && i === turn.idx} />
                 <span className="flex-1 truncate text-sm font-semibold">{i === 0 ? "You" : p}</span>
                 {i === 0 && muted ? <MicOff className="h-4 w-4 text-primary" /> : <Mic className="h-4 w-4 text-muted-foreground" />}
               </div>
