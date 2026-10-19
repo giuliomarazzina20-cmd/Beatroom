@@ -1,3 +1,4 @@
+import { instagramHref, normalizeInstagram } from "./instagram";
 import { supabase } from "@/integrations/supabase/client";
 import { recordingUrl, isVideoMime } from "./recorder";
 import { notifTarget } from "./notifications";
@@ -145,6 +146,11 @@ function RealProfile({ name }: { name: string }) {
             <p className="text-sm text-muted-foreground">@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
             <RoleBadge role={p.role} />
             {p.bio && <p className="mt-2 text-center text-sm lg:text-left">{p.bio}</p>}
+            {(() => { const ig = normalizeInstagram(p.instagram); return ig ? (
+              <a href={instagramHref(ig)} target="_blank" rel="noopener noreferrer" className="press mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-semibold">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
+                @{ig}
+              </a>) : null; })()}
             <div className="mt-2 flex flex-wrap justify-center gap-1.5">{p.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
           </div>
         </div>
@@ -458,7 +464,7 @@ export function EditProfile() {
     </label>
   );
   return (
-    <Screen keyboardSafe onBack={s.pop} title="Edit profile" right={<button onClick={async () => { const e = validUsername(m.username) ?? (!m.name.trim() ? "Enter a name" : null); if (e) { s.toast(e); return; } if (await s.setMe({ ...m, name: m.name.trim() })) { s.toast("Profile updated"); s.pop(); } }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Save</button>}>
+    <Screen keyboardSafe onBack={s.pop} title="Edit profile" right={<button onClick={async () => { const ig = normalizeInstagram(m.instagram); const e = validUsername(m.username) ?? (!m.name.trim() ? "Enter a name" : null) ?? (m.instagram.trim() && !ig ? "Invalid Instagram username" : null); if (e) { s.toast(e); return; } if (await s.setMe({ ...m, name: m.name.trim(), instagram: ig })) { s.toast("Profile updated"); s.pop(); } }} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold">Save</button>}>
       <div className="space-y-4 px-5 pb-40 pt-4">
         <AvatarPicker photo={m.photo} name={m.name} onPick={(photo) => setM((x) => ({ ...x, photo }))} />
         {field("Name", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
@@ -471,7 +477,7 @@ export function EditProfile() {
             {GENRES.map((g) => { const on = m.genres.includes(g); return <button key={g} onClick={() => setM({ ...m, genres: on ? m.genres.filter((x) => x !== g) : [...m.genres, g] })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>; })}
           </div>
         </div>
-        {field("Instagram", "instagram")}
+        {field("Instagram Username", "instagram")}
       </div>
     </Screen>
   );
