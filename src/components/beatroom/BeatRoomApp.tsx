@@ -423,7 +423,7 @@ export default function BeatRoomApp() {
       if (!uid) return false;
       const { error } = await supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public", ...(au ? { audio_path: au.path, audio_mime: au.mime, participant_ids: au.participantIds } : {}) });
       if (error) { console.error("[freestyles]", error); return false; }
-      const y = { ...x, audioPath: au?.path ?? x.audioPath ?? null };
+      const y = { ...x, audioPath: au?.path ?? x.audioPath ?? null, mime: au?.mime ?? x.mime ?? null };
       setMySessions((l) => [y, ...l.filter((z) => z.id !== x.id)]);
       return true;
     },
