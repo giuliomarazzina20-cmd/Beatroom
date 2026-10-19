@@ -20,4 +20,13 @@ describe("call interaction timing", () => {
     lock.release("invite:buddy");
     expect(lock.acquire("invite:buddy")).toBe(true);
   });
+  it("prevents duplicate next-beat actions without locking other controls", () => {
+    const lock = createCallActionLock();
+    expect(lock.acquire("next")).toBe(true);
+    expect(lock.acquire("next")).toBe(false);
+    expect(lock.acquire("request")).toBe(true);
+    expect(lock.acquire("request")).toBe(false);
+    lock.release("next");
+    expect(lock.acquire("next")).toBe(true);
+  });
 });
