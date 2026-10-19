@@ -442,6 +442,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       recRef.current = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
     catch (e) { console.error("[rec]", e); setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); }
   };
+  const beginRecRef = useRef(beginRec); beginRecRef.current = beginRec;
   const oks = useRef(new Set<string>());
   const endingRef = useRef(false);
   const endRef = useRef<(v?: boolean) => Promise<void>>(async () => {});
@@ -451,7 +452,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     else if (p.t === "rec-ok") {
       oks.current.add(p.from);
       const need = Object.keys(rtc.peers);
-      if (recSt.current === "asking" && need.every((n) => oks.current.has(n))) { clearTimeout(askT.current); recSt.current = "on"; void beginRec(); }
+      if (recSt.current === "asking" && need.every((n) => oks.current.has(n))) { clearTimeout(askT.current); recSt.current = "on"; void beginRecRef.current(); }
     }
     else if (p.t === "rec-no") { clearTimeout(askT.current); setRec((r) => (r === "asking" ? "off" : r)); s.toast(`@${p.from} declined recording`); }
     else if (p.t === "rec-on") setPeerRec(true);
@@ -721,7 +722,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setCtrl(false); setMenu(null); }} className="call-logo h-[72px] w-[72px] shrink-0 overflow-hidden rounded-full p-1.5">
           <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl h-full w-full rounded-full object-cover ${beatOn ? "" : "call-vinyl-paused"}`} />
         </Button>
-        <IBtn primary label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</IBtn>
+        <IBtn primary label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => { mic.stream?.getAudioTracks().forEach((t) => { t.enabled = muted; }); setMuted((m) => !m); }}>{muted ? <MicOff /> : <Mic />}</IBtn>
       </div>
 
       {isPublic && !panel && !menu && <ChatOverlay msgs={chat.msgs} className="absolute bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] right-3 z-10" />}
@@ -859,7 +860,7 @@ export const VideoEl = memo(function VideoEl({ stream, mirror, pip }: { stream: 
     try { ms?.setActionHandler("enterpictureinpicture" as MediaSessionAction, () => { void v.requestPictureInPicture?.().catch(() => {}); }); } catch { /* unsupported */ }
     return () => { try { ms?.setActionHandler("enterpictureinpicture" as MediaSessionAction, null); } catch { /* unsupported */ } };
   }, [pip]);
-  return <video ref={r} data-call-main={pip ? "" : undefined} autoPlay playsInline muted className={`absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
+  return <video ref={r} data-call-main={pip ? "" : undefined} autoPlay playsInline muted className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
 });
 
 function Ctl({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
@@ -876,17 +877,18 @@ function Pip({ onTap, children, extra }: { onTap: () => void; children: React.Re
   const [corner, setCorner] = useState<{ r: boolean; b: boolean }>({ r: true, b: false });
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
   const pos = corner.b ? "bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+8.5rem)]" : "top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))]";
   return (
     <div role="group" aria-label="My camera preview"
-      onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
+      onPointerDown={(e) => { dragged.current = false; start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
       onPointerMove={(e) => { const st = start.current; if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.abs(dx) + Math.abs(dy) > 8) { st.moved = true; e.currentTarget.setPointerCapture(e.pointerId); } if (st.moved) setDrag({ x: dx, y: dy }); }}
-      onPointerUp={(e) => { const st = start.current; start.current = null; setDrag(null); if (!st) return; if (!st.moved) return; setCorner({ r: e.clientX > window.innerWidth / 2, b: e.clientY > window.innerHeight / 2 }); }}
+      onPointerUp={(e) => { const st = start.current; dragged.current = !!st?.moved; start.current = null; setDrag(null); if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); if (!st?.moved) return; setCorner({ r: e.clientX > window.innerWidth / 2, b: e.clientY > window.innerHeight / 2 }); }}
       onPointerCancel={() => { start.current = null; setDrag(null); }}
       style={drag ? { transform: `translate(${drag.x}px, ${drag.y}px)`, transition: "none" } : undefined}
       className={`absolute z-10 aspect-[3/4] w-24 touch-none overflow-hidden rounded-2xl border border-foreground/15 bg-surface shadow-sm transition-transform duration-150 ease-out sm:w-28 lg:w-40 ${corner.r ? "right-3" : "left-3"} ${pos}`}>
       {children}
-      <Button variant="ghost" aria-label="Swap video" title="Swap video" onClick={(e) => { e.stopPropagation(); if (!start.current?.moved) onTap(); }} className="absolute inset-0 h-full w-full rounded-none p-0" />
+      <Button variant="ghost" aria-label="Swap video" title="Swap video" onClick={(e) => { e.stopPropagation(); if (!dragged.current) onTap(); }} className="absolute inset-0 h-full w-full rounded-none p-0" />
       {extra}
     </div>
   );
