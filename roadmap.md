@@ -1,6 +1,8 @@
 # Beat Room roadmap
 
 ## Call beat list
+- [x] Explore uses the full published catalog without preview limits; Saved filters that same catalog using the profile’s personal saved IDs.
+- [x] Authenticated Simon call verified all 35 currently published beats in Explore and all 26 personal Saved beats exactly matching Profile; helper tests cover 1,000 catalog entries and saved IDs beyond the previous eight-beat cutoff.
 - [x] Direct Library/Queue top-left toggle with destination icon; redundant Library/Picture in Picture options removed, section scroll positions retained.
 - [x] Authenticated Simon call at 402×725: 24 first-tap transitions, destination icons, unchanged queue, Saved filter and restored scroll; same audio advances with zero pause/reload events. Physical iOS PWA verification requires the user’s device.
 - [x] Reuse Saved Beats toggle at the left of each call beat title; remove redundant artwork/actions icon, retain queue removal and drag handle.

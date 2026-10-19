@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { CALL_REVEAL_MS, createCallActionLock } from "./call-ui";
+import { CALL_REVEAL_MS, callLibrary, createCallActionLock } from "./call-ui";
+
+describe("complete call library", () => {
+  const beats = Array.from({ length: 1000 }, (_, i) => ({ id: `db:${i}` }));
+  it("shows every published beat without the old eight-beat cap", () => {
+    expect(callLibrary(beats, new Set(), false)).toEqual(beats);
+    expect(callLibrary(beats, new Set(), false)).toHaveLength(1000);
+  });
+  it("shows all and only personally saved beats including those beyond the first eight", () => {
+    expect(callLibrary(beats, new Set(["db:2", "db:15", "db:999", "deleted"]), true)).toEqual([beats[2], beats[15], beats[999]]);
+  });
+});
 
 describe("call interaction timing", () => {
   it("hides secondary actions after seven seconds", () => {

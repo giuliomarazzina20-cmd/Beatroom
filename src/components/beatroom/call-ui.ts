@@ -3,6 +3,11 @@ export const CALL_REVEAL_MS = 7000;
 /** Horizontal drag distance that adds a beat to the queue. */
 export const SWIPE_QUEUE_PX = 72;
 
+/** Same full catalog and personal saved-id set as the profile; no preview limit. */
+export function callLibrary<T extends { id: string }>(beats: T[], saved: ReadonlySet<string>, savedOnly: boolean): T[] {
+  return savedOnly ? beats.filter((b) => saved.has(b.id)) : beats;
+}
+
 /** Lock synchronously before starting work; unrelated controls remain independent. */
 export function createCallActionLock() {
   const pending = new Set<string>();
