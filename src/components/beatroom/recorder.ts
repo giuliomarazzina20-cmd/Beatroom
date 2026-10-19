@@ -62,49 +62,83 @@ export type Rec = { addStream: (s: MediaStream) => void; stop: () => Promise<Rec
 
 /* ---------- continuous beat feed ---------- */
 const bufCache = new Map<string, Promise<AudioBuffer | null>>();
+async function fetchDecode(url: string): Promise<AudioBuffer> {
+  // no-store: Safari can hand back the media element's cached partial (Range) response, which can't be decoded
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(String(r.status));
+  const ab = await r.arrayBuffer();
+  if (ab.byteLength < 1024) throw new Error(`short body ${ab.byteLength}`);
+  return await new Promise<AudioBuffer>((res, rej) => context().decodeAudioData(ab, res, rej));
+}
 function decode(url: string): Promise<AudioBuffer | null> {
   const key = url.split("?")[0] ?? url;
   let p = bufCache.get(key);
   if (!p) {
-    p = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((ab) => new Promise<AudioBuffer>((res, rej) => context().decodeAudioData(ab, res, rej)))
-      .catch((e) => { console.warn("[rec] beat decode failed, using live player", e); bufCache.delete(key); return null; });
+    p = fetchDecode(url)
+      .catch((e) => { console.warn("[rec] beat decode failed, retrying", e); return fetchDecode(url); })
+      .catch((e) => { console.warn("[rec] beat decode failed, using a synced copy", e); bufCache.delete(key); return null; });
     bufCache.set(key, p);
     if (bufCache.size > 3) bufCache.delete(bufCache.keys().next().value as string);
   }
   return p;
 }
 
+/**
+ * Feeds the beat into the recording. State is reconciled (events + a light watchdog), so a beat that
+ * starts, changes or resumes at any moment of the take always ends up in the file.
+ */
 function beatFeed(el: HTMLMediaElement, out: AudioNode): () => void {
   const ac = context();
   let node: AudioBufferSourceNode | null = null;
+  let nodeAt = 0, nodeOff = 0; // ac time / beat offset when the node started
   let url = "";
   let buf: AudioBuffer | null = null;
-  let fallback: (() => void) | null = null;
-  let gen = 0;
+  let failed = false;
+  let copy: { el: HTMLAudioElement; src: MediaElementAudioSourceNode } | null = null;
+  let alive = true;
   const halt = () => { if (node) { try { node.stop(); } catch { /* */ } node.disconnect(); node = null; } };
-  const useFallback = () => {
-    if (fallback) return;
-    if (!isIOS()) { const s = beatChain(el); s.connect(out); fallback = () => s.disconnect(out); }
+  const dropCopy = () => { if (copy) { copy.el.pause(); copy.src.disconnect(); copy.el.removeAttribute("src"); copy.el.load(); copy = null; } };
+  // Decode failed: a hidden copy of the player (never the native one, which must keep lock-screen playback)
+  const syncCopy = () => {
+    if (!copy) {
+      const c = document.createElement("audio"); c.crossOrigin = "anonymous"; c.preload = "auto";
+      copy = { el: c, src: ac.createMediaElementSource(c) }; copy.src.connect(out);
+    }
+    const c = copy.el;
+    if (c.src !== url) { c.src = url; }
+    if (Math.abs(c.currentTime - el.currentTime) > 0.4) { try { c.currentTime = el.currentTime; } catch { /* */ } }
+    c.loop = el.loop;
+    if (el.paused) { if (!c.paused) c.pause(); } else if (c.paused) void c.play().catch(() => {});
   };
-  const sync = async () => {
-    const my = ++gen;
-    const src = el.currentSrc;
-    if (!src) { halt(); return; }
-    if (src !== url) { url = src; buf = null; halt(); buf = await decode(src); if (my !== gen) return; }
-    if (!buf) { useFallback(); return; }
-    fallback?.(); fallback = null;
+  const reconcile = () => {
+    if (!alive) return;
+    const src = el.currentSrc || el.src;
+    if (!src) { halt(); dropCopy(); return; }
+    if (src !== url) {
+      url = src; buf = null; failed = false; halt(); dropCopy();
+      const want = src;
+      void decode(src).then((b) => { if (!alive || url !== want) return; buf = b; failed = !b; reconcile(); });
+    }
+    if (failed) { syncCopy(); return; }
+    if (!buf) return; // still loading: the next reconcile picks it up
+    if (el.paused) { halt(); return; }
+    const pos = Math.min(Math.max(0, el.currentTime), buf.duration - 0.01);
+    if (node) {
+      const at = nodeOff + (ac.currentTime - nodeAt);
+      const here = el.loop ? at % buf.duration : at;
+      if (Math.abs(here - pos) < 1.5) return; // close enough — network stalls of the player never jump the take
+    }
     halt();
-    if (el.paused) return;
     const n = ac.createBufferSource(); n.buffer = buf; n.loop = el.loop; n.connect(out);
-    n.start(0, Math.min(Math.max(0, el.currentTime), buf.duration - 0.01));
-    node = n;
+    n.start(0, pos); node = n; nodeAt = ac.currentTime; nodeOff = pos;
+    n.onended = () => { if (node === n) node = null; };
   };
-  const evs = ["play", "pause", "seeked", "loadeddata"] as const; // not "playing": a network stall must not jump the take
-  const on = () => void sync();
+  const evs = ["play", "pause", "seeked", "loadeddata", "emptied", "ended"] as const;
+  const on = () => reconcile();
   evs.forEach((e) => el.addEventListener(e, on));
-  void sync();
-  return () => { gen++; evs.forEach((e) => el.removeEventListener(e, on)); halt(); fallback?.(); };
+  const iv = window.setInterval(reconcile, 400);
+  reconcile();
+  return () => { alive = false; clearInterval(iv); evs.forEach((e) => el.removeEventListener(e, on)); halt(); dropCopy(); };
 }
 
 /* ---------- split-screen video compositor ---------- */
