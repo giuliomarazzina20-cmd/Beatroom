@@ -13,6 +13,7 @@ import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beat
 
 import monochrome from "@/assets/beatroom-monochrome.asset.json";
 import { CALL_REVEAL_MS, createCallActionLock } from "./call-ui";
+import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 
 const LS = { perm: "br_perm_ok" };
 /** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
@@ -196,6 +197,18 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
   const visRef = useRef(vis); visRef.current = vis;
   const chRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const at = useRef(Date.now());
+  const matched = useRef(false);
+  const enterTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(enterTimer.current), []);
+  const inviteSimon = () => {
+    if (matched.current) return;
+    matched.current = true;
+    const channel = chRef.current;
+    if (channel) void channel.untrack().finally(() => supabase.removeChannel(channel));
+    chRef.current = null;
+    setFound(SIMON_NAME);
+    enterTimer.current = window.setTimeout(() => s.replace({ k: "call", cfg: simonSession(cfg, s.me.name) }), SIMON_ACCEPT_MS);
+  };
   useEffect(() => { if (found) return; const i = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(i); }, [found]);
   useEffect(() => {
     if (!me) return;
@@ -203,21 +216,22 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
     const c = supabase.channel("br-random", { config: { presence: { key: me } } });
     chRef.current = c;
     c.on("presence", { event: "sync" }, () => {
-      if (done) return;
+      if (done || matched.current) return;
       const st = c.presenceState() as Record<string, { at: number; vis: "private" | "public"; beat: string }[]>;
       const q = Object.entries(st).map(([k, v]) => ({ k, ...v[0]! })).sort((x, y) => x.at - y.at || x.k.localeCompare(y.k));
       const i = q.findIndex((x) => x.k === me); if (i < 0) return;
       const j = i % 2 === 0 ? i + 1 : i - 1; const o = q[j]; if (!o) return;
       done = true;
+      matched.current = true;
       const mine = q[i]!; const host = me < o.k; const h = host ? mine : o;
       const room = `rnd-${[me, o.k].sort().join("-")}-${Math.min(mine.at, o.at)}`;
       setFound(o.k); s.toast("Freestyler found");
-      window.setTimeout(() => {
+      enterTimer.current = window.setTimeout(() => {
         void c.untrack().finally(() => supabase.removeChannel(c));
         s.replace({ k: "call", cfg: { ...cfg, beat: beatById(h.beat), participants: [s.me.name, o.k], room, host, vis: h.vis } });
       }, 2000);
     }).subscribe((x) => { if (x === "SUBSCRIBED") void c.track({ at: at.current, vis: visRef.current, beat: cfg.beat.id }); });
-    return () => { if (!done) void c.untrack().finally(() => supabase.removeChannel(c)); chRef.current = null; };
+    return () => { void c.untrack().finally(() => supabase.removeChannel(c)); chRef.current = null; };
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickVis = (v: "private" | "public") => { setVis(v); void chRef.current?.track({ at: at.current, vis: v, beat: cfg.beat.id }); };
   const prof = found ? s.real(found)?.profile : null;
@@ -231,6 +245,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
         <div className="flex flex-1 flex-col items-center justify-center gap-8">
           <LoaderLogo /><p className="text-lg">Searching for a freestyler…</p>
           <span className="font-display text-sm tabular-nums text-muted-foreground">{fmt(secs)}</span>
+          <Button variant="secondary" onClick={inviteSimon} className="h-12 w-full max-w-xs rounded-full"><UserPlus />Invite Simon</Button>
           {secs > 30 && <p className="max-w-xs text-center text-xs text-muted-foreground">Nobody else is searching right now. Keep this screen open — you'll be matched as soon as someone joins.</p>}
           <div className="w-full max-w-xs">
             <p className="mb-2 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</p>
@@ -242,10 +257,10 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 animate-fade-up">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Freestyler found</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">{found === SIMON_NAME ? "Simon accepted" : "Freestyler found"}</p>
           <div className="animate-pulse-ring rounded-full"><Avatar name={found} photo={prof?.avatar_url ?? null} size={128} active /></div>
           <p className="font-display text-3xl font-bold">{prof?.display_name ?? found}</p>
-          <p className="text-sm text-muted-foreground">@{found}</p>
+          <p className="text-sm text-muted-foreground">{found === SIMON_NAME ? "Bot · camera off · microphone off" : `@${found}`}</p>
           <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Wave playing bars={4} tall={12} />Entering Beat Room…</p>
         </div>
       )}
@@ -407,7 +422,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const other = cfg.room ? ps0[1] : undefined;
   const [video, setVideo] = useState(false);
   const cam = useCamera(video);
-  const mic = useMic(!!cfg.room, muted);
+  const mic = useMic(!!cfg.room || !!cfg.bot, muted);
   const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
   // Up to 3 people: anyone who joins later is added; anyone who leaves is removed at once
   // (1-to-1 keeps the other person so the end-of-session flow still runs)
@@ -490,6 +505,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         s.toast(pendingRec.current ? "Recording stopped — save it at the end" : "Nothing was recorded"); return;
       }
       if (recSt.current !== "off") return;
+      if (cfg.bot) { setRecBusy(true); await beginRec(); return; }
       if (!Object.keys(rtc.peers).length) { s.toast("Wait for your Buddy to join before recording"); return; }
       oks.current = new Set(); recSt.current = "asking"; setRec("asking"); rtc.sendCtl({ t: "rec-ask" });
       askT.current = window.setTimeout(() => { setRec((r) => (r === "asking" ? "off" : r)); s.toast("No answer — recording not started"); }, 20000);
@@ -585,12 +601,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     if (i === 0) {
       if (cam.stream) return <VideoEl stream={cam.stream} mirror={cam.facing === "user"} />;
     } else {
-      if (!cfg.room) return <Silhouette />;
+      if (!cfg.room && !cfg.bot) return <Silhouette />;
       const pr = rtc.peers[ps[i]!];
       if (pr?.video && pr.cam) return <VideoEl stream={pr.video} />;
     }
     const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
-      : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.failed ? "Connection lost · retrying…" : rtc.peers[ps[i]!]?.state === "reconnecting" ? "Reconnecting…" : rtc.peers[ps[i]!]?.state !== "connected" ? "Connecting…" : rtc.peers[ps[i]!]?.cam === false ? "Connected · camera off" : "Connecting video…";
+      : cfg.bot ? "Bot · camera off · microphone off" : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.failed ? "Connection lost · retrying…" : rtc.peers[ps[i]!]?.state === "reconnecting" ? "Reconnecting…" : rtc.peers[ps[i]!]?.state !== "connected" ? "Connecting…" : rtc.peers[ps[i]!]?.cam === false ? "Connected · camera off" : "Connecting video…";
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<Button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); cam.retry(); }} className="pointer-events-auto relative z-10 rounded-full" variant="secondary">Try again</Button></>}</div></div>;
   };
@@ -636,7 +652,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     const i = ps.indexOf(p);
     return (
       <>
-        {video || (i !== 0 && rtc.peers[p]?.video && rtc.peers[p]?.cam) ? feed(i) : (
+        {video || (cfg.bot && i !== 0) || (i !== 0 && rtc.peers[p]?.video && rtc.peers[p]?.cam) ? feed(i) : (
           <div className="absolute inset-0 grid place-items-center bg-surface"><Avatar name={p} photo={photoOf(s, p, i)} size={label ? 96 : 56} /></div>
         )}
         {(label || (i === 0 && muted)) && <span className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1 truncate rounded-full bg-background/50 px-2 py-0.5 text-[11px] font-semibold backdrop-blur">{i === 0 && muted && <MicOff className="h-3 w-3 text-primary" />}{label ? (i === 0 ? "You" : p) : null}</span>}
@@ -722,7 +738,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       <div aria-hidden={!ctrl} className="call-reveal call-glass call-glass-cluster absolute left-3 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-20 flex flex-col gap-2 rounded-full" data-call-secondary>
         <IBtn label="Leave Call" danger onClick={() => setExit(true)}><LogOut /></IBtn>
         <IBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => setInviteOpen(true)}><UserPlus /></IBtn>
-        <IBtn label={rec === "on" ? "Stop recording" : rec === "asking" ? "Awaiting recording consent" : "Record"} on={rec === "on"} disabled={!cfg.room || recBusy || rec === "saving" || rec === "asking"} onClick={() => void toggleRec()}>
+        <IBtn label={rec === "on" ? "Stop recording" : rec === "asking" ? "Awaiting recording consent" : "Record"} on={rec === "on"} disabled={(!cfg.room && !cfg.bot) || recBusy || rec === "saving" || rec === "asking"} onClick={() => void toggleRec()}>
           {rec === "on" ? <Square fill="currentColor" /> : <Circle />}
         </IBtn>
         <IBtn label="Random beat" onClick={randomBeat}><Shuffle /></IBtn>
@@ -913,7 +929,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
   const s = useStore();
   const { cfg } = sum;
   const others = cfg.participants.slice(1);
-  const other = others[0];
+  const other = cfg.bot ? undefined : others[0];
   const canAdd = cfg.mode === "random" && other && !s.buddies.some((b) => b.name === other);
   const [added, setAdded] = useState(false);
   const [rUser, setRUser] = useState(0);
