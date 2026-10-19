@@ -42,7 +42,7 @@ export function RecScreen() {
       const ok = await s.addSession({ id: sid.current, title: `Solo — ${beat?.title ?? "A cappella"}`, participants: [s.me.name], beat: beat?.id ?? "nosignal", secs: r.secs, date: "Just now", visibility: "private", audioPath: path }, { path, mime: r.mime, participantIds: [s.uid] });
       if (!ok) throw new Error("save");
       setSave("saved"); s.toast("Recording saved");
-    } catch (e) { console.error("[solo rec]", e); setSave("failed"); }
+    } catch (e) { console.error("[solo rec]", e); setSave("failed"); s.toast(uploadErrorMessage(e)); }
   };
   const stopRec = async () => {
     const r = recRef.current; recRef.current = null;

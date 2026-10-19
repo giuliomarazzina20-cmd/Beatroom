@@ -15,3 +15,25 @@ describe("recording mix", () => {
     expect(extFor("video/webm;codecs=vp8,opus")).toBe("webm");
   });
 });
+
+describe("upload verification", () => {
+  it("accepts the upload when content-range is hidden by CORS (the 1-byte range response)", () => {
+    expect(storedSizeOk(null, "1", 500000)).toBe(true);
+  });
+  it("accepts a matching content-range total", () => {
+    expect(storedSizeOk("bytes 0-0/500000", "1", 500000)).toBe(true);
+  });
+  it("rejects a real size mismatch", () => {
+    expect(storedSizeOk("bytes 0-0/400000", "1", 500000)).toBe(false);
+  });
+});
+
+describe("upload error messages", () => {
+  it("distinguishes auth, size, network and generic failures", () => {
+    expect(uploadErrorMessage(new Error("upload:403:row-level security"))).toContain("session expired");
+    expect(uploadErrorMessage(new Error("upload:413:too large"))).toContain("too large");
+    expect(uploadErrorMessage(new Error("network:stored file not reachable"))).toContain("No connection");
+    expect(uploadErrorMessage(new Error("incomplete:stored file size mismatch"))).toContain("interrupted");
+    expect(uploadErrorMessage(new Error("verify:500"))).toContain("try again");
+  });
+});
