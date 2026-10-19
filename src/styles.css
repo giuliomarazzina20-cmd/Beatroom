@@ -287,19 +287,28 @@
 .call-glass {
   background: var(--call-glass-fill);
   border: 1px solid var(--call-glass-edge);
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  box-shadow: inset 0 1px 0 var(--call-glass-highlight), inset 0 -1px 0 var(--call-glass-shadow), 0 8px 28px var(--call-glass-shadow);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--call-glass-highlight), 0 4px 12px var(--call-glass-shadow);
 }
 .call-glass-cluster { border: 0; background: none; box-shadow: none; }
+.call-glass-cluster { backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-active-call] { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+[data-active-call] button { touch-action: manipulation; transition: transform 140ms ease, opacity 140ms ease, background-color 140ms ease; }
+[data-active-call] button:active:not(:disabled) { transform: scale(.96); opacity: .85; }
+[data-call-primary] button { pointer-events: auto; }
+[data-call-timer] { pointer-events: none; }
+.call-logo[aria-expanded="true"] { background: var(--surface-2); box-shadow: inset 0 1px 0 var(--call-glass-highlight), 0 0 0 2px var(--call-glass-edge); }
+.call-beat-panel[hidden] { display: none; }
+.call-beat-panel:not([hidden]) { animation: br-fade-up 140ms ease-out both; }
 .call-glass-cluster button { background: var(--call-glass-fill); border: 1px solid var(--call-glass-edge); box-shadow: inset 0 1px 0 var(--call-glass-highlight); }
 .call-beat-panel { background: var(--call-glass-fade); border-bottom: 0; mask-image: var(--call-list-mask); -webkit-mask-image: var(--call-list-mask); }
 .call-beat-list { mask-image: var(--call-list-mask); -webkit-mask-image: var(--call-list-mask); }
 .call-vinyl { animation: br-slow-spin 24s linear infinite; }
 .call-vinyl-paused { animation-play-state: paused; }
-.call-reveal { transition: opacity 220ms ease, transform 220ms ease; }
+.call-reveal { transition: opacity 140ms ease; }
 .call-reveal[aria-hidden="true"] { opacity: 0; pointer-events: none; visibility: hidden; transform: translateY(-6px); }
-.call-panel-enter { animation: br-fade-up 220ms ease-out both; }
+.call-panel-enter { animation: br-fade-up 140ms ease-out both; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .call-glass, .call-glass-cluster button { background: var(--surface); }
 }
@@ -308,6 +317,7 @@
   .call-beat-panel, .call-beat-list { mask-image: none; -webkit-mask-image: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .call-vinyl, .call-panel-enter { animation: none; }
+  .call-vinyl, .call-panel-enter, .call-beat-panel:not([hidden]) { animation: none; }
   .call-reveal { transition: none; }
+  [data-active-call] button { transition: none; }
 }
