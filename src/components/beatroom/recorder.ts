@@ -225,18 +225,29 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   };
 }
 
+/** Decides whether the stored file is complete. content-range is often hidden by CORS, so only a real mismatch fails. */
+export function storedSizeOk(contentRange: string | null, contentLength: string | null, blobSize: number): boolean {
+  const total = Number(contentRange?.split("/")[1] ?? (contentRange ? contentLength : null) ?? 0);
+  return !total || total === blobSize;
+}
+
 /** Uploads, then reads the stored file back and checks its size before anyone calls it saved. */
 export async function uploadRecording(uid: string, id: string, blob: Blob, mime: string): Promise<string> {
-  if (blob.size < 2048) throw new Error("Empty recording");
+  if (blob.size < 2048) throw new Error("empty-recording");
   const path = `${uid}/${id}.${extFor(mime)}`;
   const { error } = await supabase.storage.from(REC_BUCKET).upload(path, blob, { contentType: mime.split(";")[0] ?? mime, upsert: true });
-  if (error) throw error;
+  if (error) { console.error("[rec] upload failed", { status: error.statusCode, message: error.message }); throw new Error(`upload:${error.statusCode ?? "?"}:${error.message}`); }
   const { data, error: e2 } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60);
-  if (e2 || !data?.signedUrl) throw e2 ?? new Error("Upload not readable");
-  const head = await fetch(data.signedUrl, { headers: { Range: "bytes=0-0" } });
-  if (!head.ok) throw new Error(`Stored file not readable (${head.status})`);
-  const total = Number(head.headers.get("content-range")?.split("/")[1] ?? head.headers.get("content-length") ?? 0);
-  if (total && total !== blob.size) throw new Error("Stored file incomplete");
+  if (e2 || !data?.signedUrl) { console.error("[rec] sign failed", e2); throw new Error(`sign:${e2?.message ?? "no url"}`); }
+  let head: Response;
+  try {
+    head = await fetch(data.signedUrl, { headers: { Range: "bytes=0-0" } });
+  } catch (e) { console.error("[rec] verify network", e); throw new Error("network:stored file not reachable"); }
+  if (!head.ok) { console.error("[rec] verify status", head.status); throw new Error(`verify:${head.status}`); }
+  if (!storedSizeOk(head.headers.get("content-range"), head.headers.get("content-length"), blob.size)) {
+    console.error("[rec] verify size mismatch", { range: head.headers.get("content-range"), len: head.headers.get("content-length"), blob: blob.size });
+    throw new Error("incomplete:stored file size mismatch");
+  }
   return path;
 }
 
