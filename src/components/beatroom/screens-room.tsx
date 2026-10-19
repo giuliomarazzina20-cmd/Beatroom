@@ -434,7 +434,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     else if (p.t === "rec-off") setPeerRec(false);
     else if (p.t === "leave" && ps.length <= 2 && !endingRef.current) { s.toast(`@${p.from} has left the room`); setTimeout(() => void endRef.current(false), 1200); }
   }), [rtc.onCtl, mic.stream, rtc.remoteAudios.length, peerKey, ps]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { rtc.remoteAudios.forEach((a) => recRef.current?.addStream(a)); }, [rtc.remoteAudios.map((a) => a.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { rtc.remoteAudios.forEach((a) => recRef.current?.addStream(a)); }, [rtc.remoteAudios.map((a) => `${a.id}:${a.getAudioTracks()[0]?.id ?? ""}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mic.stream) recRef.current?.addStream(mic.stream); }, [mic.stream]);
   const toggleRec = async () => {
     if (rec === "on") { const r = recRef.current; recRef.current = null; setRec("off"); rtc.sendCtl({ t: "rec-off" }); pendingRec.current = (await r?.stop()) ?? pendingRec.current; s.toast(pendingRec.current ? "Recording stopped — save it at the end" : "Nothing was recorded"); return; }

@@ -62,49 +62,86 @@ export type Rec = { addStream: (s: MediaStream) => void; stop: () => Promise<Rec
 
 /* ---------- continuous beat feed ---------- */
 const bufCache = new Map<string, Promise<AudioBuffer | null>>();
+async function fetchDecode(url: string): Promise<AudioBuffer> {
+  // no-store: Safari can hand back the media element's cached partial (Range) response, which can't be decoded
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(String(r.status));
+  const ab = await r.arrayBuffer();
+  if (ab.byteLength < 1024) throw new Error(`short body ${ab.byteLength}`);
+  return await new Promise<AudioBuffer>((res, rej) => context().decodeAudioData(ab, res, rej));
+}
 function decode(url: string): Promise<AudioBuffer | null> {
   const key = url.split("?")[0] ?? url;
   let p = bufCache.get(key);
   if (!p) {
-    p = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((ab) => new Promise<AudioBuffer>((res, rej) => context().decodeAudioData(ab, res, rej)))
-      .catch((e) => { console.warn("[rec] beat decode failed, using live player", e); bufCache.delete(key); return null; });
+    p = fetchDecode(url)
+      .catch((e) => { console.warn("[rec] beat decode failed, retrying", e); return fetchDecode(url); })
+      .catch((e) => { console.warn("[rec] beat decode failed, using a synced copy", e); bufCache.delete(key); return null; });
     bufCache.set(key, p);
     if (bufCache.size > 3) bufCache.delete(bufCache.keys().next().value as string);
   }
   return p;
 }
 
+/**
+ * Feeds the beat into the recording. State is reconciled (events + a light watchdog), so a beat that
+ * starts, changes or resumes at any moment of the take always ends up in the file.
+ */
 function beatFeed(el: HTMLMediaElement, out: AudioNode): () => void {
   const ac = context();
   let node: AudioBufferSourceNode | null = null;
+  let nodeAt = 0, nodeOff = 0; // ac time / beat offset when the node started
   let url = "";
   let buf: AudioBuffer | null = null;
-  let fallback: (() => void) | null = null;
-  let gen = 0;
+  let failed = false;
+  let copy: { el: HTMLAudioElement; src: MediaElementAudioSourceNode } | null = null;
+  let alive = true;
   const halt = () => { if (node) { try { node.stop(); } catch { /* */ } node.disconnect(); node = null; } };
-  const useFallback = () => {
-    if (fallback) return;
-    if (!isIOS()) { const s = beatChain(el); s.connect(out); fallback = () => s.disconnect(out); }
+  const dropCopy = () => { if (copy) { copy.el.pause(); copy.src.disconnect(); copy.el.removeAttribute("src"); copy.el.load(); copy = null; } };
+  // Decode failed: a hidden copy of the player (never the native one, which must keep lock-screen playback)
+  const syncCopy = () => {
+    if (!copy) {
+      const c = document.createElement("audio"); c.crossOrigin = "anonymous"; c.preload = "auto";
+      copy = { el: c, src: ac.createMediaElementSource(c) }; copy.src.connect(out);
+    }
+    const c = copy.el;
+    if (c.src !== url) { c.src = url; }
+    if (Math.abs(c.currentTime - el.currentTime) > 0.4) { try { c.currentTime = el.currentTime; } catch { /* */ } }
+    c.loop = el.loop;
+    if (el.paused) { if (!c.paused) c.pause(); } else if (c.paused) void c.play().catch(() => {});
   };
-  const sync = async () => {
-    const my = ++gen;
-    const src = el.currentSrc;
-    if (!src) { halt(); return; }
-    if (src !== url) { url = src; buf = null; halt(); buf = await decode(src); if (my !== gen) return; }
-    if (!buf) { useFallback(); return; }
-    fallback?.(); fallback = null;
+  const reconcile = (force = false) => {
+    if (!alive) return;
+    const src = el.currentSrc || el.src;
+    if (!src) { halt(); dropCopy(); return; }
+    if (src !== url) {
+      url = src; buf = null; failed = false; halt(); dropCopy();
+      const want = src;
+      void decode(src).then((b) => { if (!alive || url !== want) return; buf = b; failed = !b; reconcile(); });
+    }
+    if (failed) { syncCopy(); return; }
+    if (!buf) return; // still loading: the next reconcile picks it up
+    if (el.paused) { halt(); return; }
+    const pos = Math.min(Math.max(0, el.currentTime), buf.duration - 0.01);
+    if (node) {
+      const at = nodeOff + (ac.currentTime - nodeAt);
+      const here = el.loop ? at % buf.duration : at;
+      // a stalled player (still buffering) never jumps the take; only real seeks/jumps move the beat
+      if (!force && (el.readyState < 3 || Math.abs(here - pos) < 1.5)) return;
+    }
     halt();
-    if (el.paused) return;
     const n = ac.createBufferSource(); n.buffer = buf; n.loop = el.loop; n.connect(out);
-    n.start(0, Math.min(Math.max(0, el.currentTime), buf.duration - 0.01));
-    node = n;
+    n.start(0, pos); node = n; nodeAt = ac.currentTime; nodeOff = pos;
+    n.onended = () => { if (node === n) node = null; };
   };
-  const evs = ["play", "pause", "seeked", "loadeddata"] as const; // not "playing": a network stall must not jump the take
-  const on = () => void sync();
+  const evs = ["play", "pause", "loadeddata", "emptied", "ended"] as const;
+  const on = () => reconcile();
+  const onSeek = () => reconcile(true);
   evs.forEach((e) => el.addEventListener(e, on));
-  void sync();
-  return () => { gen++; evs.forEach((e) => el.removeEventListener(e, on)); halt(); fallback?.(); };
+  el.addEventListener("seeked", onSeek);
+  const iv = window.setInterval(() => reconcile(), 400);
+  reconcile();
+  return () => { alive = false; clearInterval(iv); evs.forEach((e) => el.removeEventListener(e, on)); el.removeEventListener("seeked", onSeek); halt(); dropCopy(); };
 }
 
 /* ---------- split-screen video compositor ---------- */
@@ -168,21 +205,27 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   const unbeat = beatEl ? beatFeed(beatEl, beatGain) : () => {};
 
   // Voices: high-pass → auto-gain → light compression → limiter
-  type V = { an: AnalyserNode; agc: GainNode; buf: Float32Array<ArrayBuffer> };
+  // Sources and their streams stay referenced for the whole take: an unreferenced stream can be
+  // garbage-collected and its source node then goes silent (seen with remote call audio).
+  type V = { an: AnalyserNode; agc: GainNode; buf: Float32Array<ArrayBuffer>; s: MediaStream; n: MediaStreamAudioSourceNode; peak: number };
   const voices: V[] = [];
   const seen = new Set<string>();
   const addStream = (s: MediaStream) => {
-    const t = s.getAudioTracks()[0]; if (!t || seen.has(t.id)) return; seen.add(t.id);
-    const n = ac.createMediaStreamSource(new MediaStream([t]));
+    const t = s.getAudioTracks()[0]; if (!t || t.readyState === "ended" || seen.has(t.id)) return; seen.add(t.id);
+    // the original stream (the one already playing in the call) — a fresh wrapper can stay silent on some browsers
+    const n = ac.createMediaStreamSource(s);
     const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80;
     const agc = ac.createGain(); agc.gain.value = 1.5;
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
     const vol = ac.createGain(); vol.gain.value = MIX.voice * 1.6; // make-up after compression
     const an = ac.createAnalyser(); an.fftSize = 1024;
     n.connect(hp); hp.connect(agc); agc.connect(comp); comp.connect(vol); vol.connect(limiter); hp.connect(an);
-    voices.push({ an, agc, buf: new Float32Array(new ArrayBuffer(an.fftSize * 4)) });
+    voices.push({ an, agc, buf: new Float32Array(new ArrayBuffer(an.fftSize * 4)), s, n, peak: 0 });
   };
-  streams.forEach((s) => s && addStream(s));
+  const watched = new Set<MediaStream>();
+  const watch = (s: MediaStream) => { if (watched.has(s)) return; watched.add(s); s.addEventListener("addtrack", () => addStream(s)); };
+  const add = (s: MediaStream) => { watch(s); addStream(s); };
+  streams.forEach((s) => s && add(s));
 
   // Auto-gain per voice + beat ducking while anyone raps
   const TARGET = 0.08;
@@ -192,6 +235,7 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
       v.an.getFloatTimeDomainData(v.buf);
       let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i]! * v.buf[i]!;
       const rms = Math.sqrt(sum / v.buf.length);
+      v.peak = Math.max(v.peak, rms);
       if (rms > 0.015) {
         speaking = true;
         const want = Math.min(4, Math.max(0.6, TARGET / rms));
@@ -200,6 +244,11 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
     }
     beatGain.gain.setTargetAtTime(speaking ? MIX.beatDucked : MIX.beat, ac.currentTime, speaking ? 0.08 : 0.6);
   }, 60);
+  // Diagnostics: which inputs actually carried sound (helps tell a silent friend from a dead input)
+  const diag = window.setInterval(() => {
+    console.info("[rec] levels", { beat: beatGain.gain.value.toFixed(2), voices: voices.map((v) => v.peak.toFixed(3)), ctx: ac.state, rate: ac.sampleRate });
+    voices.forEach((v) => { v.peak = 0; });
+  }, 5000);
 
   const comp = opts?.tiles ? compositor(opts.tiles) : null;
   const mime = recMime(!!comp);
@@ -209,9 +258,9 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const t0 = Date.now();
   mr.start(1000);
-  const cleanup = () => { clearInterval(loop); unbeat(); comp?.stop(); ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake); beatGain.disconnect(); limiter.disconnect(); };
+  const cleanup = () => { clearInterval(loop); clearInterval(diag); voices.forEach((v) => v.n.disconnect()); unbeat(); comp?.stop(); ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake); beatGain.disconnect(); limiter.disconnect(); };
   return {
-    addStream,
+    addStream: add,
     stop: () => new Promise((res) => {
       if (mr.state === "inactive") { cleanup(); return res(null); }
       mr.onstop = () => {
