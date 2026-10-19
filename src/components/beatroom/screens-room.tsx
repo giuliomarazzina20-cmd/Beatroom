@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, PictureInPicture2, Hand, ListMusic, Bookmark } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -689,6 +689,15 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const chat = useLiveChat(cfg.room, isPublic, s.me.username);
   const [menu, setMenu] = useState<Beat | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  const beatListEl = useRef<HTMLDivElement>(null);
+  const listScroll = useRef({ library: 0, queue: 0 });
+  const toggleBeatSection = () => {
+    listScroll.current[queueOpen ? "queue" : "library"] = beatListEl.current?.scrollTop ?? 0;
+    setQueueOpen((v) => !v);
+  };
+  useLayoutEffect(() => {
+    if (beatListEl.current) beatListEl.current.scrollTop = listScroll.current[queueOpen ? "queue" : "library"];
+  }, [queueOpen]);
   const [savedOnly, setSavedOnly] = useState(false);
   const [qPick, setQPick] = useState(false);
   const pressT = useRef<number | undefined>(undefined);
@@ -701,12 +710,6 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const mainName = solo ? ps[0]! : remotes.length === 1 ? (focus === meName ? meName : remotes[0]!) : null;
   const pipName = solo ? null : remotes.length === 1 ? (mainName === meName ? remotes[0]! : meName) : meName;
   const mainVideo = mainName && mainName !== meName ? (rtc.peers[mainName]?.cam ? rtc.peers[mainName]?.video ?? null : null) : null;
-  const pipOk = typeof document !== "undefined" && "pictureInPictureEnabled" in document && document.pictureInPictureEnabled;
-  const enterPip = async () => {
-    const v = document.querySelector<HTMLVideoElement>("video[data-call-main]");
-    if (!v) { s.toast("Picture in Picture starts when your Buddy's camera is on"); return; }
-    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch { s.toast("Picture in Picture isn't available here"); }
-  };
 
   /** Shuffle only changes how the NEXT beat is chosen; the current beat and the queue stay untouched. */
   const toggleShuffle = () => {
@@ -777,7 +780,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       {isPublic && !panel && !menu && <ChatOverlay msgs={chat.msgs} className="absolute bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] right-3 z-10" />}
       <section hidden={!panel} aria-label="Beat panel" className="call-glass call-beat-panel absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] z-20 mx-auto flex max-h-[min(52dvh,27rem)] max-w-sm flex-col overflow-hidden rounded-3xl px-3 pb-7 pt-3">
           <div className="flex shrink-0 items-center justify-between px-3 pb-2">
-            <Button variant="ghost" size="icon" aria-label={queueOpen ? "Beat library" : "View queue"} title={queueOpen ? "Beat library" : "View queue"} aria-pressed={queueOpen} onClick={() => setQueueOpen((v) => !v)} className="h-11 w-11 rounded-full"><ListMusic /></Button>
+            <Button variant="ghost" size="icon" aria-label={queueOpen ? "Beat library" : "View queue"} title={queueOpen ? "Beat library" : "View queue"} aria-pressed={queueOpen} onClick={toggleBeatSection} className="h-11 w-11 rounded-full">{queueOpen ? <Music2 /> : <ListMusic />}</Button>
             <Button variant="ghost" size="icon" aria-label={beatOn ? "Pause beat" : "Play beat"} title={beatOn ? "Pause beat" : "Play beat"} onClick={() => applyBeat({ playing: !bsRef.current.playing })} className="h-11 w-11 rounded-full bg-foreground text-background">{beatOn ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</Button>
             <Button variant="ghost" size="icon" aria-label="Next beat" title="Next beat" disabled={!isBeatHost} onClick={nextBeat} className="h-11 w-11 rounded-full"><SkipForward /></Button>
           </div>
@@ -791,7 +794,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             </div>}
             {!isBeatHost && cfg.room && <Button variant="ghost" disabled={reqPending} onClick={requestControl} className="mt-1 h-8 w-full rounded-full text-xs"><Hand />{reqPending ? "Request sent…" : "Request Beat Control"}</Button>}
           </div>
-          <div className="call-beat-list no-scrollbar min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain pb-8" data-call-beat-list>
+          <div ref={beatListEl} className="call-beat-list no-scrollbar min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain pb-8" data-call-beat-list>
             {(() => {
               const row = (b: Beat, i: number, handle: React.ReactNode) => (
               <div className={`flex items-center gap-1 rounded-lg ${b.id === beat.id ? "bg-foreground/10" : ""}`}>
@@ -815,8 +818,6 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
                 : library.map((b, i) => <SwipeRow key={b.id + i} enabled={isBeatHost} onSwipe={() => addToQueue(b)}>{row(b, i, null)}</SwipeRow>);
             })()}
             {!library.length && <p className="py-5 text-center text-xs text-foreground/70">{queueOpen ? "The queue is empty." : "No beats available."}</p>}
-            {queueOpen && isBeatHost && <Button variant="ghost" onClick={() => setQueueOpen(false)} className="mt-2 w-full rounded-full text-xs"><Music2 />Beat library</Button>}
-            {pipOk && <Button variant="ghost" onClick={() => void enterPip()} className="mt-2 w-full rounded-full text-xs"><PictureInPicture2 />Picture in Picture</Button>}
           </div>
       </section>
       {menu && (
