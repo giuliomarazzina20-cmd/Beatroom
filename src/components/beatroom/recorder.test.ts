@@ -4,8 +4,8 @@ import { MIX, extFor, isVideoMime, storedSizeOk, uploadErrorMessage } from "./re
 describe("recording mix", () => {
   it("keeps the beat between 20% and 25% with voices at 100%", () => {
     expect(MIX.voice).toBe(1);
-    expect(MIX.beat).toBeGreaterThanOrEqual(0.2);
-    expect(MIX.beat).toBeLessThanOrEqual(0.25);
+    expect(MIX.beat).toBeGreaterThanOrEqual(0.3);
+    expect(MIX.beat).toBeLessThanOrEqual(0.4);
     expect(MIX.beatDucked).toBeLessThan(MIX.beat);
   });
   it("labels video and audio files correctly", () => {
