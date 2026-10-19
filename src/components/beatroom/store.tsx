@@ -16,6 +16,8 @@ export type SessionCfg = {
   /** Public = listed in Watch Lives while active. */
   vis?: "public" | "private";
   host?: boolean;
+  /** Local auto-answering test participant; never a real account or room. */
+  bot?: "simon";
 };
 export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number>; rec?: { blob: Blob; mime: string; secs: number } };
 

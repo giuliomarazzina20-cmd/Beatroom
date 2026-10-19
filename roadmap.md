@@ -1,5 +1,9 @@
 # Beat Room roadmap
 
+## Simon test call
+- [x] Add an isolated auto-answering Simon bot to Random, reusing call controls and recording/save flow.
+- [x] Authenticated browser verification: automatic entry, microphone controls, beat pause/resume, real local recording, discard and Home; no bot invites or social actions. Existing recording upload/save reused; Simon cannot verify a real friend's media or network connection.
+
 ## Active call refinement
 - [x] Improve single-tap reliability, stable controls/video, lightweight glass and 56/72/56px main targets without redesigning the call.
 - [x] Authenticated Chromium touch QA: mic 10 taps, video 10 taps with fake camera, logo 12 toggles plus double tap, secondary controls 10 toggles, outside dismissal, scroll/pause/next and stable video stream. Duplicate-action guard unit tests cover recording, invites, next and requests.
