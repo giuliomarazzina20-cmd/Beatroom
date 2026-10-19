@@ -8,6 +8,7 @@ import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
 import { startRecording, uploadRecording, uploadErrorMessage, type Rec, type Tile } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
+import { useLiveChat, ChatOverlay } from "./livechat";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 const LS = { perm: "br_perm_ok" };
@@ -626,10 +627,21 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   );
   const nextBeat = () => {
     if (!isBeatHost) { s.toast(cfg.room ? "Request Beat Control to change the beat" : "Your partner controls the beat"); return; }
+    const q = (bs.queue ?? []).filter((id) => BEATS.some((b) => b.id === id));
+    if (q.length) { beatPos.current = 0; applyBeat({ beat: q[0]!, playing: true, queue: q.slice(1) }); return; }
     const pool = roomBeats(); if (pool.length < 2) { s.toast("No other beats available"); return; }
     const i = pool.findIndex((x) => x.id === bs.beat); const nb = pool[(i + 1) % pool.length]!;
     beatPos.current = 0; applyBeat({ beat: nb.id, playing: true });
   };
+  const chat = useLiveChat(cfg.room, isPublic, s.me.username);
+  const [menu, setMenu] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [qPick, setQPick] = useState(false);
+  const pressT = useRef<number | undefined>(undefined);
+  const longed = useRef(false);
+  const queue = (bs.queue ?? []).filter((id) => BEATS.some((b) => b.id === id));
+  const setQueue = (q: string[]) => applyBeat({ queue: q });
+  const hostOnly = (fn: () => void) => () => { if (!isBeatHost) { s.toast("Only the beat controller can do this"); return; } fn(); };
   // 1:1 → remote full screen, me in the floating card (tap card to swap). 3 people → remote tiles fill, me floating.
   const remotes = ps.slice(1);
   const solo = n === 1;
@@ -698,7 +710,11 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
           <IBtn label="Leave" danger onClick={() => setExit(true)} wide=""><LogOut className="h-3.5 w-3.5" />Leave</IBtn>
         </div>
         <div onClick={(e) => e.stopPropagation()} className={`flex w-full max-w-sm items-center gap-1 rounded-2xl p-1.5 ${glass}`}>
-          <button aria-label="Beat details" onClick={() => { setPanel(true); bump(); }} className="press flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 text-left">
+          <button aria-label="Beat details · hold for more"
+            onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; try { navigator.vibrate?.(10); } catch { /* ignore */ } setMenu(true); }, 450); }}
+            onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
+            onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}
+            onClick={() => { if (longed.current) return; setPanel(true); bump(); }} style={{ WebkitTouchCallout: "none", userSelect: "none" }} className="press flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 text-left">
             <Cover index={beatIdx(beat)} title={beat.title} size={36} rounded="rounded-lg" />
             <span className="min-w-0"><span className="block truncate text-sm font-semibold leading-tight">{beat.title}</span><span className="block truncate text-[11px] text-muted-foreground">{isBeatHost ? "You control the beat" : `@${beatHost}`}</span></span>
           </button>
@@ -707,6 +723,47 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         </div>
       </div>
 
+      {isPublic && <ChatOverlay msgs={chat.msgs} className="absolute bottom-[calc(max(0.9rem,env(safe-area-inset-bottom))+4.5rem)] right-3 z-10" />}
+      {menu && (
+        <div className="absolute inset-0 z-30 flex items-end justify-center bg-background/30 px-3 pb-[calc(max(0.9rem,env(safe-area-inset-bottom))+4.5rem)] animate-in fade-in duration-150" onClick={() => setMenu(false)}>
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-[17rem] overflow-hidden rounded-2xl ${glass} bg-background/60 animate-in zoom-in-95 slide-in-from-bottom-2 duration-200`}>
+            {([
+              ["Change Beat", isBeatHost, () => setPicker(true)],
+              ["Add to Queue", isBeatHost, () => setQPick(true)],
+              [`View Queue${queue.length ? ` (${queue.length})` : ""}`, true, () => setQueueOpen(true)],
+              ["Play Next", isBeatHost, nextBeat],
+              ["Beat Details", true, () => setPanel(true)],
+              [s.saved.has(beat.id) ? "Remove from Saved" : "Save Beat", true, () => s.toggleSave(beat)],
+            ] as [string, boolean, () => void][]).map(([label, ok, fn]) => (
+              <button key={label} disabled={!ok} onClick={() => { setMenu(false); fn(); }} className="press block w-full border-b border-foreground/10 px-4 py-3 text-left text-sm font-medium last:border-0 disabled:opacity-35">{label}</button>
+            ))}
+            {!isBeatHost && cfg.room && <button disabled={reqPending} onClick={() => { setMenu(false); requestControl(); }} className="press block w-full px-4 py-3 text-left text-sm font-semibold text-primary disabled:opacity-50">{reqPending ? "Request sent…" : "Request Beat Control"}</button>}
+          </div>
+        </div>
+      )}
+      {queueOpen && (
+        <Sheet onClose={() => setQueueOpen(false)}>
+          <h2 className="font-display text-xl font-bold">Up next</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{isBeatHost ? "Next Beat plays the first one in the queue." : `Only @${beatHost} can change the queue.`}</p>
+          {queue.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">The queue is empty.</p> : (
+            <ul className="mt-3 space-y-1.5">
+              {queue.map((id, i) => { const b = BEATS.find((x) => x.id === id)!; return (
+                <li key={id + i} className="flex items-center gap-2 rounded-xl bg-surface p-2">
+                  <Cover index={beatIdx(b)} title={b.title} size={36} rounded="rounded-lg" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{b.title}</span>
+                  {isBeatHost && <>
+                    <button aria-label="Play now" onClick={() => { beatPos.current = 0; applyBeat({ beat: id, playing: true, queue: queue.filter((_, j) => j !== i) }); }} className="press grid h-8 w-8 place-items-center rounded-full bg-surface-2"><Play className="h-3.5 w-3.5" fill="currentColor" /></button>
+                    <button aria-label="Move up" disabled={i === 0} onClick={() => { const q = [...queue]; [q[i - 1], q[i]] = [q[i]!, q[i - 1]!]; setQueue(q); }} className="press grid h-8 w-8 place-items-center rounded-full bg-surface-2 text-xs disabled:opacity-30">↑</button>
+                    <button aria-label="Remove" onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="press grid h-8 w-8 place-items-center rounded-full bg-surface-2"><X className="h-3.5 w-3.5" /></button>
+                  </>}
+                </li>); })}
+            </ul>
+          )}
+          {isBeatHost ? <button onClick={() => setQPick(true)} className="press mt-4 w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Add beat</button>
+            : cfg.room ? <button disabled={reqPending} onClick={requestControl} className="press mt-4 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold disabled:opacity-60">{reqPending ? "Request sent…" : "Request Beat Control"}</button> : null}
+        </Sheet>
+      )}
+      {qPick && <BeatPicker desk={desk} current={beat.id} title="Add to queue" onClose={() => setQPick(false)} onPick={(nb) => { setQPick(false); if (!isBeatHost) return; if (queue.includes(nb.id)) { s.toast("Already in the queue"); return; } setQueue([...queue, nb.id]); s.toast(`${nb.title} added to queue`); }} />}
       {panel && <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>}
       {inviteOpen && (
         <Sheet onClose={() => setInviteOpen(false)}>
