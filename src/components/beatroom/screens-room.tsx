@@ -486,7 +486,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const prevGone = useRef(new Set<string>());
   useEffect(() => { rtc.gone.forEach((n) => { if (!prevGone.current.has(n)) s.toast(`${n} left the room`); }); prevGone.current = new Set(rtc.gone); }, [goneKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevPeers = useRef(new Set<string>());
-  useEffect(() => { const now = new Set(Object.keys(rtc.peers)); now.forEach((n) => { if (!prevPeers.current.has(n) && !ps0.includes(n)) s.toast(`${n} joined the room`); }); prevPeers.current = now; }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const now = new Set(Object.keys(rtc.peers)); now.forEach((n) => { if (!prevPeers.current.has(n) && !ps0.includes(n)) s.toast(`${n} joined the room`); }); setLeftNames((x) => { if (![...now].some((n) => x.has(n))) return x; const y = new Set(x); now.forEach((n) => y.delete(n)); return y; }); prevPeers.current = now; }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Host decides turns: tap a participant to give them the turn. */
   const giveTurn = (i: number) => { if (!cfg.room || !cfg.host || !TURNS) return; const n = ps[i]!; setTurn((t) => ({ idx: i, el: 0, count: t.count + 1, per: { ...t.per, [n]: (t.per[n] ?? 0) + 1 } })); rtc.sendCtl({ t: "turn", name: n === meName ? s.me.username : n }); };
   const [panel, setPanel] = useState(false);
@@ -729,6 +729,25 @@ function Ctl({ on, label, onClick, children }: { on: boolean; label: string; onC
       <button onClick={onClick} aria-label={label} className={`press grid h-14 w-14 place-items-center rounded-full transition ${on ? "bg-foreground text-background" : "bg-surface-2"}`}>{children}</button>
       <span className="text-[11px] text-muted-foreground">{label}</span>
     </div>
+  );
+}
+
+/** My small floating preview: drag it, it snaps to the nearest corner; tap swaps views. */
+function Pip({ onTap, children }: { onTap: () => void; children: React.ReactNode }) {
+  const [corner, setCorner] = useState<{ r: boolean; b: boolean }>({ r: true, b: false });
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const pos = corner.b ? "bottom-24" : "top-[max(3rem,calc(env(safe-area-inset-top)+2.5rem))]";
+  return (
+    <button aria-label="Swap video"
+      onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); start.current = { x: e.clientX, y: e.clientY, moved: false }; }}
+      onPointerMove={(e) => { const st = start.current; if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.abs(dx) + Math.abs(dy) > 8) st.moved = true; if (st.moved) setDrag({ x: dx, y: dy }); }}
+      onPointerUp={(e) => { const st = start.current; start.current = null; setDrag(null); if (!st) return; if (!st.moved) { onTap(); return; } setCorner({ r: e.clientX > window.innerWidth / 2, b: e.clientY > window.innerHeight / 2 }); }}
+      onPointerCancel={() => { start.current = null; setDrag(null); }}
+      style={drag ? { transform: `translate(${drag.x}px, ${drag.y}px)`, transition: "none" } : undefined}
+      className={`absolute z-10 aspect-[3/4] w-24 touch-none overflow-hidden rounded-2xl border border-foreground/15 bg-surface shadow-xl transition-all duration-300 ease-out sm:w-28 lg:w-40 ${corner.r ? "right-3" : "left-3"} ${pos}`}>
+      {children}
+    </button>
   );
 }
 
