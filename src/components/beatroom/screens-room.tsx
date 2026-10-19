@@ -641,7 +641,6 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const longed = useRef(false);
   const queue = (bs.queue ?? []).filter((id) => BEATS.some((b) => b.id === id));
   const setQueue = (q: string[]) => applyBeat({ queue: q });
-  const hostOnly = (fn: () => void) => () => { if (!isBeatHost) { s.toast("Only the beat controller can do this"); return; } fn(); };
   // 1:1 → remote full screen, me in the floating card (tap card to swap). 3 people → remote tiles fill, me floating.
   const remotes = ps.slice(1);
   const solo = n === 1;
