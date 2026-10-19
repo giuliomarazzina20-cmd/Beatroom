@@ -251,6 +251,17 @@ export async function uploadRecording(uid: string, id: string, blob: Blob, mime:
   return path;
 }
 
+/** Turns an upload failure into a message that matches its real cause. */
+export function uploadErrorMessage(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (m.startsWith("empty-recording")) return "The recording is empty. Try recording again.";
+  if (m.includes("413") || m.toLowerCase().includes("too large") || m.toLowerCase().includes("exceeded")) return "The recording is too large to save.";
+  if (/^(upload|sign|verify):(401|403)|not signed in/i.test(m)) return "Your session expired. Sign in again and retry — the recording is still here.";
+  if (m.startsWith("network:") || m.includes("Failed to fetch") || m.includes("NetworkError")) return "No connection while saving. The recording is still here — try again.";
+  if (m.startsWith("incomplete:")) return "The upload was interrupted. The recording is still here — try again.";
+  return "Couldn't save the recording. It's still here — try again.";
+}
+
 export async function recordingUrl(path: string): Promise<string | null> {
   const { data } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60 * 60 * 6);
   return data?.signedUrl ?? null;

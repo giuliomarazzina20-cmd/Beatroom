@@ -780,7 +780,7 @@ export function EndScreen({ sum }: { sum: Summary }) {
       s.toast(sum.rec ? "Recording saved" : vis === "public" ? "Published to profile" : "Saved as private");
       setSaveSheet(false); setLeft("saved");
       setTimeout(goHome, 800);
-    } catch (e) { console.error("[rec] save", e); setSaveErr("Upload failed. Check your connection and try again."); }
+    } catch (e) { console.error("[rec] save", e); setSaveErr(uploadErrorMessage(e)); }
     finally { setBusy(false); }
   };
   const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex min-w-0 items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="shrink-0 text-sm text-muted-foreground">{l}</span><span className="min-w-0 break-words text-right font-semibold">{v}</span></div>;
