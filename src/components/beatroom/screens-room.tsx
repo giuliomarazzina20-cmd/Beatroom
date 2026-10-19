@@ -529,162 +529,122 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const otherGone = !!cfg.room && ps.length === 2 && rtc.left;
   useEffect(() => { if (!otherGone) return; const t = setTimeout(() => { if (!endingRef.current) { s.toast(`@${ps[1]} has left the room`); void endRef.current(false); } }, 45000); return () => clearTimeout(t); }, [otherGone]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = ps.length;
-  const cols = n <= 2 ? "grid-cols-1" : "grid-cols-2";
-  const avSize = n <= 2 ? 120 : n <= 4 ? 96 : 78;
   const beatDur = durSecs(beat.duration);
   const realBeat = isDbBeat(beat) && s.current?.id === beat.id;
   const pos = realBeat ? s.audio.time : beatPos.current % beatDur;
   const dur = realBeat ? s.audio.dur || beatDur : beatDur;
   const desk = useIsDesktop();
   const [focus, setFocus] = useState<string | null>(null);
-  useEffect(() => { if (n > 2) setFocus(null); }, [turn.idx]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [side, setSide] = useState(true);
-  const tileW = n <= 2 ? "w-[calc(50%-0.5rem)] max-w-md" : n === 4 ? "w-[calc(50%-0.5rem)] max-w-sm" : "w-[calc(33.333%-0.7rem)] max-w-xs";
+  // Glass control panel: hidden by default, collapses by itself after a few idle seconds
+  const [ctrl, setCtrl] = useState(false);
+  const ctrlT = useRef<number | undefined>(undefined);
+  const bump = () => { clearTimeout(ctrlT.current); ctrlT.current = window.setTimeout(() => setCtrl(false), 6000); };
+  useEffect(() => { if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const seekTo = (t: number) => { s.audio.seek(t); lastSeek.current = Date.now(); applyBeat({ seek: { t, at: lastSeek.current } }); };
+  const requestControl = () => { if (reqPending) return; setReqPending(true); rtc.sendCtl({ t: "beat-req" }); window.setTimeout(() => setReqPending(false), 20000); };
   const beatPanel = (
     <>
       <div className="flex items-center gap-4">
-        <Cover index={beatIdx(beat)} title={beat.title} size={desk ? 64 : 84} rounded="rounded-2xl" />
+        <Cover index={beatIdx(beat)} title={beat.title} size={desk ? 64 : 76} rounded="rounded-2xl" />
         <div className="min-w-0"><p className="truncate font-display text-xl font-bold">{beat.title}</p><p className="text-sm text-muted-foreground">{beat.producer}</p><span className="mt-1 inline-block rounded-full bg-purple/20 px-2 py-0.5 text-[11px] font-semibold text-purple-light">{beat.bpm} BPM · {beat.genre}</span></div>
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${isBeatHost ? "bg-primary/15 text-primary" : "bg-purple/15 text-purple-light"}`}>{hostLabel}</span>
-      </div>
-      <div className="mt-4 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (pos / (dur || 1)) * 100)}%` }} /></div>
+      <p className={`mt-3 inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${isBeatHost ? "bg-primary/15 text-primary" : "bg-purple/15 text-purple-light"}`}>{hostLabel}</p>
+      {isBeatHost && realBeat
+        ? <input type="range" aria-label="Seek beat" min={0} max={dur || 0} step={0.1} value={Math.min(pos, dur || 0)} onChange={(e) => seekTo(Number(e.target.value))} className="mt-4 h-1 w-full accent-primary" />
+        : <div className="mt-4 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (pos / (dur || 1)) * 100)}%` }} /></div>}
       <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(pos)}</span><span>{fmt(dur)}</span></div>
-      <div className="mt-4 flex items-center justify-center gap-3">
-        <button disabled={!isBeatHost} onClick={() => applyBeat({ playing: !bs.playing })} aria-label={beatOn ? "Pause beat" : "Play beat"} className="press grid h-14 w-14 place-items-center rounded-full bg-foreground text-background disabled:opacity-40">{beatOn ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="h-6 w-6 translate-x-0.5" fill="currentColor" />}</button>
+      <div className="mt-4 flex items-center justify-center">
+        <button onClick={() => applyBeat({ playing: !bs.playing })} aria-label={beatOn ? "Pause beat" : "Play beat"} className="press grid h-14 w-14 place-items-center rounded-full bg-foreground text-background">{beatOn ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="h-6 w-6 translate-x-0.5" fill="currentColor" />}</button>
       </div>
-      {isBeatHost ? (
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button onClick={() => setPicker(true)} className="press rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Change beat</button>
-          {!TURNS ? <button onClick={() => applyBeat({ host: passTo })} className="press rounded-full bg-surface-2 py-2.5 text-sm font-semibold">Pass beat control</button>
-            : <span className="grid place-items-center text-center text-[11px] text-muted-foreground">Passes with the turn</span>}
-        </div>
-      ) : <p className="mt-3 text-center text-xs text-muted-foreground">Only @{beatHost} can play, pause or change the beat.</p>}
-      <p className="mt-2 text-center text-xs text-muted-foreground">{beatOn ? "Pausing will also pause the turn" : "Turn paused"}{cfg.room ? " · Beat timing between devices is approximate" : ""}</p>
+      <p className="mt-2 text-center text-xs text-muted-foreground">Anyone can pause or resume the beat for everyone.</p>
+      {isBeatHost
+        ? <button onClick={() => setPicker(true)} className="press mt-4 w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground">Change beat</button>
+        : cfg.room ? <button disabled={reqPending} onClick={requestControl} className="press mt-4 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold disabled:opacity-60">{reqPending ? "Request sent…" : "Request Beat Control"}</button> : null}
       <div className="mt-4 flex items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /><span className="w-8 text-right text-xs tabular-nums">{vol}</span></div>
     </>
   );
+  const bigName = n === 1 ? ps[0]! : focus === meName ? meName : ps[1]!;
+  const smallName = n === 2 ? ps.find((p) => p !== bigName)! : null;
+  const view = (p: string, label: boolean) => {
+    const i = ps.indexOf(p);
+    return (
+      <>
+        {video || (i !== 0 && rtc.peers[p]?.video && rtc.peers[p]?.cam) ? feed(i) : (
+          <div className="absolute inset-0 grid place-items-center bg-surface"><Avatar name={p} photo={photoOf(s, p, i)} size={label ? 96 : 56} /></div>
+        )}
+        {(label || (i === 0 && muted)) && <span className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1 truncate rounded-full bg-background/50 px-2 py-0.5 text-[11px] font-semibold backdrop-blur">{i === 0 && muted && <MicOff className="h-3 w-3 text-primary" />}{label ? (i === 0 ? "You" : p) : null}</span>}
+      </>
+    );
+  };
+  const glass = "border border-foreground/10 bg-background/30 backdrop-blur-xl shadow-lg";
+  const inviteable = s.buddies.filter((b) => s.real(b.name) && !ps.includes(b.name));
+  const GBtn = ({ label, on, onClick, children, danger, disabled }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode; danger?: boolean; disabled?: boolean }) => (
+    <button aria-label={label} title={label} disabled={disabled} onClick={() => { bump(); onClick(); }} className={`press grid h-12 w-12 place-items-center rounded-full transition disabled:opacity-40 ${danger ? "bg-primary text-primary-foreground" : on ? "bg-foreground text-background" : "bg-foreground/10"}`}>{children}</button>
+  );
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top lg:flex-row lg:pt-0">
-      {Object.entries(rtc.peers).map(([n, pr]) => pr.audio && <RemoteAudio key={n} stream={pr.audio} />)}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:px-8 lg:py-5">
-      <div className="flex items-center justify-between px-5 py-2 lg:px-0">
-        <div className="flex items-center gap-2"><Logo className="h-7 w-7" /><span className="font-display font-bold">Beat Room</span></div>
-        <div className="flex items-center gap-2">
-          {isPublic && <span className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">LIVE<span className="flex items-center gap-1 font-semibold"><Eye className="h-3 w-3" />{viewers}</span></span>}
-          {(rec === "on" || peerRec) && <span className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary-foreground" />REC</span>}
-          <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span>
-        </div>
-      </div>
-      {TURNS && (
-        <div className="flex flex-col items-center gap-1">
-          <span className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors ${mine ? "bg-primary" : "bg-purple"}`}>
-            <span className="h-2 w-2 animate-pulse rounded-full bg-foreground" />{mine ? "It's your turn" : `${activeName}'s turn`}
-          </span>
-          <span className={`text-xs font-semibold tabular-nums ${bar === cfg.bars ? "text-primary" : "text-muted-foreground"}`}>{!beatOn ? "Paused" : bar === cfg.bars ? "Changing turns…" : `Bar ${bar}/${cfg.bars}`}</span>
+    <div className="absolute inset-0 z-20 overflow-hidden bg-background">
+      {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
+      {n <= 2 ? (
+        <div className="absolute inset-0" onClick={() => setCtrl(false)}>{view(bigName, false)}</div>
+      ) : (
+        <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-1 p-1 lg:grid-cols-3 lg:grid-rows-1" onClick={() => setCtrl(false)}>
+          {ps.map((p, i) => (
+            <div key={p} className={`relative overflow-hidden rounded-2xl bg-surface transition-all duration-300 ${i === 0 ? "col-span-2 lg:col-span-1" : ""}`}>{view(p, true)}</div>
+          ))}
         </div>
       )}
+      {smallName && <Pip onTap={() => setFocus((f) => (f === meName ? null : meName))}>{view(smallName, false)}</Pip>}
 
-      {(() => {
-        // 2 people: the other person full screen, me in a small floating window (tap to swap).
-        // 3 people: the active rapper big with a glowing ring, the others as tap-to-promote tiles.
-        const idxOf = (p: string) => ps.indexOf(p);
-        const bigName = n === 1 ? ps[0]! : n === 2 ? (focus === meName ? meName : ps[1]!) : (focus && ps.includes(focus) ? focus : TURNS ? activeName : ps[1]!);
-        const smalls = ps.filter((p) => p !== bigName);
-        const left = Math.max(0, Math.ceil((turnMs - turn.el) / 1000));
-        const view = (p: string, big: boolean) => {
-          const i = idxOf(p);
-          const active = TURNS && i === turn.idx;
-          const label = i === 0 ? (muted ? "You · muted" : "You") : p;
-          return (
-            <>
-              {video || (i !== 0 && rtc.peers[p]?.video && rtc.peers[p]?.cam) ? feed(i) : (
-                <div className="absolute inset-0 grid place-items-center bg-surface">
-                  {active ? <ProgressRing size={big ? 150 : 72} progress={turn.el / turnMs} color="var(--primary)"><Avatar name={p} photo={photoOf(s, p, i)} size={big ? 130 : 60} /></ProgressRing>
-                    : <Avatar name={p} photo={photoOf(s, p, i)} size={big ? 130 : 60} className="opacity-80" />}
-                </div>
-              )}
-              <span className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1.5 truncate rounded-full bg-background/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">{i === 0 && muted && <MicOff className="h-3.5 w-3.5 text-primary" />}{label}{active && <Wave playing={beatOn} bars={4} tall={10} color="bg-primary" />}</span>
-              {big && active && (
-                <span className="absolute right-3 top-3 flex items-center gap-2 rounded-full bg-background/75 px-3 py-1.5 text-xs font-bold tabular-nums backdrop-blur">
-                  <span className="text-primary">Bar {bar}/{cfg.bars}</span><span className="text-muted-foreground">·</span><span>{beatOn ? `${left}s` : "Paused"}</span>
-                </span>
-              )}
-              {active && <div className="absolute inset-x-0 top-0 h-1 bg-surface-2"><div className="h-full bg-primary" style={{ width: `${(turn.el / turnMs) * 100}%` }} /></div>}
-            </>
-          );
-        };
-        const glow = (p: string) => TURNS && idxOf(p) === turn.idx ? { boxShadow: "0 0 0 3px var(--primary), 0 0 36px var(--primary)" } : undefined;
-        const tap = (p: string) => { if (n === 2) setFocus((f) => (f === meName ? null : meName)); else { setFocus(p); giveTurn(idxOf(p)); } };
-        return (
-          <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-3 py-2 lg:flex-row lg:px-0 lg:py-4">
-            <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-border bg-surface transition-shadow duration-300" style={glow(bigName)}>
-              {view(bigName, true)}
-            </div>
-            {n === 2 && (
-              <button onClick={() => tap(smalls[0]!)} aria-label="Swap video" className="press absolute bottom-5 right-5 z-10 aspect-[3/4] w-24 overflow-hidden rounded-2xl border-2 border-background bg-surface shadow-lg sm:w-28 lg:bottom-8 lg:right-4 lg:w-40" style={glow(smalls[0]!)}>
-                {view(smalls[0]!, false)}
-              </button>
-            )}
-            {n > 2 && (
-              <div className="flex shrink-0 gap-3 lg:w-56 lg:flex-col">
-                {smalls.map((p) => (
-                  <button key={p} onClick={() => tap(p)} aria-label={`Show ${p}`} className="press relative aspect-video flex-1 overflow-hidden rounded-2xl border border-border bg-surface lg:flex-none" style={glow(p)}>
-                    {view(p, false)}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })()}
+      <div className="pointer-events-none absolute right-3 top-0 z-10 flex items-center gap-1.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        {isPublic && <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">LIVE<Eye className="h-3 w-3" />{viewers}</span>}
+        {(rec === "on" || peerRec) && <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />REC</span>}
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${glass}`}>{fmt(secs)}</span>
+      </div>
 
-      <button onClick={() => setPanel(true)} className="mx-4 mb-2 flex lg:hidden items-center gap-3 rounded-2xl border border-border bg-surface/90 p-2.5 text-left backdrop-blur">
-        <Cover index={beatIdx(beat)} title={beat.title} size={40} rounded="rounded-lg" />
-        <div className="min-w-0"><p className="truncate font-display text-sm font-bold">{beat.title}</p><p className="truncate text-xs text-muted-foreground">{beat.bpm} BPM · {isBeatHost ? "You control the beat" : `@${beatHost} controls`}</p></div>
-        <Wave playing={beatOn} bars={14} className="flex-1 justify-center" />
-      </button>
-      <div className="flex items-start justify-around px-4 pt-1 safe-bottom lg:justify-center lg:gap-8 lg:pb-2">
-        <Ctl on={muted} label="Microphone" onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</Ctl>
-        <div className="relative">
-          <Ctl on={video} label="Video" onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</Ctl>
-          {cfg.room && <Button variant="secondary" size="icon" aria-label="Switch camera" title="Switch camera" disabled={!video || !cam.stream || cam.switching} onClick={async () => { if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }} className="absolute -right-2 -top-2 h-8 w-8 rounded-full border border-border bg-surface text-foreground"> <SwitchCamera className={cam.switching ? "animate-pulse" : ""} /> </Button>}
+      <div className="absolute bottom-0 left-0 z-20 flex flex-col items-start gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className={`grid origin-bottom-left grid-cols-4 gap-2 rounded-3xl p-3 transition-all duration-300 ease-out ${glass} ${ctrl ? "pointer-events-auto translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-3 scale-90 opacity-0"}`}>
+          <GBtn label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}</GBtn>
+          <GBtn label={video ? "Turn camera off" : "Turn camera on"} on={video} onClick={() => setVideo((v) => !v)}>{video ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}</GBtn>
+          <GBtn label="Switch camera" disabled={!video || !cam.stream || cam.switching} onClick={async () => { if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }}><SwitchCamera className={`h-5 w-5 ${cam.switching ? "animate-pulse" : ""}`} /></GBtn>
+          <GBtn label={rec === "on" ? "Stop recording" : "Record"} on={rec === "on"} disabled={!cfg.room} onClick={() => void toggleRec()}>{rec === "on" ? <Square className="h-4 w-4" fill="currentColor" /> : <Circle className={`h-4 w-4 text-primary ${rec === "asking" ? "animate-pulse" : ""}`} fill="currentColor" />}</GBtn>
+          <GBtn label={beatOn ? "Pause beat" : "Play beat"} onClick={() => applyBeat({ playing: !bs.playing })}>{beatOn ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5 translate-x-0.5" fill="currentColor" />}</GBtn>
+          <GBtn label="Beat" onClick={() => { setPanel(true); setCtrl(false); }}><Music2 className="h-5 w-5" /></GBtn>
+          <GBtn label="Add person" disabled={!cfg.room || n >= 3} onClick={() => { setInviteOpen(true); setCtrl(false); }}><UserPlus className="h-5 w-5" /></GBtn>
+          <GBtn label="Leave" danger onClick={() => { setExit(true); setCtrl(false); }}><LogOut className="h-5 w-5" /></GBtn>
         </div>
-        {cfg.room && <div className="flex flex-col items-center gap-1"><button onClick={() => void toggleRec()} aria-label={rec === "on" ? "Stop recording" : "Record"} className={`press grid h-14 w-14 place-items-center rounded-full transition ${rec === "on" ? "bg-primary text-primary-foreground" : "bg-surface-2"}`}>{rec === "on" ? <Square className="h-5 w-5" fill="currentColor" /> : <Circle className={`h-5 w-5 ${rec === "asking" ? "animate-pulse" : ""} text-primary`} fill="currentColor" />}</button><span className="text-[11px] text-muted-foreground">{rec === "asking" ? "Asking…" : rec === "on" ? "Stop" : "Record"}</span></div>}
-        <Ctl on={desk ? side : panel} label="Beat" onClick={() => (desk ? setSide((x) => !x) : setPanel(true))}><Music2 /></Ctl>
-        <div className="flex flex-col items-center gap-1"><button onClick={() => setExit(true)} aria-label="Leave" className="press glow-red grid h-14 w-14 place-items-center rounded-full bg-primary"><LogOut /></button><span className="text-[11px] text-muted-foreground">Leave</span></div>
+        <button aria-label={ctrl ? "Hide controls" : "Show controls"} onClick={() => setCtrl((c) => !c)} className={`press grid h-11 w-11 place-items-center rounded-full ${glass}`}>
+          {ctrl ? <X className="h-5 w-5" /> : <SlidersHorizontal className="h-5 w-5" />}
+        </button>
       </div>
 
-      </div>
-      {side && (
-        <aside className="hidden w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-surface/40 p-5 lg:flex">
-          <div className="rounded-2xl border border-border bg-surface p-4">
-            <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</span><span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{fmt(secs)}</span></div>
-            {TURNS ? (<>
-              <p className={`mt-3 font-display text-lg font-bold ${mine ? "text-primary" : "text-purple-light"}`}>{mine ? "It's your turn" : `${activeName}'s turn`}</p>
-              <p className="text-xs text-muted-foreground tabular-nums">{!beatOn ? "Paused" : bar === cfg.bars ? "Changing turns…" : `Bar ${bar}/${cfg.bars}`} · Turn {turn.count}</p>
-              <div className="mt-2 h-1 rounded-full bg-surface-2"><div className="h-full rounded-full" style={{ width: `${(turn.el / turnMs) * 100}%`, background: mine ? "var(--primary)" : "var(--purple)" }} /></div>
-            </>) : <p className="mt-3 text-sm text-muted-foreground">Open turns</p>}
-          </div>
-          <div className="rounded-2xl border border-border bg-surface p-4">{beatPanel}</div>
-          <div className="rounded-2xl border border-border bg-surface p-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Participants ({n})</p>
-            {ps.map((p, i) => (
-              <div key={p} className="flex items-center gap-3 py-1.5">
-                <Avatar name={p} photo={photoOf(s, p, i)} size={30} active={TURNS && i === turn.idx} />
-                <span className="flex-1 truncate text-sm font-semibold">{i === 0 ? "You" : p}</span>
-                {i === 0 && muted ? <MicOff className="h-4 w-4 text-primary" /> : <Mic className="h-4 w-4 text-muted-foreground" />}
+      {panel && <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>}
+      {inviteOpen && (
+        <Sheet onClose={() => setInviteOpen(false)}>
+          <h2 className="font-display text-xl font-bold">Add to this Beat Room</h2>
+          <p className="mt-1 text-xs text-muted-foreground">The call keeps going while they join.</p>
+          <div className="mt-3 max-h-[50vh] overflow-y-auto">
+            {inviteable.length ? inviteable.map((b) => (
+              <div key={b.name} className="flex items-center gap-3 py-2">
+                <Avatar name={b.name} photo={s.real(b.name)?.profile.avatar_url ?? null} size={40} />
+                <div className="min-w-0 flex-1"><p className="truncate font-semibold">{b.name}</p><p className="text-[11px] text-muted-foreground">{b.online ? "Online" : "Offline · push"}</p></div>
+                <button disabled={invited.has(b.name)} onClick={() => void inviteMore(b.name)} className="press rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:bg-surface-2 disabled:text-muted-foreground">{invited.has(b.name) ? "Invited" : "Invite"}</button>
               </div>
-            ))}
+            )) : <p className="py-6 text-center text-sm text-muted-foreground">No other Buddies to invite.</p>}
           </div>
-        </aside>
-      )}
-      {panel && !desk && (
-        <Sheet onClose={() => setPanel(false)}>{beatPanel}</Sheet>
+        </Sheet>
       )}
       {picker && <BeatPicker desk={desk} current={beat.id} onClose={() => setPicker(false)} onPick={(nb) => { setPicker(false); if (nb.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: nb.id, playing: true }); } }} />}
+      {beatReq && (
+        <Modal onClose={() => { rtc.sendCtl({ t: "beat-no" }); setBeatReq(null); }}>
+          <h2 className="text-center font-display text-2xl font-bold">@{beatReq} wants beat control</h2>
+          <div className="mt-5 flex gap-2">
+            <button onClick={() => { rtc.sendCtl({ t: "beat-no" }); setBeatReq(null); }} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Decline</button>
+            <button onClick={() => { applyBeat({ host: beatReq }); setBeatReq(null); }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold">Accept</button>
+          </div>
+        </Modal>
+      )}
       {askFrom && (
         <Modal onClose={() => { rtc.sendCtl({ t: "rec-no" }); setAskFrom(null); }}>
           <h2 className="text-center font-display text-2xl font-bold">@{askFrom} wants to record</h2>
