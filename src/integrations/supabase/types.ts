@@ -576,6 +576,7 @@ export type Database = {
     }
     Functions: {
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
+      invited_to_room: { Args: { _room: string }; Returns: boolean }
       notify: {
         Args: {
           _actor: string
