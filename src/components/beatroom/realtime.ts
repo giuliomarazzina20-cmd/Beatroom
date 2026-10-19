@@ -78,7 +78,7 @@ export function useLobby(username: string | undefined): Lobby {
 }
 
 /** Shared room beat state: who controls the beat, which beat, playing or paused. rev = last-writer-wins. */
-export type BeatState = { beat: string; playing: boolean; host: string; rev: number; seek?: { t: number; at: number }; queue?: string[] };
+export type BeatState = { beat: string; playing: boolean; host: string; rev: number; seek?: { t: number; at: number }; queue?: string[]; shuffle?: boolean };
 
 /** Room control messages (recording consent / indicator). */
 export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" | "turn" | "leave" | "beat-req" | "beat-no"; name?: string; to?: string };
