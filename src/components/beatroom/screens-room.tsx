@@ -12,7 +12,7 @@ import { useLiveChat, ChatOverlay } from "./livechat";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 import monochrome from "@/assets/beatroom-monochrome.asset.json";
-import { CALL_REVEAL_MS, createCallActionLock, moveItem, pickNext } from "./call-ui";
+import { CALL_REVEAL_MS, callLibrary, createCallActionLock, moveItem, pickNext } from "./call-ui";
 import { ReorderList, SwipeRow } from "./call-queue";
 import { CallBeatTitle } from "./call-beat-title";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
@@ -719,7 +719,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const addToQueue = (b: Beat) => { if (!isBeatHost) return; if (queue.includes(b.id)) { s.toast("Already in the queue"); return; } setQueue([...queue, b.id]); s.toast("Added to queue"); };
   const openBeatMenu = (b: Beat) => { setMenu(b); try { navigator.vibrate?.(10); } catch { /* optional haptics */ } };
   useEffect(() => () => clearTimeout(pressT.current), []);
-  const library = useMemo(() => queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : roomBeats().filter((b) => !savedOnly || s.saved.has(b.id)), [queueOpen, queue, savedOnly, s.saved, BEATS.length]);
+  const library = useMemo(() => queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : callLibrary(BEATS, s.saved, savedOnly), [queueOpen, queue, savedOnly, s.saved, BEATS.length]);
   useEffect(() => { holdRef.current = panel || !!menu; if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl, panel, menu]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call onPointerDownCapture={() => { if (ctrl) bump(); }}>
