@@ -6,6 +6,7 @@ import { useStore } from "./store";
 import { Avatar, Cover, Screen, Wave, beatIdx } from "./ui";
 import { useLiveWatch, type LiveRow } from "./live";
 import { RemoteAudio, VideoEl } from "./screens-room";
+import { useLiveChat, ChatOverlay } from "./livechat";
 
 /** Watch a public live: receive-only. Viewers have no mic or camera controls at all. */
 export function WatchScreen({ room }: { room: string }) {
@@ -24,6 +25,8 @@ export function WatchScreen({ room }: { room: string }) {
   }, [w.beat?.beat, w.beat?.playing, s.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { s.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ended = w.ended || row === null;
+  const chat = useLiveChat(room, !ended, s.me.username || "viewer");
+  const [txt, setTxt] = useState("");
   const names = w.performers.length ? w.performers : row?.participants ?? [];
   return (
     <Screen onBack={s.pop} title={row?.title || "Live"} sub={ended ? "Ended" : "Watching · you can't be seen or heard"}>
@@ -36,6 +39,7 @@ export function WatchScreen({ room }: { room: string }) {
             <span className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-foreground" />LIVE</span>
             <span className="flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold"><Eye className="h-3 w-3" />{w.viewers}</span>
           </div>
+          <div className="relative">
           <div className={`grid gap-2 ${names.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
             {names.map((n) => {
               const st = w.streams[n];
@@ -48,6 +52,12 @@ export function WatchScreen({ room }: { room: string }) {
               );
             })}
           </div>
+          <ChatOverlay msgs={chat.msgs} className="absolute bottom-2 right-2 z-10" />
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); chat.send(txt); setTxt(""); }} className="mt-3 flex items-center gap-2">
+            {["🔥", "😂", "❤️"].map((em) => <button key={em} type="button" aria-label={`React ${em}`} onClick={() => chat.send(em)} className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-lg">{em}</button>)}
+            <input value={txt} onChange={(e) => setTxt(e.target.value)} maxLength={120} placeholder="Comment…" className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none focus:border-primary" />
+          </form>
           {names.length > 0 && Object.keys(w.streams).length === 0 && <p className="mt-3 text-center text-xs text-muted-foreground">Connecting… (lives allow up to 10 viewers)</p>}
           <div className="mt-4 flex items-center gap-3 rounded-2xl border border-border bg-surface p-3">
             <Cover index={beatIdx(b)} title={b.title} src={b.cover ?? null} size={44} rounded="rounded-lg" />

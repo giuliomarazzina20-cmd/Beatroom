@@ -272,3 +272,7 @@
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 520px) {
   .orientation-lock-overlay { display: flex; }
 }
+
+@keyframes br-chat { 0% { opacity: 0; transform: translateY(8px); } 8% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+@keyframes br-emoji { 0% { opacity: 0; transform: translateY(6px) scale(.8); } 15% { opacity: 1; transform: scale(1.05); } 100% { opacity: 0; transform: translateY(-40px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { [style*="br-chat"], [style*="br-emoji"] { animation-duration: 1ms !important; animation-delay: 0s; } }
