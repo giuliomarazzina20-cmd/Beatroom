@@ -100,7 +100,7 @@ function beatFeed(el: HTMLMediaElement, out: AudioNode): () => void {
     n.start(0, Math.min(Math.max(0, el.currentTime), buf.duration - 0.01));
     node = n;
   };
-  const evs = ["play", "playing", "pause", "seeked", "loadeddata", "ratechange"] as const;
+  const evs = ["play", "pause", "seeked", "loadeddata"] as const; // not "playing": a network stall must not jump the take
   const on = () => void sync();
   evs.forEach((e) => el.addEventListener(e, on));
   void sync();
