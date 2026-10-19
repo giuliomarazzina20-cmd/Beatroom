@@ -9,7 +9,7 @@ export const REC_BUCKET = "freestyle-audio";
  *    follows the shared player (play/pause/seek/beat change) — it never depends on the
  *    player's network buffering, so stalls can't punch holes into the file;
  *  - every voice gets a high-pass, auto-gain (balances different mics) and a gentle compressor;
- *  - the beat sits at ~35% and ducks further while someone raps;
+ *  - the beat sits at ~50% and ducks further while someone raps;
  *  - optional video: the participants are composited split-screen on a canvas.
  */
 let ctx: AudioContext | null = null;
@@ -44,7 +44,7 @@ export function enhanceBeat(el: HTMLMediaElement | null) {
 }
 
 /** Mix levels (initial control values; voices are auto-gained on top). */
-export const MIX = { voice: 1, beat: 0.35, beatDucked: 0.19 } as const;
+export const MIX = { voice: 1, beat: 0.5, beatDucked: 0.28 } as const;
 
 const AUDIO_TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4;codecs=aac", "audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
 const VIDEO_TYPES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"];
