@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
-import { startRecording, uploadRecording, type Rec } from "./recorder";
+import { startRecording, uploadRecording, type Rec, type Tile } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
@@ -408,10 +408,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [peerRec, setPeerRec] = useState(false);
   const [askFrom, setAskFrom] = useState<string | null>(null);
   const recRef = useRef<Rec | null>(null);
+  // Live view of every participant for the split-screen recording (read each frame, so camera on/off is followed)
+  const tilesRef = useRef<() => Tile[]>(() => []);
+  tilesRef.current = () => ps.map((n, i) => i === 0 ? { stream: cam.stream, name: n, mirror: cam.facing === "user" } : { stream: rtc.peers[n]?.cam ? rtc.peers[n]?.video ?? null : null, name: n });
   const recSt = useRef(rec); recSt.current = rec;
   const askT = useRef<number | undefined>(undefined);
   const beginRec = async () => {
-    try { recRef.current = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios]); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
+    try { const anyCam = !!cam.stream || Object.values(rtc.peers).some((p) => p.cam);
+      recRef.current = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined); setRec("on"); rtc.sendCtl({ t: "rec-on" }); }
     catch (e) { console.error("[rec]", e); setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); }
   };
   const oks = useRef(new Set<string>());
