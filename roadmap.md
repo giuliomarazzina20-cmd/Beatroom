@@ -1,6 +1,8 @@
 # Beat Room roadmap
 
 ## Active call refinement
+- [ ] Improve single-tap reliability, stable controls/video, lightweight glass and larger main targets without redesigning the call.
+- [ ] Repeated touch QA for mic, camera, panel, outside taps, next/pause and duplicate-action guards.
 - [x] Video-first layout, uploaded monochrome vinyl, discreet PiP camera switch and three persistent controls.
 - [x] Tap-to-reveal timer/actions (4s), compact glass beat panel, fixed controls, Explore/Saved list, queue and contextual actions.
 - [x] Existing session handlers retained; 13 tests pass; browser UI checks at 390/393/430/1280px verify panel, pause, queue, swap and auto-hide.
