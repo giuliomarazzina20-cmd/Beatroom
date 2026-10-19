@@ -110,7 +110,7 @@ function beatFeed(el: HTMLMediaElement, out: AudioNode): () => void {
     c.loop = el.loop;
     if (el.paused) { if (!c.paused) c.pause(); } else if (c.paused) void c.play().catch(() => {});
   };
-  const reconcile = () => {
+  const reconcile = (force = false) => {
     if (!alive) return;
     const src = el.currentSrc || el.src;
     if (!src) { halt(); dropCopy(); return; }
@@ -126,19 +126,22 @@ function beatFeed(el: HTMLMediaElement, out: AudioNode): () => void {
     if (node) {
       const at = nodeOff + (ac.currentTime - nodeAt);
       const here = el.loop ? at % buf.duration : at;
-      if (Math.abs(here - pos) < 1.5) return; // close enough — network stalls of the player never jump the take
+      // a stalled player (still buffering) never jumps the take; only real seeks/jumps move the beat
+      if (!force && (el.readyState < 3 || Math.abs(here - pos) < 1.5)) return;
     }
     halt();
     const n = ac.createBufferSource(); n.buffer = buf; n.loop = el.loop; n.connect(out);
     n.start(0, pos); node = n; nodeAt = ac.currentTime; nodeOff = pos;
     n.onended = () => { if (node === n) node = null; };
   };
-  const evs = ["play", "pause", "seeked", "loadeddata", "emptied", "ended"] as const;
+  const evs = ["play", "pause", "loadeddata", "emptied", "ended"] as const;
   const on = () => reconcile();
+  const onSeek = () => reconcile(true);
   evs.forEach((e) => el.addEventListener(e, on));
-  const iv = window.setInterval(reconcile, 400);
+  el.addEventListener("seeked", onSeek);
+  const iv = window.setInterval(() => reconcile(), 400);
   reconcile();
-  return () => { alive = false; clearInterval(iv); evs.forEach((e) => el.removeEventListener(e, on)); halt(); dropCopy(); };
+  return () => { alive = false; clearInterval(iv); evs.forEach((e) => el.removeEventListener(e, on)); el.removeEventListener("seeked", onSeek); halt(); dropCopy(); };
 }
 
 /* ---------- split-screen video compositor ---------- */
