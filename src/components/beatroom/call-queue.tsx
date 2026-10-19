@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ListPlus, Menu } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { SWIPE_QUEUE_PX } from "./call-ui";
 
 /** Swipe left→right to add to queue. Vertical scrolling stays native (touch-action: pan-y). */
@@ -43,17 +44,17 @@ export function ReorderList<T>({ items, keyOf, canDrag, onMove, render }: { item
         if (drag && i !== drag.i) { if (drag.i < i && i <= target) shift = -drag.h; else if (target <= i && i < drag.i) shift = drag.h; }
         const active = drag?.i === i;
         const handle = canDrag ? (
-          <button type="button" aria-label="Drag to reorder" title="Drag to reorder" className="grid h-9 w-9 shrink-0 cursor-grab place-items-center rounded-full text-foreground/70"
+          <Button variant="ghost" size="icon" type="button" aria-label="Drag to reorder" title="Drag to reorder" className="grid h-9 w-9 shrink-0 cursor-grab place-items-center rounded-full text-foreground/70"
             style={{ touchAction: "none" }}
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => { e.stopPropagation(); const row = e.currentTarget.closest("[data-reorder-row]") as HTMLElement | null; start.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); setDrag({ i, dy: 0, h: row?.offsetHeight || 50 }); try { navigator.vibrate?.(8); } catch { /* optional */ } }}
             onPointerMove={(e) => { if (drag?.i === i) setDrag({ ...drag, dy: e.clientY - start.current }); }}
             onPointerUp={() => { if (drag?.i === i) { if (target !== i) onMove(i, target); setDrag(null); } }}
-            onPointerCancel={() => setDrag(null)}><Menu className="h-4 w-4" /></button>
+            onPointerCancel={() => setDrag(null)}><Menu className="h-4 w-4" /></Button>
         ) : null;
         return (
           <div key={keyOf(t, i)} data-reorder-row className={`relative rounded-lg ${active ? "z-10 bg-surface-2 shadow-lg" : ""}`}
-            style={{ transform: active ? `translateY(${drag!.dy}px) scale(1.02)` : `translateY(${shift}px)`, transition: active ? "none" : "transform 180ms cubic-bezier(.22,1,.36,1)" }}>
+            style={{ transform: active && drag ? `translateY(${drag.dy}px) scale(1.02)` : `translateY(${shift}px)`, transition: active ? "none" : "transform 180ms cubic-bezier(.22,1,.36,1)" }}>
             {render(t, i, handle)}
           </div>
         );

@@ -14,6 +14,7 @@ import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beat
 import monochrome from "@/assets/beatroom-monochrome.asset.json";
 import { CALL_REVEAL_MS, createCallActionLock, moveItem, pickNext } from "./call-ui";
 import { ReorderList, SwipeRow } from "./call-queue";
+import { CallBeatTitle } from "./call-beat-title";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 
 const LS = { perm: "br_perm_ok" };
@@ -794,17 +795,19 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             {(() => {
               const row = (b: Beat, i: number, handle: React.ReactNode) => (
               <div className={`flex items-center gap-1 rounded-lg ${b.id === beat.id ? "bg-foreground/10" : ""}`}>
-                <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-lg px-2 py-2 text-left" title={b.title}
+                {handle}
+                <Button variant="ghost" size="icon" aria-label={`${s.saved.has(b.id) ? "Remove from Saved" : "Save beat"}: ${b.title}`} title={s.saved.has(b.id) ? "Remove from Saved" : "Save beat"} aria-pressed={s.saved.has(b.id)}
+                  onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); clearTimeout(pressT.current); s.toggleSave(b); }}
+                  className={`h-11 w-11 shrink-0 rounded-full ${s.saved.has(b.id) ? "text-primary" : "text-foreground/70"}`}><Bookmark className="h-4 w-4" fill={s.saved.has(b.id) ? "currentColor" : "none"} /></Button>
+                <Button variant="ghost" className="h-12 min-w-0 flex-1 justify-start rounded-lg px-1 py-2 text-left" title={b.title}
                   onPointerDown={() => { longed.current = false; clearTimeout(pressT.current); pressT.current = window.setTimeout(() => { longed.current = true; openBeatMenu(b); }, 450); }}
                   onPointerMove={() => clearTimeout(pressT.current)} onPointerUp={() => clearTimeout(pressT.current)} onPointerLeave={() => clearTimeout(pressT.current)} onPointerCancel={() => clearTimeout(pressT.current)}
                   onContextMenu={(e) => { e.preventDefault(); openBeatMenu(b); }}
                   onClick={() => { if (longed.current || !isBeatHost) return; if (b.id !== beat.id) { beatPos.current = 0; applyBeat({ beat: b.id, playing: true }); } }}>
-                  <Cover index={beatIdx(b)} title={b.title} size={34} rounded="rounded-md" />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{b.title}</span><span className="block truncate text-[10px] text-foreground/70">{b.bpm} BPM · {b.producer}</span></span>
+                  <span className="min-w-0 flex-1"><CallBeatTitle title={b.title} /><span className="block truncate text-[10px] text-foreground/70">{b.bpm} BPM · {b.producer}</span></span>
                 </Button>
-                {!queueOpen && <Button variant="ghost" size="icon" aria-label={`Actions for ${b.title}`} title="Beat actions" onClick={() => openBeatMenu(b)} className="h-9 w-9 rounded-full"><ListMusic /></Button>}
-                {queueOpen && isBeatHost && <Button variant="ghost" size="icon" aria-label={`Remove ${b.title} from queue`} onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="h-8 w-8"><X /></Button>}
-                {handle}
+                {queueOpen && isBeatHost && <Button variant="ghost" size="icon" aria-label={`Remove ${b.title} from queue`} title="Remove from queue" onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="h-11 w-11 shrink-0"><X className="h-4 w-4" /></Button>}
               </div>
               );
               return queueOpen
