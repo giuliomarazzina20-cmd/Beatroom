@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Active call refinement
+- [ ] Video-first layout, monochrome vinyl, discreet PiP camera switch and three persistent controls.
+- [ ] Tap-to-reveal timer/actions and compact glass beat panel with fixed controls, list and contextual actions.
+- [ ] Preserve call functionality and verify layouts and interactions.
+
 ## Three targeted improvements
 - [x] Real camera flip without restarting calls or microphone; helper tests pass, physical front/rear call check needs user’s phone.
 - [x] Interactive Followers/Following/Buddies on both profile types using the existing graph; signed-in list/profile/back flows verified.
