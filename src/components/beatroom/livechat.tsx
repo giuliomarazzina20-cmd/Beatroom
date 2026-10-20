@@ -15,16 +15,17 @@ export function chatTtl(emoji: boolean, recentCount: number) {
 export const chatCap = (recentCount: number) => (recentCount > 8 ? 4 : recentCount > 4 ? 5 : 6);
 
 /** Live comments for public sessions, on their own channel so they never touch call/beat signaling. */
-export function useLiveChat(room: string | undefined, on: boolean, me: string) {
+export function useLiveChat(room: string | undefined, on: boolean, me: string, opts: { ttlScale?: number; cap?: number } = {}) {
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const chRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const recent = useRef<number[]>([]);
+  const scale = opts.ttlScale ?? 1, capN = opts.cap;
   const add = useCallback((from: string, text: string) => {
     const now = Date.now();
     recent.current = recent.current.filter((t) => now - t < 10000).concat(now);
     const emoji = isEmojiOnly(text);
-    const m: ChatMsg = { id: `${now}-${Math.random().toString(36).slice(2, 6)}`, from, text: text.slice(0, 120), emoji, ttl: chatTtl(emoji, recent.current.length) };
-    setMsgs((l) => l.concat(m).slice(-chatCap(recent.current.length)));
+    const m: ChatMsg = { id: `${now}-${Math.random().toString(36).slice(2, 6)}`, from, text: text.slice(0, 120), emoji, ttl: Math.round(chatTtl(emoji, recent.current.length) * (emoji ? 1 : scale)) };
+    setMsgs((l) => l.concat(m).slice(-(capN ?? chatCap(recent.current.length))));
     window.setTimeout(() => setMsgs((l) => l.filter((x) => x.id !== m.id)), m.ttl);
   }, []);
   useEffect(() => {
