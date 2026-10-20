@@ -24,7 +24,7 @@ import { enhanceBeat, REC_BUCKET } from "./recorder";
 import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./media-session";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 
-const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "player"];
+const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
