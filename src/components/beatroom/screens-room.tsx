@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { roomBeats, BEATS, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
+import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
 import { startRecording, uploadRecording, uploadErrorMessage, type Rec, type Tile } from "./recorder";
@@ -12,7 +12,7 @@ import { useLiveChat, ChatOverlay } from "./livechat";
 import { Logo, Avatar, Wave, Screen, Sheet, Modal, Toggle, CheckBox, Cover, beatIdx, ProgressRing, Silhouette, useIsDesktop, Stars } from "./ui";
 
 import monochrome from "@/assets/beatroom-monochrome.asset.json";
-import { CALL_REVEAL_MS, callLibrary, createCallActionLock, moveItem, pickNext } from "./call-ui";
+import { CALL_REVEAL_MS, callLibrary, createCallActionLock, exploreSections, moveItem, pickNext } from "./call-ui";
 import { ReorderList, SwipeRow } from "./call-queue";
 import { CallBeatTitle } from "./call-beat-title";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
