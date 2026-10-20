@@ -720,6 +720,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const openBeatMenu = (b: Beat) => { setMenu(b); try { navigator.vibrate?.(10); } catch { /* optional haptics */ } };
   useEffect(() => () => clearTimeout(pressT.current), []);
   const library = useMemo(() => queueOpen ? queue.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b) : callLibrary(BEATS, s.saved, savedOnly), [queueOpen, queue, savedOnly, s.saved, BEATS.length]);
+  const explore = useMemo(() => queueOpen || savedOnly ? null : exploreSections(BEATS, { genres: s.me.genres ?? [], saved: s.saved, order: GENRES }), [queueOpen, savedOnly, s.saved, s.me.genres, BEATS.length]);
   useEffect(() => { holdRef.current = panel || !!menu; if (ctrl) bump(); else clearTimeout(ctrlT.current); return () => clearTimeout(ctrlT.current); }, [ctrl, panel, menu]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-background" data-active-call onPointerDownCapture={() => { if (ctrl) bump(); }}>
@@ -744,7 +745,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             <Button variant="glass" size="icon" aria-label="Switch camera" title="Switch camera" disabled={cam.switching}
               onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
               onClick={async (e) => { e.stopPropagation(); bump(); if (!await cam.flip()) s.toast("Camera switch unavailable. Your current camera is kept when possible."); }}
-              className="absolute right-1 top-1 h-11 w-11 rounded-full"><SwitchCamera className={cam.switching ? "animate-pulse" : ""} /></Button>
+              className="absolute right-1 top-1 h-12 w-12 rounded-full"><SwitchCamera className={`!h-[22px] !w-[22px] ${cam.switching ? "animate-pulse" : ""}`} /></Button>
           ) : null}>
           {view(pipName, false)}
         </Pip>
@@ -771,8 +772,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
 
       <div data-call-primary className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-center justify-between px-7 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:mx-auto sm:max-w-md">
         <IBtn primary label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</IBtn>
-        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setMenu(null); }} className="call-logo h-[72px] w-[72px] shrink-0 overflow-hidden rounded-full p-1.5">
-          <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl h-full w-full rounded-full object-cover ${beatOn ? "" : "call-vinyl-paused"}`} />
+        <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setMenu(null); }} className="call-logo grid h-[72px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-full p-0.5">
+          <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl block h-full w-full rounded-full object-cover object-center ${beatOn ? "" : "call-vinyl-paused"}`} />
         </Button>
         <IBtn primary label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => { mic.stream?.getAudioTracks().forEach((t) => { t.enabled = muted; }); setMuted((m) => !m); }}>{muted ? <MicOff /> : <Mic />}</IBtn>
       </div>
@@ -813,9 +814,12 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
                 {queueOpen && isBeatHost && <Button variant="ghost" size="icon" aria-label={`Remove ${b.title} from queue`} title="Remove from queue" onClick={() => setQueue(queue.filter((_, j) => j !== i))} className="h-11 w-11 shrink-0"><X className="h-4 w-4" /></Button>}
               </div>
               );
+              const rows = (list: Beat[], k: string) => list.map((b, i) => <SwipeRow key={k + b.id + i} enabled={isBeatHost} onSwipe={() => addToQueue(b)}>{row(b, i, null)}</SwipeRow>);
+              const head = (t: string) => <p className="sticky top-0 z-[1] bg-background/60 px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-foreground/70 backdrop-blur-md">{t}</p>;
               return queueOpen
                 ? <ReorderList items={library} keyOf={(b, i) => b.id + i} canDrag={isBeatHost} onMove={(from, to) => setQueue(moveItem(queue, from, to))} render={row} />
-                : library.map((b, i) => <SwipeRow key={b.id + i} enabled={isBeatHost} onSwipe={() => addToQueue(b)}>{row(b, i, null)}</SwipeRow>);
+                : savedOnly || !explore ? rows(library, "l")
+                : <>{head("Suggested Beats")}{rows(explore.suggested, "s")}{explore.categories.map((c) => <div key={c.genre}>{head(c.genre)}{rows(c.beats, c.genre)}</div>)}</>;
             })()}
             {!library.length && <p className="py-5 text-center text-xs text-foreground/70">{queueOpen ? "The queue is empty." : "No beats available."}</p>}
           </div>
