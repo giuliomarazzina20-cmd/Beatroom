@@ -61,3 +61,22 @@ describe("beat queue", () => {
     expect(pickNext({ queue: ["A", "B", "C"], shuffle: false, current: "Y", pool: ["X", "Y"] })!.beat).toBe("A");
   });
 });
+
+import { exploreSections } from "./call-ui";
+describe("call Explore sections", () => {
+  const beats = [
+    { id: "a", genre: "Trap", producer: "p1" },
+    { id: "b", genre: "Drill, Phonk", producer: "p2" },
+    { id: "c", genre: "Lo-Fi", producer: "p3", plays: 900 },
+  ];
+  it("puts beats matching my genres first", () => {
+    expect(exploreSections(beats, { genres: ["Drill"], saved: new Set(), order: ["Trap", "Drill"] }).suggested[0]!.id).toBe("b");
+  });
+  it("falls back to real available beats when there is no preference data", () => {
+    expect(exploreSections(beats, { genres: [], saved: new Set(), order: [] }).suggested.map((b) => b.id)).toEqual(["c", "a", "b"]);
+  });
+  it("hides empty genres and lists only beats tagged with each genre", () => {
+    const c = exploreSections(beats, { genres: [], saved: new Set(), order: ["Trap", "Jazz Rap", "Phonk"] }).categories;
+    expect(c.map((x) => [x.genre, x.beats.map((b) => b.id)])).toEqual([["Trap", ["a"]], ["Phonk", ["b"]]]);
+  });
+});
