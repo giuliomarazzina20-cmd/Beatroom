@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import type { Beat, Session } from "./data";
 import type { Profile, Role } from "./social";
 import type { Lobby } from "./realtime";
+import type { SessionRecordings } from "./session-recordings";
 
 export type SessionCfg = {
   mode: "buddy" | "random";
@@ -19,7 +20,7 @@ export type SessionCfg = {
   /** Local auto-answering test participant; never a real account or room. */
   bot?: "simon";
 };
-export type Summary = { cfg: SessionCfg; secs: number; turns: number; perUser: Record<string, number>; rec?: { blob: Blob; mime: string; secs: number } };
+export type Summary = { cfg: SessionCfg; secs: number; recordings: SessionRecordings; played: Record<string, number> };
 
 export type Scr =
   | { k: "genre"; g: string }
@@ -76,7 +77,7 @@ export type Store = {
   /** Real audio player state */
   audio: { time: number; dur: number; err: boolean; loading: boolean; vol: number; seek: (t: number) => void; setVol: (v: number) => void };
   mySessions: Session[]; deleteSession: (id: string) => Promise<boolean>; addSession: (s: Session, audio?: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
-  recordRatings: (r: { sessionId: string; beat: Beat; beatValue: number; user?: string | undefined; userValue: number }) => void;
+  recordRatings: (r: { sessionId: string; beat: Beat; beatValue: number; user?: string | undefined; userValue: number; countUse?: boolean }) => void;
   beatRating: (b: Beat) => { avg: number; count: number };
   userRating: (name: string) => { avg: number; count: number };
   logout: () => void;

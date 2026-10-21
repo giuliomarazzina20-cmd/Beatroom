@@ -222,9 +222,10 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
     n.connect(hp); hp.connect(agc); agc.connect(comp); comp.connect(vol); vol.connect(limiter); hp.connect(an);
     voices.push({ an, agc, buf: new Float32Array(new ArrayBuffer(an.fftSize * 4)), s, n, peak: 0 });
   };
-  const watched = new Set<MediaStream>();
-  const watch = (s: MediaStream) => { if (watched.has(s)) return; watched.add(s); s.addEventListener("addtrack", () => addStream(s)); };
-  const add = (s: MediaStream) => { watch(s); addStream(s); };
+  const watched = new Map<MediaStream, () => void>();
+  let cleaned = false;
+  const watch = (s: MediaStream) => { if (cleaned || watched.has(s)) return; const on = () => addStream(s); watched.set(s, on); s.addEventListener("addtrack", on); };
+  const add = (s: MediaStream) => { if (cleaned) return; watch(s); addStream(s); };
   streams.forEach((s) => s && add(s));
 
   // Auto-gain per voice + beat ducking while anyone raps
@@ -257,20 +258,40 @@ export async function startRecording(beatEl: HTMLAudioElement | null, streams: (
   const chunks: Blob[] = [];
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const t0 = Date.now();
-  mr.start(1000);
-  const cleanup = () => { clearInterval(loop); clearInterval(diag); voices.forEach((v) => v.n.disconnect()); unbeat(); comp?.stop(); ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake); beatGain.disconnect(); limiter.disconnect(); };
+  let stopWork: Promise<RecResult | null> | null = null;
+  const cleanup = () => {
+    if (cleaned) return; cleaned = true;
+    clearInterval(loop); clearInterval(diag);
+    watched.forEach((on, stream) => stream.removeEventListener("addtrack", on)); watched.clear();
+    voices.forEach((v) => { v.n.disconnect(); v.an.disconnect(); v.agc.disconnect(); });
+    unbeat(); comp?.stop(); dest.stream.getTracks().forEach((t) => t.stop());
+    ac.removeEventListener("statechange", wake); document.removeEventListener("visibilitychange", wake);
+    beatGain.disconnect(); limiter.disconnect();
+  };
+  let resolveStop: (result: RecResult | null) => void = () => {};
+  let settled = false;
+  let result: RecResult | null = null;
+  const complete = () => {
+    if (settled) return; settled = true; cleanup();
+    const type = mr.mimeType || mime || (comp ? "video/webm" : "audio/webm");
+    const blob = new Blob(chunks, { type });
+    result = blob.size > 2048 ? { blob, mime: type, secs: Math.max(1, Math.round((Date.now() - t0) / 1000)) } : null;
+    resolveStop(result);
+  };
+  mr.onstop = complete;
+  // Browsers issue final dataavailable/onstop after a recording error; retain those chunks.
+  mr.onerror = () => { if (mr.state !== "inactive") { try { mr.stop(); } catch { complete(); } } };
+  try { mr.start(1000); } catch (e) { cleanup(); throw e; }
   return {
     addStream: add,
-    stop: () => new Promise((res) => {
-      if (mr.state === "inactive") { cleanup(); return res(null); }
-      mr.onstop = () => {
-        cleanup();
-        const type = mr.mimeType || mime || (comp ? "video/webm" : "audio/webm");
-        const blob = new Blob(chunks, { type });
-        res(blob.size > 2048 ? { blob, mime: type, secs: Math.max(1, Math.round((Date.now() - t0) / 1000)) } : null);
-      };
-      mr.stop();
-    }),
+    stop: () => {
+      if (stopWork) return stopWork;
+      stopWork = new Promise((resolve) => { resolveStop = resolve; });
+      if (settled) resolveStop(result);
+      else if (mr.state !== "inactive") { try { mr.stop(); } catch { complete(); } }
+      // onstop, already installed, handles both explicit stop and unexpected device termination.
+      return stopWork;
+    },
   };
 }
 

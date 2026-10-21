@@ -1,5 +1,13 @@
 # Beat Room roadmap
 
+## Multiple recordings and Session End (approved change no. 2)
+- [x] Independent chronological recording drafts with progressive finalization and retained real audio.
+- [x] Historical participants and effective playback tracking; individual ratings and strict >60-second beat eligibility.
+- [x] Compact end screen, exclusive previews, custom names, selective verified saving and partial retry.
+- [x] Authenticated browser: two real local recordings, uninterrupted beat on stop, exclusive playback, private selective save, reload/profile readback/play and deletion of test data; immediate no-recording Home, active REC finalization, >60-second real playback eligibility, empty-save prevention and discard confirmed on mobile/desktop.
+- [x] Automated independent-finalization, strict duration, participant/rating keys and partial retry tests; MediaRecorder finalization idempotent and call cleanup retained.
+- [ ] Real remote voice and iPhone/Safari validation — requires real devices and a participating friend.
+
 ## Call beat list
 - [x] Explore uses the full published catalog without preview limits; Saved filters that same catalog using the profile’s personal saved IDs.
 - [x] Authenticated Simon call verified all 35 currently published beats in Explore and all 26 personal Saved beats exactly matching Profile; helper tests cover 1,000 catalog entries and saved IDs beyond the previous eight-beat cutoff.

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
 import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
-import { startRecording, uploadRecording, uploadErrorMessage, type Rec, type Tile } from "./recorder";
+import { startRecording, type Rec, type Tile } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
 import { useLiveChat, ChatOverlay } from "./livechat";
@@ -16,6 +16,8 @@ import { CALL_REVEAL_MS, callLibrary, createCallActionLock, exploreSections, mov
 import { ReorderList, SwipeRow } from "./call-queue";
 import { CallBeatTitle } from "./call-beat-title";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
+import { SessionRecordings, playbackDelta } from "./session-recordings";
+import { SessionEnd } from "./session-end";
 
 const LS = { perm: "br_perm_ok" };
 /** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
@@ -450,7 +452,17 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [askFrom, setAskFrom] = useState<string | null>(null);
   const recRef = useRef<Rec | null>(null);
   const recWork = useRef<Promise<void> | null>(null);
-  const recStop = useRef<Promise<void> | null>(null);
+  const recordings = useRef(new SessionRecordings()).current;
+  const activeDraft = useRef<string | null>(null);
+  const participantHistory = useRef(new Set([s.me.username, ...ps0.slice(1)]));
+  ps.slice(1).forEach((n) => participantHistory.current.add(n));
+  useEffect(() => {
+    const id = activeDraft.current;
+    const draft = recordings.snapshot().find((d) => d.id === id);
+    if (draft) recordings.update(draft.id, { participants: [...new Set([...draft.participants, s.me.username, ...ps.slice(1)])] });
+  }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const played = useRef<Record<string, number>>({});
+  const samplePlayback = useRef<() => void>(() => {});
   const recAlive = useRef(true);
   // Live view of every participant for the split-screen recording (read each frame, so camera on/off is followed)
   const tilesRef = useRef<() => Tile[]>(() => []);
@@ -462,9 +474,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     const work = (async () => {
       try {
         const anyCam = !!cam.stream || Object.values(rtc.peers).some((p) => p.cam);
-        const recording = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined);
-        if (!recAlive.current || endingRef.current) { pendingRec.current = (await recording.stop()) ?? pendingRec.current; return; }
-        recRef.current = recording; setRec("on"); rtc.sendCtl({ t: "rec-on" });
+        const draft = recordings.create(bsRef.current.beat, [s.me.username, ...ps.slice(1)]);
+        activeDraft.current = draft.id;
+        let recording: Rec;
+        try { recording = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined); }
+        catch (e) { recordings.update(draft.id, { status: "error", error: e instanceof Error ? e.message : "Recording couldn't start." }); activeDraft.current = null; throw e; }
+        if (!recAlive.current || endingRef.current) { void recordings.finalize(draft.id, recording.stop()); activeDraft.current = null; return; }
+        recRef.current = recording; recSt.current = "on"; setRec("on"); rtc.sendCtl({ t: "rec-on" });
+        s.toast(`Recording ${draft.number} started`);
       } catch (e) { console.error("[rec]", e); if (recAlive.current) { setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); } }
     })();
     recWork.current = work;
@@ -501,10 +518,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       if (recSt.current === "on") {
         const r = recRef.current; recRef.current = null; recSt.current = "off";
         setRec("off"); setRecBusy(true); rtc.sendCtl({ t: "rec-off" });
-        const work = (async () => { pendingRec.current = (await r?.stop()) ?? pendingRec.current; })();
-        recStop.current = work;
-        try { await work; } finally { recStop.current = null; }
-        s.toast(pendingRec.current ? "Recording stopped — save it at the end" : "Nothing was recorded"); return;
+        const id = activeDraft.current; activeDraft.current = null;
+        if (id && r) {
+          const draft = recordings.snapshot().find((d) => d.id === id);
+          void recordings.finalize(id, r.stop())?.then((result) => {
+            if (recAlive.current) s.toast(result ? `Recording ${draft?.number} saved temporarily` : "No audio was recorded");
+          });
+        }
+        return;
       }
       if (recSt.current !== "off") return;
       if (cfg.bot) { setRecBusy(true); await beginRec(); return; }
@@ -513,8 +534,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       askT.current = window.setTimeout(() => { setRec((r) => (r === "asking" ? "off" : r)); s.toast("No answer — recording not started"); }, 20000);
     } finally { setRecBusy(false); actions.release("record"); }
   };
-  const pendingRec = useRef<{ blob: Blob; mime: string; secs: number } | null>(null);
-  useEffect(() => { recAlive.current = true; return () => { recAlive.current = false; clearTimeout(askT.current); void recRef.current?.stop(); }; }, []);
+  useEffect(() => { recAlive.current = true; return () => { recAlive.current = false; clearTimeout(askT.current); const r = recRef.current; recRef.current = null; const id = activeDraft.current; activeDraft.current = null; if (r && id) void recordings.finalize(id, r.stop()); }; }, []);
   useEffect(() => { if (mic.error) s.toast(mic.error === "denied" ? "Microphone access is blocked" : "Microphone couldn't start"); }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const applyBeat = (p: Partial<BeatState>) => { const n = { ...bsRef.current, ...p, rev: Math.max(Date.now(), bsRef.current.rev + 1) }; bsRef.current = n; setBs(n); rtc.sendBeat(n); };
   // Seeks travel with the shared beat state; recent ones are applied (with elapsed time) so positions stay aligned
@@ -590,6 +610,28 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     if (s.current?.id !== beat.id) { if (bs.playing) s.play(beat); }
     else if (s.playing !== bs.playing) s.setPlaying(bs.playing);
   }, [bs.beat, bs.playing, s.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Real audio progress only: monotonic elapsed time corroborated by media position.
+  useEffect(() => {
+    const el = s.beatEl(); if (!el || !isDbBeat(beat)) return;
+    let at = performance.now(), position = el.currentTime;
+    let active = !el.paused && !el.seeking && el.readyState >= 3;
+    const sample = () => {
+      const now = performance.now(), pos = el.currentTime;
+      const dt = playbackDelta((now - at) / 1000, pos - position, active && !el.seeking);
+      if (dt > 0) played.current[beat.id] = (played.current[beat.id] ?? 0) + dt;
+      at = now; position = pos;
+      active = !el.paused && !el.seeking && el.readyState >= 3;
+    };
+    const boundary = () => { sample(); active = !el.paused && !el.seeking && el.readyState >= 3; };
+    const buffer = () => { sample(); active = false; };
+    const resetPosition = () => { active = false; at = performance.now(); position = el.currentTime; };
+    const events = ["playing", "pause", "ended", "seeked"];
+    events.forEach((event) => el.addEventListener(event, boundary));
+    el.addEventListener("seeking", resetPosition);
+    el.addEventListener("waiting", buffer); el.addEventListener("stalled", buffer);
+    const timer = window.setInterval(sample, 250); samplePlayback.current = sample;
+    return () => { sample(); clearInterval(timer); events.forEach((event) => el.removeEventListener(event, boundary)); el.removeEventListener("seeking", resetPosition); el.removeEventListener("waiting", buffer); el.removeEventListener("stalled", buffer); samplePlayback.current = () => {}; };
+  }, [beat.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { s.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Demo partner: when they hold the beat, they pick one and hand control back after a few seconds
   useEffect(() => {
@@ -614,14 +656,16 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   };
   const end = async (voluntary = true) => {
     if (endingRef.current) return; endingRef.current = true;
-    // 2 people: a voluntary leave ends the session for both (3 people: only I leave)
-    if (voluntary && cfg.room) { rtc.sendCtl({ t: "leave" }); setTimeout(() => rtc.sendCtl({ t: "leave" }), 300); }
+    // The recorder closes only its own mix; unmount releases call tracks and connections immediately.
+    clearTimeout(askT.current);
+    samplePlayback.current();
+    if (voluntary && cfg.room) rtc.sendCtl({ t: "leave" });
+    const cur = recRef.current; recRef.current = null;
+    const id = activeDraft.current; activeDraft.current = null;
+    if (cur && id) { rtc.sendCtl({ t: "rec-off" }); void recordings.finalize(id, cur.stop()); }
     try { s.beatEl()?.pause(); } catch { /* ignore */ }
-    await recWork.current;
-    await recStop.current;
-    let r = pendingRec.current;
-    if (recRef.current) { const cur = recRef.current; recRef.current = null; setRec("saving"); rtc.sendCtl({ t: "rec-off" }); r = (await cur.stop()) ?? r; }
-    const sum: Summary = { cfg: { ...cfg, beat, participants: ps }, secs, turns: TURNS ? turn.count : 0, perUser: turn.per, ...(r ? { rec: r } : {}) }; s.replace({ k: "end", sum });
+    const sum: Summary = { cfg: { ...cfg, beat, participants: [...participantHistory.current] }, secs, recordings, played: { ...played.current } };
+    s.replace({ k: "end", sum });
   };
   endRef.current = end;
   // Fallback if the leave message was missed: the other person stayed gone well past a normal reconnect
@@ -954,116 +998,7 @@ function Pip({ onTap, children, extra }: { onTap: () => void; children: React.Re
 }
 
 export function EndScreen({ sum }: { sum: Summary }) {
-  const s = useStore();
-  const { cfg } = sum;
-  const others = cfg.participants.slice(1);
-  const other = cfg.bot ? undefined : others[0];
-  const canAdd = cfg.mode === "random" && other && !s.buddies.some((b) => b.name === other);
-  const [added, setAdded] = useState(false);
-  const [rUser, setRUser] = useState(0);
-  const [rBeat, setRBeat] = useState(0);
-  const [saveSheet, setSaveSheet] = useState(false);
-  const [title, setTitle] = useState("");
-  const [vis, setVis] = useState<"public" | "private">("public");
-  const [left, setLeft] = useState<null | "saved" | "discarded">(null);
-  const sessionId = useRef(`live${Date.now()}`).current;
-  const br = s.beatRating(cfg.beat);
-  const [busy, setBusy] = useState(false);
-  const [saveErr, setSaveErr] = useState<string | null>(null);
-  const rated = useRef(false);
-  const finish = async (save: boolean) => {
-    if (!rated.current) { rated.current = true; s.recordRatings({ sessionId, beat: cfg.beat, beatValue: rBeat, user: other, userValue: rUser }); }
-    const goHome = () => { s.reset(); s.goTab("home"); };
-    if (!save) {
-      setLeft("discarded");
-      s.toast(rUser || rBeat ? "Ratings saved" : "Freestyle not saved");
-      setTimeout(goHome, 800);
-      return;
-    }
-    if (!s.uid) { setSaveErr("Sign in to save freestyles."); return; }
-    setBusy(true); setSaveErr(null);
-    try {
-      let au: { path: string; mime: string; participantIds: string[] } | undefined;
-      if (sum.rec) {
-        const path = await uploadRecording(s.uid, sessionId, sum.rec.blob, sum.rec.mime);
-        const ids = [s.uid, ...cfg.participants.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id).filter((x): x is string => !!x)];
-        au = { path, mime: sum.rec.mime, participantIds: ids };
-      }
-      const ok = await s.addSession({ id: sessionId, title: title.trim() || "Untitled freestyle", participants: cfg.participants, beat: cfg.beat.id, secs: sum.rec?.secs ?? sum.secs, date: "Just now", visibility: vis, audioPath: au?.path ?? null }, au);
-      if (!ok) throw new Error("save");
-      s.toast(sum.rec ? "Recording saved" : vis === "public" ? "Published to profile" : "Saved as private");
-      setSaveSheet(false); setLeft("saved");
-      setTimeout(goHome, 800);
-    } catch (e) { console.error("[rec] save", e); setSaveErr(uploadErrorMessage(e)); }
-    finally { setBusy(false); }
-  };
-  const Row = ({ l, v }: { l: string; v: React.ReactNode }) => <div className="flex min-w-0 items-start justify-between gap-4 border-b border-border py-3 last:border-0"><span className="shrink-0 text-sm text-muted-foreground">{l}</span><span className="min-w-0 break-words text-right font-semibold">{v}</span></div>;
-  const card = "mt-4 rounded-2xl border border-border bg-surface p-4";
-  return (
-    <div className="no-scrollbar absolute inset-0 z-20 flex flex-col overflow-y-auto overflow-x-hidden bg-background px-5 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-30rem)/2))]">
-      <p className="mt-4 text-center text-xs font-semibold uppercase tracking-[0.3em] text-primary">Beat the distance</p>
-      <h1 className="mt-2 text-center font-display text-3xl font-bold">Session ended</h1>
-      <div className="mt-4 flex justify-center -space-x-3">{cfg.participants.map((p, i) => <Avatar key={p} name={p} photo={photoOf(s, p, i)} size={60} active={i === 0} className="border-2 border-background" />)}</div>
-      <div className="mt-4 rounded-2xl border border-border bg-surface px-4">
-        <Row l="Duration" v={<span className="font-display text-xl tabular-nums">{fmt(sum.secs)}</span>} />
-        <Row l="Beat" v={`${cfg.beat.title} — Prod. ${cfg.beat.producer.replace("@", "")}`} />
-        <Row l={`Participants (${cfg.participants.length})`} v={cfg.participants.join(", ")} />
-        {cfg.turnOn && <Row l="Turns" v={<span className="text-sm">{sum.turns} · {cfg.participants.map((p) => `${p} ${sum.perUser[p] ?? 0}`).join(" · ")}</span>} />}
-      </div>
-
-      {other && (
-        <div className={card}>
-          <p className="font-display text-lg font-bold">Rate the freestyler</p>
-          <div className="mt-2 flex items-center gap-3"><Avatar name={other} photo={photoOf(s, other, 1)} size={36} /><span className="min-w-0 flex-1 truncate font-semibold">{other}</span></div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rUser} onChange={left ? undefined : setRUser} /><span className="font-display text-xl font-bold tabular-nums">{rUser ? `${rUser}/5` : "–/5"}</span></div>
-        </div>
-      )}
-      <div className={card}>
-        <p className="font-display text-lg font-bold">Rate the beat</p>
-        <div className="mt-2 flex min-w-0 items-center gap-3"><Cover index={beatIdx(cfg.beat)} title={cfg.beat.title} size={40} rounded="rounded-lg" />
-          <div className="min-w-0 flex-1"><p className="truncate font-semibold">{cfg.beat.title}</p><p className="truncate text-xs text-muted-foreground">Prod. {cfg.beat.producer.replace("@", "")} · <span className="text-primary">★</span> {br.avg.toFixed(1)} · {br.count} ratings</p></div></div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><Stars value={rBeat} onChange={left ? undefined : setRBeat} /><span className="font-display text-xl font-bold tabular-nums">{rBeat ? `${rBeat}/5` : "–/5"}</span></div>
-      </div>
-
-      {canAdd && (
-        <button disabled={added} onClick={() => { s.addBuddy(other!); setAdded(true); }} className={`press mt-4 flex items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold ${added ? "bg-purple/20 text-purple-light" : "bg-surface-2"}`}>
-          {added ? <><Check className="h-4 w-4" />Buddy added</> : <><UserPlus className="h-4 w-4" />Add to Buddies</>}
-        </button>
-      )}
-
-      <div className="mt-auto space-y-3 pb-2 pt-6 safe-bottom">
-        {left ? (
-          <p className="text-center font-display text-lg font-bold">{left === "saved" ? "Saved" : "Freestyle not saved"}</p>
-        ) : (
-          <>
-            <p className="text-center font-display text-lg font-bold">Do you want to save this freestyle?</p>
-            <div className="flex gap-2">
-              <button onClick={() => void finish(false)} className="press flex-1 rounded-full bg-surface py-4 font-semibold">Don't save</button>
-              <button onClick={() => setSaveSheet(true)} className="press glow-red flex-1 rounded-full bg-primary py-4 font-display font-bold">Save</button>
-            </div>
-          </>
-        )}
-      </div>
-
-      {saveSheet && (
-        <Sheet onClose={() => setSaveSheet(false)} title="Save freestyle">
-          <label className="block"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Title</span>
-            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Give your freestyle a name" className="mt-1 w-full rounded-2xl border border-transparent bg-surface-2 px-4 py-3 text-base outline-none focus:border-purple" /></label>
-          <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Visibility</p>
-          <div className="grid grid-cols-2 gap-2">
-            {([["public", "Public", "Appears in Posts", Globe], ["private", "Private", "Only for you, in Saved", Lock]] as const).map(([k, l, d, I]) => (
-              <button key={k} onClick={() => setVis(k)} className={`press rounded-2xl border p-3 text-left ${vis === k ? "border-purple bg-purple/15" : "border-border"}`}>
-                <I className="h-5 w-5" /><p className="mt-1 font-semibold">{l}</p><p className="text-[11px] text-muted-foreground">{d}</p>
-              </button>
-            ))}
-          </div>
-          <p className="mt-4 text-center text-xs text-muted-foreground">{sum.rec ? `Includes the real audio recording (${fmt(sum.rec.secs)})` : "No audio was recorded in this session"}</p>
-          {saveErr && <p className="mt-2 text-center text-sm text-primary">{saveErr}</p>}
-          <button disabled={busy} onClick={() => void finish(true)} className="press glow-red mt-3 w-full rounded-full bg-primary py-4 font-display text-lg font-bold disabled:opacity-60">{busy ? "Uploading…" : saveErr ? "Try again" : "Confirm"}</button>
-        </Sheet>
-      )}
-    </div>
-  );
+  return <SessionEnd sum={sum} />;
 }
 
 /** Beat choice inside a room: the user's real Saved beats or the whole catalog, with search. */
