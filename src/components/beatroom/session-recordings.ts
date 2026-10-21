@@ -3,7 +3,7 @@ import type { RecResult } from "./recorder";
 export type RecordingDraft = {
   id: string; number: number; name: string; beat: string; participants: string[];
   status: "recording" | "processing" | "ready" | "error" | "uploading" | "saved";
-  result?: RecResult; error?: string; path?: string;
+  result?: RecResult; error?: string | undefined; path?: string;
 };
 
 /** Per-call external state survives unmount while MediaRecorder finishes its last chunk. */
