@@ -23,6 +23,7 @@ import { Avatar } from "./ui";
 import { enhanceBeat, REC_BUCKET } from "./recorder";
 import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./media-session";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
+import { replaceSessionRating } from "./session-recordings";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player"];
 
