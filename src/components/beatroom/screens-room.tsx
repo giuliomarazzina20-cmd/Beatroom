@@ -456,6 +456,11 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const activeDraft = useRef<string | null>(null);
   const participantHistory = useRef(new Set([s.me.username, ...ps0.slice(1)]));
   ps.slice(1).forEach((n) => participantHistory.current.add(n));
+  useEffect(() => {
+    const id = activeDraft.current;
+    const draft = recordings.snapshot().find((d) => d.id === id);
+    if (draft) recordings.update(draft.id, { participants: [...new Set([...draft.participants, s.me.username, ...ps.slice(1)])] });
+  }, [peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const played = useRef<Record<string, number>>({});
   const samplePlayback = useRef<() => void>(() => {});
   const recAlive = useRef(true);
