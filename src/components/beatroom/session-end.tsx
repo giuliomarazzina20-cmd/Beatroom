@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Globe, Lock, Pause, Play, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStore, type Summary } from "./store";
-import { BEATS, beatById, fmt } from "./data";
+import { BEATS, fmt } from "./data";
 import { Avatar, Cover, Modal, Stars, beatIdx } from "./ui";
 import { uploadRecording, uploadErrorMessage } from "./recorder";
 import { eligibleBeats, otherFreestylers, saveSelectedDrafts, type RecordingDraft } from "./session-recordings";
+import { SIMON_NAME } from "./simon";
 
 export function SessionEnd({ sum }: { sum: Summary }) {
   const s = useStore();
@@ -24,7 +25,7 @@ export function SessionEnd({ sum }: { sum: Summary }) {
   const navigating = useRef(false);
   const rated = useRef(false);
   const sessionId = useRef(crypto.randomUUID()).current;
-  const others = otherFreestylers(sum.cfg.participants, s.me.username, sum.cfg.bot ? "Simon" : undefined);
+  const others = otherFreestylers(sum.cfg.participants, s.me.username, sum.cfg.bot ? SIMON_NAME : undefined);
   const eligible = eligibleBeats(sum.played).map((id) => BEATS.find((b) => b.id === id)).filter((b) => b !== undefined);
   const photo = (n: string) => n.replace(/^@/, "") === s.me.username ? s.me.photo : s.real(n.replace(/^@/, ""))?.profile.avatar_url ?? null;
 
