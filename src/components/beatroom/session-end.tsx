@@ -24,14 +24,19 @@ export function SessionEnd({ sum }: { sum: Summary }) {
   const lock = useRef(false);
   const navigating = useRef(false);
   const rated = useRef(false);
+  const lifetime = useRef(0);
   const sessionId = useRef(crypto.randomUUID()).current;
   const others = otherFreestylers(sum.cfg.participants, s.me.username, sum.cfg.bot ? SIMON_NAME : undefined);
   const eligible = eligibleBeats(sum.played).map((id) => BEATS.find((b) => b.id === id)).filter((b) => b !== undefined);
   const photo = (n: string) => n.replace(/^@/, "") === s.me.username ? s.me.photo : s.real(n.replace(/^@/, ""))?.profile.avatar_url ?? null;
 
-  useEffect(() => () => {
-    player.current?.pause(); urls.current.forEach((url) => URL.revokeObjectURL(url)); urls.current.clear();
-    sum.recordings.dispose();
+  useEffect(() => {
+    const generation = ++lifetime.current;
+    return () => { queueMicrotask(() => {
+      if (lifetime.current !== generation) return;
+      urls.current.forEach((url) => URL.revokeObjectURL(url)); urls.current.clear();
+      sum.recordings.dispose();
+    }); };
   }, [sum.recordings]);
 
   const ratings = () => {

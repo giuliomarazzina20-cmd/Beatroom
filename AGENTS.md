@@ -9,11 +9,11 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- Beat Room prototype lives in src/components/beatroom/: mock data in data.ts, shared state via store.tsx context, in-app screen stack (no routes) — it is a demo, no backend.
+- Beatroom screens use store.tsx context and an internal screen stack — why: preserve existing navigation.
 - Responsive shell: <768 mobile bottom nav, 768–1024 wider single column + bottom nav, ≥1024 left sidebar (hidden on fullscreen screens) and per-screen desktop grids; useIsDesktop in ui.tsx for behavior splits — one product, adapted per screen.
 - Real social data (profiles, follows) lives in Lovable Cloud via src/components/beatroom/social.ts; mock users stay in data.ts and are merged by username — why: real accounts must see each other while demo content remains.
 - Buddy = mutual follow, derived from the follows table (no separate table) — why: brief defines Buddy as mutual follow.
-- Published beats live in the `beats` table (metadata only, audio never uploaded) and are merged into the shared BEATS array with ids `db:<uuid>` via registerBeats — why: every existing beat list shows them without refactoring.
+- Published beats merge into BEATS as db:<uuid> via registerBeats — why: all lists show real uploads.
 - Producer mode = role producer, or role both + switch (localStorage br_mode); it swaps Home/Record tab/central button/profile — why: brief keeps one nav with adapted destinations.
 - Profile mode switches update the existing mounted profile in place; mode-specific presentation animates without remounting its content — why: preserve navigation, scroll and interactive state during repeated switching.
 - Profile relationship lists accept an optional owner username and derive names from the existing social graph — why: keep counts, follow actions and back navigation consistent without separate data.
@@ -30,4 +30,6 @@
 - Beat control in calls is keyed by username (never display name) and beat-req/beat-no carry a 'to' target — why: display names differ from usernames, so requests never matched the controller. Invites: one pending per sender/recipient/room, resend only after 30s (enforced in send_invite); invited users can see/rejoin private lives via invited_to_room RLS.
 - Test bots use an explicit SessionCfg bot flag and no room id; reuse local call/recording controls but exclude bot social actions and account IDs — why: testing must not signal, invite or impersonate real users.
 - Call shuffle is a shared BeatState flag that only affects the next pick (pickNext in call-ui.ts); it never changes the current beat or reorders/consumes the queue — why: Shuffle must not act as Next.
-- Call beat titles use a module-stable, resize-measured CallBeatTitle with cancellable Web Animations; call rows reuse Store.toggleSave and isolate its pointer events — why: prevent clock-driven animation restarts and accidental playback/queue gestures when saving.
+- CallBeatTitle measures overflow with cancellable animations; isolated Store.toggleSave events prevent unintended playback/queue gestures.
+- Per-call SessionRecordings drafts pass to SessionEnd with stable IDs for upload/upsert/retry — why: independent finalization survives call unmount without holding live resources open.
+- Recap freezes historical participants and media-corroborated beat time; ratings key by session plus recipient — why: retain leavers, reject seek inflation and avoid overwrites.
