@@ -50,6 +50,10 @@ export class SessionRecordings {
 export const eligibleBeats = (seconds: Record<string, number>) => Object.keys(seconds).filter((id) => (seconds[id] ?? 0) > 60);
 export const otherFreestylers = (names: string[], me: string, bot?: string) => [...new Set(names)].filter((n) => n.replace(/^@/, "") !== me.replace(/^@/, "") && n !== bot);
 
+export function replaceSessionRating<T extends { sessionId: string }>(rows: T[], next: T, sameRecipient: (a: T, b: T) => boolean) {
+  return [...rows.filter((row) => row.sessionId !== next.sessionId || !sameRecipient(row, next)), next];
+}
+
 /** Count elapsed real playback, never the amount jumped by a seek. */
 export function playbackDelta(wall: number, position: number, active: boolean) {
   if (!active || wall <= 0 || position <= 0 || Math.abs(position - wall) > 0.35) return 0;

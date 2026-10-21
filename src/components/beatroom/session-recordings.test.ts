@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SessionRecordings, eligibleBeats, otherFreestylers, playbackDelta, saveSelectedDrafts } from "./session-recordings";
+import { SessionRecordings, eligibleBeats, otherFreestylers, playbackDelta, saveSelectedDrafts, replaceSessionRating } from "./session-recordings";
 
 describe("independent call recordings", () => {
   it("numbers three separate segments and preserves each result", async () => {
@@ -36,6 +36,11 @@ describe("independent call recordings", () => {
   });
 });
 describe("session ratings", () => {
+  it("retains multiple recipients and replaces only that recipient's rating", () => {
+    const rows = [{ sessionId: "call", recipient: "friend", value: 4 }, { sessionId: "call", recipient: "leaver", value: 3 }];
+    const result = replaceSessionRating(rows, { sessionId: "call", recipient: "friend", value: 5 }, (a, b) => a.recipient === b.recipient);
+    expect(result).toEqual([{ sessionId: "call", recipient: "leaver", value: 3 }, { sessionId: "call", recipient: "friend", value: 5 }]);
+  });
   it("excludes exactly 60 seconds and includes cumulative playback above 60 without duplicates", () => {
     const totals = { a: 35 + 30, b: 60, c: 35, d: 90 };
     expect(eligibleBeats(totals)).toEqual(["a", "d"]);

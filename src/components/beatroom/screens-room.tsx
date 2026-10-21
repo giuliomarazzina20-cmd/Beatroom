@@ -469,7 +469,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     const work = (async () => {
       try {
         const anyCam = !!cam.stream || Object.values(rtc.peers).some((p) => p.cam);
-        const draft = recordings.create(bsRef.current.beat, [...participantHistory.current]);
+        const draft = recordings.create(bsRef.current.beat, [s.me.username, ...ps.slice(1)]);
         activeDraft.current = draft.id;
         let recording: Rec;
         try { recording = await startRecording(s.beatEl(), [mic.stream, ...rtc.remoteAudios], anyCam ? { tiles: () => tilesRef.current() } : undefined); }
@@ -618,12 +618,14 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       active = !el.paused && !el.seeking && el.readyState >= 3;
     };
     const boundary = () => { sample(); active = !el.paused && !el.seeking && el.readyState >= 3; };
+    const buffer = () => { sample(); active = false; };
     const resetPosition = () => { active = false; at = performance.now(); position = el.currentTime; };
-    const events = ["playing", "pause", "waiting", "stalled", "ended", "seeked"];
+    const events = ["playing", "pause", "ended", "seeked"];
     events.forEach((event) => el.addEventListener(event, boundary));
     el.addEventListener("seeking", resetPosition);
+    el.addEventListener("waiting", buffer); el.addEventListener("stalled", buffer);
     const timer = window.setInterval(sample, 250); samplePlayback.current = sample;
-    return () => { sample(); clearInterval(timer); events.forEach((event) => el.removeEventListener(event, boundary)); el.removeEventListener("seeking", resetPosition); samplePlayback.current = () => {}; };
+    return () => { sample(); clearInterval(timer); events.forEach((event) => el.removeEventListener(event, boundary)); el.removeEventListener("seeking", resetPosition); el.removeEventListener("waiting", buffer); el.removeEventListener("stalled", buffer); samplePlayback.current = () => {}; };
   }, [beat.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { s.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Demo partner: when they hold the beat, they pick one and hand control back after a few seconds

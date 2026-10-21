@@ -364,13 +364,13 @@ export default function BeatRoomApp() {
     mySessions,
     recordRatings: ({ sessionId, beat, beatValue, user, userValue, countUse = true }) => {
       const date = new Date().toISOString();
-      if (beatValue) setBeatRatings((r) => [...r.filter((x) => x.sessionId !== sessionId || x.beatId !== beat.id), { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }]);
+      if (beatValue) setBeatRatings((r) => replaceSessionRating(r, { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }, (a, b) => a.beatId === b.beatId));
       if (isDbBeat(beat) && uid) void (async () => {
         if (countUse) await supabase.rpc("record_beat_use", { _beat: beat.id.slice(3) });
         if (beatValue) await supabase.from("beat_ratings").insert({ beat_id: beat.id.slice(3), reviewer_id: uid, rating: beatValue, session_id: sessionId });
         await refreshSocial(uid);
       })();
-      if (user && userValue) setUserRatings((r) => [...r.filter((x) => x.sessionId !== sessionId || x.username !== user), { username: user, value: userValue, sessionId, date }]);
+      if (user && userValue) setUserRatings((r) => replaceSessionRating(r, { username: user, value: userValue, sessionId, date }, (a, b) => a.username === b.username));
     },
     notifs, unread: notifs.filter((n) => !n.read).length,
     markNotifsRead: (id) => { if (!uid) return; setNotifs((l) => l.map((n) => (!id || n.id === id ? { ...n, read: true } : n))); void markRead(uid, id); },
