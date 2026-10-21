@@ -44,7 +44,7 @@ export class SessionRecordings {
     if (!draft?.result) throw new Error(draft?.error ?? "Recording is still being prepared.");
     return draft.result;
   }
-  dispose() { console.trace("[draft] dispose"); this.disposed = true; this.drafts = []; this.work.clear(); this.listeners.clear(); }
+  dispose() { this.disposed = true; this.drafts = []; this.work.clear(); this.listeners.clear(); }
 }
 
 export const eligibleBeats = (seconds: Record<string, number>) => Object.keys(seconds).filter((id) => (seconds[id] ?? 0) > 60);
