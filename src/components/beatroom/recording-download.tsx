@@ -19,7 +19,7 @@ export function RecordingDownload({ recording, compact = false }: { recording: S
     const current = new AbortController(); controller.current = current;
     setOpen(true); setBusy(true); setError(false);
     try { const blob = await prepareRecordingExport(recording.audioPath, recording.mime, current.signal); if (!current.signal.aborted) setFile(blob); }
-    catch { if (!current.signal.aborted) setError(true); }
+    catch (failure) { if (!current.signal.aborted) { console.warn("[recording export]", failure instanceof Error ? failure.message : "Preparation failed"); setError(true); } }
     finally { if (controller.current === current) { controller.current = null; setBusy(false); } }
   };
   const download = async () => {
