@@ -26,6 +26,11 @@ export async function prepareRecordingExport(path: string, mime: string | null |
   if (!source.size) throw new Error("empty");
   const format = exportFormat(mime || source.type, path);
   if (format.reuse) return new Blob([source], { type: format.mime });
+  if ((mime || source.type).startsWith("video/mp4")) {
+    const { extractM4a } = await import("./recording-m4a");
+    try { const audio = await extractM4a(source); signal.throwIfAborted(); return audio; }
+    catch { signal.throwIfAborted(); /* Non-AAC MP4 falls back to actual MP3 encoding. */ }
+  }
   const context = new AudioContext();
   try {
     const audio = await context.decodeAudioData(await source.arrayBuffer());
