@@ -1,5 +1,9 @@
 # Beat Room roadmap
 
+## Individual freestyle downloads
+- [ ] Export complete saved mixes individually from recording lists and player, retaining originals and authorized access.
+- [ ] Verify format, filenames, retry/duplicate prevention and real saved-file download; mobile native sharing requires device validation.
+
 ## Multiple recordings and Session End (approved change no. 2)
 - [x] Independent chronological recording drafts with progressive finalization and retained real audio.
 - [x] Historical participants and effective playback tracking; individual ratings and strict >60-second beat eligibility.
