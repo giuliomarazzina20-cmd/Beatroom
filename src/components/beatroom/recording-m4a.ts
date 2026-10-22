@@ -37,7 +37,7 @@ export async function extractM4a(source: Blob): Promise<Blob> {
       if (!run) throw new Error("No AAC fragment");
       run.data_offset = fragment.size + 8;
       output.addBox(fragment);
-      const media = new BoxParser.mdatBox();
+      const media = new BoxParser.box.mdat();
       const size = samples.reduce((total, sample) => total + sample.size, 0);
       media.data = new Uint8Array(size);
       let offset = 0;
