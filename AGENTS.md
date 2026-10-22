@@ -11,7 +11,7 @@
 
 - Beatroom screens use store.tsx context and an internal screen stack — why: preserve existing navigation.
 - Responsive shell: <768 mobile bottom nav, 768–1024 wider single column + bottom nav, ≥1024 left sidebar (hidden on fullscreen screens) and per-screen desktop grids; useIsDesktop in ui.tsx for behavior splits — one product, adapted per screen.
-- Real social data (profiles, follows) lives in Lovable Cloud via src/components/beatroom/social.ts; mock users stay in data.ts and are merged by username — why: real accounts must see each other while demo content remains.
+- Social profiles/follows use Cloud via social.ts and merge mocks by username — why: real account visibility.
 - Buddy = mutual follow, derived from the follows table (no separate table) — why: brief defines Buddy as mutual follow.
 - Published beats merge into BEATS as db:<uuid> via registerBeats — why: all lists show real uploads.
 - Producer mode = role producer, or role both + switch (localStorage br_mode); it swaps Home/Record tab/central button/profile — why: brief keeps one nav with adapted destinations.
@@ -33,3 +33,4 @@
 - CallBeatTitle measures overflow with cancellable animations; isolated Store.toggleSave events prevent unintended playback/queue gestures.
 - Per-call SessionRecordings drafts pass to SessionEnd with stable IDs for upload/upsert/retry — why: independent finalization survives call unmount without holding live resources open.
 - Recap freezes historical participants and media-corroborated beat time; ratings key by session plus recipient — why: retain leavers, reject seek inflation and avoid overwrites.
+- Exports reuse authorized AAC/MP3 mixes or encode decoded mixes in a client worker; sharing uses a prepared-file click — why: preserve originals and iOS activation.
