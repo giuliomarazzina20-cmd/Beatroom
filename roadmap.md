@@ -1,8 +1,9 @@
 # Beat Room roadmap
 
 ## Individual freestyle downloads
-- [ ] Export complete saved mixes individually from recording lists and player, retaining originals and authorized access.
-- [ ] Verify format, filenames, retry/duplicate prevention and real saved-file download; mobile native sharing requires device validation.
+- [x] Export complete saved mixes individually from recording lists and player, retaining originals and authorized access.
+- [x] Verified real AAC download from list/player (decoded audio identical to source), MP3 fallback, retry after network failure, sanitized names and 390px layout; automated regression tests retained.
+- [ ] Physical iOS/Android native sharing — requires a real mobile device; prepared-file sharing is implemented.
 
 ## Multiple recordings and Session End (approved change no. 2)
 - [x] Independent chronological recording drafts with progressive finalization and retained real audio.
