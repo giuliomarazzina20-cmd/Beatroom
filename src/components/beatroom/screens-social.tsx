@@ -1,6 +1,7 @@
 import { instagramHref, normalizeInstagram } from "./instagram";
 import { supabase } from "@/integrations/supabase/client";
 import { recordingUrl, isVideoMime } from "./recorder";
+import { RecordingDownload } from "./recording-download";
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
@@ -263,6 +264,7 @@ export function SessionCard({ s: x }: { s: Session }) {
         <p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p>
       </button>
       <button onClick={() => s.toggleSaveSession(x.id)} aria-label="Save" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(x.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} /></button>
+      <RecordingDownload recording={x} compact />
       <button onClick={() => setMenu(true)} aria-label="Menu" className="press p-1 text-muted-foreground"><MoreHorizontal className="h-5 w-5" /></button>
       {menu && <Sheet onClose={() => setMenu(false)} title={x.title}>
         <div className="space-y-2">
@@ -550,6 +552,7 @@ export function SessionPlayer({ s: x }: { s: Session }) {
         <div className="mt-6 flex w-full items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /></div>
         </>)}
         <div className="mt-5 flex w-full gap-2">
+          <RecordingDownload recording={x} />
           <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Saved" : "Save"}</button>
           <button onClick={s.openShare} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Share2 className="h-4 w-4" />Share</button>
         </div>
