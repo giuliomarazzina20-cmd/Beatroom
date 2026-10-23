@@ -1,5 +1,9 @@
 # Beat Room roadmap
 
+## Solo Record — step 1/4
+- [ ] Shared solo audio engine/state, Ready screen and minimal Recording placeholder only.
+- [ ] Verify real microphone meter, published selection, durations, persisted preferences/calibration, first-tap Start and cleanup.
+
 ## Individual freestyle downloads
 - [x] Export complete saved mixes individually from recording lists and player, retaining originals and authorized access.
 - [x] Verified real AAC download from list/player (decoded audio identical to source), MP3 fallback, retry after network failure, sanitized names and 390px layout; automated regression tests retained.
