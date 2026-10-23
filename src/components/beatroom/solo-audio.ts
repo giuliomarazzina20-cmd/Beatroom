@@ -98,7 +98,7 @@ export class SoloAudioEngine {
     this.onState("running");
   }
   private analyser(c: AudioContext) { const a = c.createAnalyser(); a.fftSize = 1024; a.smoothingTimeConstant = 0; return a; }
-  async enableMic(headphones: boolean) {
+  async enableMic(headphones: boolean): Promise<void> {
     if (this.micJob) { await this.micJob; if (this.micHeadphones !== headphones) return this.enableMic(headphones); return; }
     const c = this.context; if (!c) throw new Error("Tap Try again to enable audio.");
     if (this.mic?.active && this.micHeadphones === headphones) return;
