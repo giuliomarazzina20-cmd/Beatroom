@@ -42,8 +42,9 @@ function Calibration({ bpm, onClose }: { bpm: number; onClose: () => void }) {
   const [progress, setProgress] = useState(0);
   const clicks = useRef<number[]>([]), taps = useRef<number[]>([]);
   const lock = useRef(false);
+  const open = useRef(true);
   const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (finishTimer.current) clearTimeout(finishTimer.current); engine.stopClicks(); }, [engine]);
+  useEffect(() => { open.current = true; return () => { open.current = false; if (finishTimer.current) clearTimeout(finishTimer.current); engine.stopClicks(); }; }, [engine]);
   useEffect(() => {
     if (state !== "playing") return;
     const timer = setInterval(() => setProgress(clicks.current.filter((at) => at <= engine.now).length), 40);
@@ -52,7 +53,7 @@ function Calibration({ bpm, onClose }: { bpm: number; onClose: () => void }) {
   const start = async () => {
     if (lock.current) return; lock.current = true;
     try {
-      await engine.resume(); taps.current = []; clicks.current = engine.metronome(bpm, 8); setState("playing");
+      await engine.resume(); if (!open.current) return; taps.current = []; clicks.current = engine.metronome(bpm, 8); setState("playing");
       const last = clicks.current.at(-1) ?? engine.now;
       finishTimer.current = setTimeout(() => {
         try { update({ calibrationMs: timingAdjustment(taps.current, clicks.current) }); setState("done"); }
@@ -84,6 +85,8 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false), [micBusy, setMicBusy] = useState(false);
   const starting = useRef(false), testing = useRef(false);
+  const pickerRef = useRef(picker); pickerRef.current = picker;
+  const previewJob = useRef(0);
   const mounted = useRef(true), activeRef = useRef(active); activeRef.current = active;
   const beat = BEATS.find((b) => b.id === settings.beatId) ?? null;
   useEffect(() => {
@@ -104,6 +107,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     starting.current = true; setBusy(true); setError(null);
     try {
       // Resume before any asynchronous fetch or permission prompt (Safari user activation).
+      previewJob.current++; engine.stopPlayback(); engine.stopClicks();
       await engine.resume(); await engine.enableMic(settings.headphones); await engine.loadBeat(beat);
       if (!mounted.current || !activeRef.current) return;
       engine.prepare(beat.bpm, settings); s.push({ k: "solo-recording" });
@@ -112,7 +116,8 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   };
   const selectBeat = (b: Beat) => { engine.stopPlayback(); update({ beatId: b.id }); setError(null); setPicker(false); };
   const preview = async (b: Beat) => {
-    try { await engine.resume(); await engine.loadBeat(b); if (activeRef.current) engine.playAt(engine.now + .05, 20); }
+    const job = ++previewJob.current;
+    try { await engine.resume(); await engine.loadBeat(b); if (activeRef.current && pickerRef.current && job === previewJob.current) engine.playAt(engine.now + .05, 20); }
     catch (e) { if (activeRef.current) setError(errorText(e)); }
   };
   const list = BEATS.filter((b) => (source === "explore" || s.saved.has(b.id)) && `${b.title} ${b.producer} ${b.genre}`.toLowerCase().includes(query.toLowerCase()));

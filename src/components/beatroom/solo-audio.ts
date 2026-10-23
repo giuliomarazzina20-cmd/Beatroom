@@ -93,8 +93,9 @@ export class SoloAudioEngine {
       this.beatGain.connect(this.recordingBus);
       c.onstatechange = () => this.onState(c.state === "running" ? "running" : c.state === "closed" ? "closed" : "suspended");
     }
-    await bounded(this.context.resume(), "Audio is paused. Tap Try again to resume.", 5000);
-    if (this.context.state !== "running") throw new Error("Audio is paused. Tap Try again to resume.");
+    const context = this.context;
+    await bounded(context.resume(), "Audio is paused. Tap Try again to resume.", 5000);
+    if (this.context !== context || context.state !== "running") throw new Error("Audio is paused. Tap Try again to resume.");
     this.onState("running");
   }
   private analyser(c: AudioContext) { const a = c.createAnalyser(); a.fftSize = 1024; a.smoothingTimeConstant = 0; return a; }
