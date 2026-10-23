@@ -33,6 +33,7 @@ export type Scr =
   | { k: "edit" }
   | { k: "follows"; mode: "followers" | "following" | "buddies"; name?: string }
   | { k: "session"; s: Session }
+  | { k: "solo-recording" }
   | { k: "room" }
   | { k: "buddies" }
   | { k: "preflight"; cfg: SessionCfg }

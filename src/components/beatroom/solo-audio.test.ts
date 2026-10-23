@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { computeBeatPeaks, durationLabel, micConstraints, recordingDuration, signalLevel, SOLO_DEFAULTS, timingAdjustment } from "./solo-audio";
+
+describe("Solo Ready rules", () => {
+  it("defaults to audio, 16 bars, count-in and prompts, no headphone assumption", () => {
+    expect(SOLO_DEFAULTS).toEqual({ beatId: null, bars: 16, countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null });
+  });
+  it.each([[8, "00:21"], [16, "00:43"], [32, "01:25"]])("calculates %i bars at 90 BPM", (bars, display) => {
+    expect(recordingDuration(bars, 90)).toBeCloseTo(bars * 4 * 60 / 90);
+    expect(durationLabel(recordingDuration(bars, 90))).toBe(display);
+  });
+  it("requires actual positive finite BPM", () => {
+    for (const bpm of [0, -90, NaN, Infinity]) expect(recordingDuration(16, bpm)).toBeNull();
+    expect(recordingDuration(16, 120)).toBe(32);
+  });
+  it("uses RMS dBFS, clamps silence and flags near-full-scale clipping", () => {
+    expect(signalLevel(new Float32Array([.5, -.5])).db).toBeCloseTo(-6.0206);
+    expect(signalLevel(new Float32Array([0])).db).toBe(-60);
+    expect(signalLevel(new Float32Array([.99])).clipping).toBe(true);
+    expect(signalLevel(new Float32Array([.9])).clipping).toBe(false);
+    expect(signalLevel(new Float32Array([2])).db).toBe(0);
+  });
+  it("computes channel RMS in 60/BPM intervals and caches it", () => {
+    const buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array([.5, -.5, .5, -.5, 1, -1, 1, -1]) } as unknown as AudioBuffer;
+    expect(computeBeatPeaks(buffer, 60, 3)).toEqual([.5, 1, 0]);
+    expect(computeBeatPeaks(buffer, 60, 3)).toBe(computeBeatPeaks(buffer, 60, 3));
+  });
+  it("averages eight manual taps independently of hardware latency", () => {
+    const clicks = Array.from({ length: 8 }, (_, i) => i + 1);
+    expect(timingAdjustment(clicks.map((v) => v + .08), clicks)).toBe(80);
+    expect(() => timingAdjustment([1.08, 2.08], clicks)).toThrow();
+  });
+  it("prefers supported raw capture with headphones and safer speaker capture otherwise", () => {
+    const supported = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    expect(micConstraints(true, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
+    expect(micConstraints(false, supported)).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+    expect(micConstraints(true, {})).toEqual({});
+  });
+});

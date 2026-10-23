@@ -174,7 +174,7 @@ export function PlayBtn({ on, onClick, size = 40 }: { on: boolean; onClick: () =
   );
 }
 
-export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Beat; pill?: boolean; onSelect?: () => void; selected?: boolean; noProducerLink?: boolean }) {
+export function BeatRow({ b, pill, onSelect, selected, noProducerLink, onPreview }: { b: Beat; pill?: boolean; onSelect?: () => void; selected?: boolean; noProducerLink?: boolean; onPreview?: () => void }) {
   const s = useStore();
   const isCur = s.current?.id === b.id;
   const on = isCur && s.playing;
@@ -203,7 +203,7 @@ export function BeatRow({ b, pill, onSelect, selected, noProducerLink }: { b: Be
         </div>
         <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-purple-light">{b.bpm} BPM</span> · {b.duration}</p>
       </div>
-      <PlayBtn on={on} onClick={() => s.play(b)} />
+      <PlayBtn on={on} onClick={onPreview ?? (() => s.play(b))} size={onPreview ? 44 : 40} />
     </div>
   );
 }

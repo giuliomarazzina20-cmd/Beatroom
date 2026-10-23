@@ -7,7 +7,8 @@ import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mod
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
-import { RecScreen } from "./screens-rec";
+import { RecScreen, SoloRecordingPlaceholder } from "./screens-rec";
+import { SoloRecordProvider } from "./solo-record-state";
 import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
 import { FullPlayer } from "./screens-player";
 import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
@@ -25,7 +26,7 @@ import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./med
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 import { replaceSessionRating } from "./session-recordings";
 
-const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player"];
+const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
@@ -64,6 +65,7 @@ export default function BeatRoomApp() {
   const [dbRatings, setDbRatings] = useState<Map<string, number[]>>(new Map());
   const playedRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const soloOwnsAudio = useRef(false);
   const [aTime, setATime] = useState(0);
   const [aDur, setADur] = useState(0);
   const [aErr, setAErr] = useState(false);
@@ -89,6 +91,7 @@ export default function BeatRoomApp() {
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const a = audioRef.current; if (!a || !real || aErr || !a.src) return;
+    if (soloOwnsAudio.current) { a.pause(); return; }
     if (playing) enhanceBeat(a);
     // Only act when the element disagrees, so lock-screen handlers never trigger a second play()
     if (playing) { if (a.paused) a.play().catch((e) => console.error("[audio] play failed", e)); } else if (!a.paused) a.pause();
@@ -108,6 +111,7 @@ export default function BeatRoomApp() {
   const qRef = useRef({ current, saved, aTime: 0 });
   qRef.current = { current, saved, aTime };
   const skip = useCallback((d: 1 | -1) => {
+    if (soloOwnsAudio.current) return;
     const { current: cur, saved: sv } = qRef.current;
     const pool = BEATS.filter((b) => isDbBeat(b) && b.audioPath);
     if (!pool.length) return;
@@ -138,6 +142,7 @@ export default function BeatRoomApp() {
       // iOS lock screen: call play()/pause() directly inside the handler — waiting for a React
       // re-render loses the system's permission to start sound while the screen is locked.
       play: () => {
+        if (soloOwnsAudio.current) return;
         const a = audioRef.current; setPlaying(true); setPlaybackState(true);
         if (!a || !a.src) return;
         a.play().catch(async (err) => {
@@ -442,6 +447,12 @@ export default function BeatRoomApp() {
   }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, aTime, aDur, aErr, aLoading, aVol, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, lobby, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
+  const soloActive = !!me && !P && tab === "rec" && (!top || top.k === "solo-recording");
+  soloOwnsAudio.current = soloActive;
+  useEffect(() => {
+    if (!soloActive) return;
+    audioRef.current?.pause(); setCurrent(null); setPlaying(false);
+  }, [soloActive]);
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
 
   const renderScr = (s: Scr) => {
@@ -457,6 +468,7 @@ export default function BeatRoomApp() {
       case "edit": return <EditProfile />;
       case "follows": return <FollowsScreen mode={s.mode} name={s.name} />;
       case "session": return <SessionPlayer s={s.s} />;
+      case "solo-recording": return <SoloRecordingPlaceholder />;
       case "room": return <RoomChooser />;
       case "buddies": return <BuddiesScreen />;
       case "preflight": return <Preflight cfg={s.cfg} />;
@@ -475,6 +487,7 @@ export default function BeatRoomApp() {
 
   return (
     <StoreCtx.Provider value={store}>
+      <SoloRecordProvider uid={uid ?? null} active={soloActive}>
       <div className={`relative h-[100dvh] w-full max-w-full overflow-hidden bg-background text-foreground lg:flex ${splash !== "done" ? "splashing" : ""}`}>
         {showNav && (
           <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface/40 px-4 py-6 lg:flex xl:w-64">
@@ -498,7 +511,7 @@ export default function BeatRoomApp() {
           {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
-              {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen />)}
+              {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen active={soloActive && !top} />)}
               {tab === "search" && <SearchScreen />}
               {tab === "profile" && <ProfileScreen />}
             </div>
@@ -506,7 +519,7 @@ export default function BeatRoomApp() {
 
           {stack.map((s, i) => <div key={i} className={i === stack.length - 1 ? "" : "hidden"}>{renderScr(s)}</div>)}
 
-          {showNav && current && (
+          {showNav && current && !soloActive && (
             <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] z-30 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-2 pr-3 backdrop-blur animate-fade-up md:inset-x-auto md:right-6 md:w-[420px] lg:bottom-6">
               <button onClick={() => store.push({ k: "player" })} aria-label="Open player" className="shrink-0"><Cover index={beatIdx(current)} title={current.title} size={42} rounded="rounded-lg" /></button>
               <button onClick={() => store.push({ k: "player" })} aria-label="Open player" className="min-w-0 flex-1 text-left">
@@ -528,7 +541,7 @@ export default function BeatRoomApp() {
             onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
             onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}
             onWaiting={() => setALoading(true)}
-            onPlay={() => { setPlaying(true); setPlaybackState(true); }}
+            onPlay={(e) => { if (soloOwnsAudio.current) { e.currentTarget.pause(); setPlaying(false); return; } setPlaying(true); setPlaybackState(true); }}
             onPause={(e) => { const a = e.currentTarget; if (a.ended || !a.getAttribute("src") || a.readyState < 1) return; setPlaying(false); setPlaybackState(false); setPosition(a.currentTime, a.duration); }}
             onEnded={() => { if (stack.some((x) => x.k === "call")) setPlaying(false); else skip(1); }}
             onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
@@ -599,6 +612,7 @@ export default function BeatRoomApp() {
           </div>
         )}
       </div>
+      </SoloRecordProvider>
     </StoreCtx.Provider>
   );
 }
