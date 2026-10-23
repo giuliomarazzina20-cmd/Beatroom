@@ -1,8 +1,9 @@
 # Beat Room roadmap
 
 ## Solo Record — step 1/4
-- [ ] Shared solo audio engine/state, Ready screen and minimal Recording placeholder only.
-- [ ] Verify real microphone meter, published selection, durations, persisted preferences/calibration, first-tap Start and cleanup.
+- [x] Shared solo audio engine/state, Ready screen and minimal Recording placeholder only; Recording and Review remain deferred to later steps.
+- [x] Authenticated Chromium verified 26 Saved/35 published beats, 8/16/32-bar durations, preferences/calibration persistence, denied-permission retry, live synthetic mic meter (-26 dBFS), first-tap Start, one context and closed context/ended tracks on exit; mobile/desktop layouts and 23 regression tests passed.
+- [ ] Physical microphone, headphones and Safari timing validation — requires real devices; calibration is approximate, not automatic hardware latency detection.
 
 ## Individual freestyle downloads
 - [x] Export complete saved mixes individually from recording lists and player, retaining originals and authorized access.
