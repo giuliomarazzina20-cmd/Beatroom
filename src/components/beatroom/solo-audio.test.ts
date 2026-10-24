@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { computeBeatPeaks, durationLabel, micConstraints, recordingDuration, signalLevel, SOLO_DEFAULTS, timingAdjustment } from "./solo-audio";
+import { describe, expect, it, vi } from "vitest";
+import { computeBeatPeaks, durationLabel, micConstraints, recordingDuration, signalLevel, SOLO_DEFAULTS, SoloAudioEngine, timingAdjustment } from "./solo-audio";
 
 describe("Solo Ready rules", () => {
   it("defaults to audio, 16 bars, count-in and prompts, no headphone assumption", () => {
@@ -35,5 +35,28 @@ describe("Solo Ready rules", () => {
     expect(micConstraints(true, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
     expect(micConstraints(false, supported)).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
     expect(micConstraints(true, {})).toEqual({});
+  });
+  it("changes listening gains without changing the recorded beat level and prevents speaker monitoring", () => {
+    const engine = new SoloAudioEngine();
+    const gain = () => ({ gain: { value: .7, setTargetAtTime: vi.fn() } }) as unknown as GainNode;
+    engine.context = { currentTime: 10 } as AudioContext;
+    engine.beatGain = gain(); engine.beatMonitorGain = gain(); engine.monitorGain = gain(); engine.micGain = gain();
+    engine.setMix({ beat: .4, voice: .5, mic: 1.6 }, true);
+    expect(engine.beatGain.gain.value).toBe(.7);
+    expect(engine.beatMonitorGain.gain.setTargetAtTime).toHaveBeenCalledWith(.4, 10, .02);
+    expect(engine.monitorGain.gain.setTargetAtTime).toHaveBeenCalledWith(.5, 10, .02);
+    expect(engine.micGain.gain.setTargetAtTime).toHaveBeenCalledWith(1.6, 10, .02);
+    engine.setMix({ beat: 1, voice: 1, mic: 1 }, false);
+    expect(engine.monitorGain.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 10, .02);
+  });
+  it("anchors take playback after all four scheduled count-in clicks", () => {
+    const engine = new SoloAudioEngine();
+    engine.context = { currentTime: 10 } as AudioContext;
+    engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
+    vi.spyOn(engine, "metronome").mockReturnValue([10.5, 11, 11.5, 12]);
+    const play = vi.spyOn(engine, "playAt").mockImplementation(() => {});
+    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8 });
+    expect(session.startAt).toBe(12.5);
+    expect(play).toHaveBeenCalledWith(12.5, 16);
   });
 });

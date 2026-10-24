@@ -1,9 +1,9 @@
 # Beat Room roadmap
 
 ## Solo Record — step 2A/4
-- [ ] Recording focus layout, published beat metadata, shared-clock counters and four-bar Italian word prompts.
-- [ ] Discard/retake, stop with retained take state and Review destination placeholder; independent headphone mix controls.
-- [ ] Automated rules and authenticated mobile/desktop flow checks. Waveform, advanced capture and full Review remain deferred.
+- [x] Recording focus layout, published beat metadata, shared-clock counters and four-bar Italian word prompts.
+- [x] Discard/retake, stop with retained timing/word state and Review destination placeholder; independent headphone mix controls. No audio file is claimed or created in this phase.
+- [x] Authenticated Chromium at 390px/1280px: count-in, real published beat playback, counters, Mix, retake/cancel/discard, manual Stop and automatic end verified; waveform, advanced capture and full Review remain deferred. Physical Safari/headphone validation remains device-dependent (see step 1).
 
 ## Solo Record — step 1/4
 - [x] Shared solo audio engine/state, Ready screen and minimal Recording placeholder only; Recording and Review remain deferred to later steps.
