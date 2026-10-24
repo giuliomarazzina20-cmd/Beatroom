@@ -3,7 +3,7 @@ import { Check, Circle, Headphones, Loader2, Mic, Search, Timer, X } from "lucid
 import { Button } from "@/components/ui/button";
 import { BEATS, type Beat } from "./data";
 import { useStore } from "./store";
-import { BeatRow, Chip, Cover, Modal, Screen, Sheet, beatIdx } from "./ui";
+import { BeatRow, Chip, Cover, Modal, Sheet, beatIdx } from "./ui";
 import { durationLabel, recordingDuration, timingAdjustment, validTempo } from "./solo-audio";
 import { useSoloRecord } from "./solo-record-state";
 
@@ -149,11 +149,3 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   </div>;
 }
 
-/** Step 1 destination only; no recording or review UI, and no fake saved take. */
-export function SoloRecordingPlaceholder() {
-  const s = useStore();
-  const { engine, settings } = useSoloRecord();
-  const beat = BEATS.find((b) => b.id === settings.beatId);
-  useEffect(() => () => { engine.stopPlayback(); engine.stopClicks(); }, [engine]);
-  return <Screen onBack={() => s.pop()}><div className="mx-auto max-w-xl px-5 py-8"><h1 className="font-display text-3xl font-bold tracking-normal">Recording</h1>{beat && <p className="mt-5 font-display font-bold uppercase">{beat.title}</p>}<p className="mt-2 text-sm tabular-nums text-muted-foreground">{settings.bars} bars · {durationLabel(engine.session?.duration ?? null)} · Audio</p><p className="mt-6 text-sm text-muted-foreground">Your audio is ready. Recording will be available in the next step.</p><Button variant="secondary" className="mt-8 h-12 w-full rounded-full" onClick={() => s.pop()}>Back to Ready</Button></div></Screen>;
-}
