@@ -65,6 +65,7 @@ export class SoloAudioEngine {
   monitorGain: GainNode | null = null;
   micAnalyser: AnalyserNode | null = null;
   beatGain: GainNode | null = null;
+  beatMonitorGain: GainNode | null = null;
   beatAnalyser: AnalyserNode | null = null;
   recordingBus: MediaStreamAudioDestinationNode | null = null;
   buffer: AudioBuffer | null = null;
@@ -89,7 +90,8 @@ export class SoloAudioEngine {
       this.recordingBus = c.createMediaStreamDestination();
       this.beatGain = c.createGain(); this.beatGain.gain.value = .7;
       this.beatAnalyser = this.analyser(c);
-      this.beatGain.connect(this.beatAnalyser); this.beatAnalyser.connect(c.destination);
+      this.beatMonitorGain = c.createGain(); this.beatMonitorGain.gain.value = 1;
+      this.beatGain.connect(this.beatAnalyser); this.beatAnalyser.connect(this.beatMonitorGain); this.beatMonitorGain.connect(c.destination);
       this.beatGain.connect(this.recordingBus);
       c.onstatechange = () => this.onState(c.state === "running" ? "running" : c.state === "closed" ? "closed" : "suspended");
     }
@@ -118,7 +120,7 @@ export class SoloAudioEngine {
         this.micSource = c.createMediaStreamSource(stream); this.micGain = c.createGain();
         this.micAnalyser = this.analyser(c); this.monitorGain = c.createGain(); this.monitorGain.gain.value = 0;
         this.micSource.connect(this.micGain); this.micGain.connect(this.micAnalyser);
-        this.micGain.connect(this.monitorGain); this.monitorGain.connect(c.destination);
+        this.micSource.connect(this.monitorGain); this.monitorGain.connect(c.destination);
         if (this.recordingBus) this.micGain.connect(this.recordingBus);
         stream.getTracks().forEach((t) => { t.onended = () => { this.clearMic(); this.onDisconnect(); }; });
       } catch (e) { expired = true; throw e; }
@@ -159,6 +161,24 @@ export class SoloAudioEngine {
     this.session = { startAt: this.now + .15 + (settings.countIn ? 4 * 60 / bpm : 0), duration, calibrationMs: settings.calibrationMs ?? 0, peaks: computeBeatPeaks(this.buffer, bpm, settings.bars * 4) };
     return this.session;
   }
+  /** Step 2A schedules listening only. Media capture is deliberately deferred. */
+  beginTake(bpm: number, settings: SoloSettings) {
+    this.stopPlayback(); this.stopClicks();
+    const session = this.prepare(bpm, settings);
+    if (settings.countIn) {
+      const clicks = this.metronome(bpm, 4);
+      session.startAt = (clicks[0] ?? this.now + .5) + 4 * 60 / bpm;
+    }
+    this.playAt(session.startAt, session.duration);
+    return session;
+  }
+  setMix(mix: { beat: number; voice: number; mic: number }, headphones: boolean) {
+    const c = this.context; if (!c) return;
+    const set = (node: GainNode | null, value: number, max: number) => node?.gain.setTargetAtTime(Math.max(0, Math.min(max, value)), c.currentTime, .02);
+    set(this.beatMonitorGain, mix.beat, 1);
+    set(this.monitorGain, headphones ? mix.voice : 0, 1);
+    set(this.micGain, mix.mic, 2);
+  }
   playAt(startAt: number, duration: number, offset = 0) {
     const c = this.context; if (!c || !this.buffer || !this.beatGain) throw new Error("Beat audio isn't ready.");
     this.stopPlayback(); const source = c.createBufferSource(); source.buffer = this.buffer; source.loop = true; source.connect(this.beatGain);
@@ -186,7 +206,7 @@ export class SoloAudioEngine {
   }
   dispose() {
     this.generation++; this.stopPlayback(); this.stopClicks(); this.clearMic(); this.session = null;
-    this.beatGain?.disconnect(); this.beatAnalyser?.disconnect(); this.recordingBus?.disconnect();
+    this.beatGain?.disconnect(); this.beatAnalyser?.disconnect(); this.beatMonitorGain?.disconnect(); this.recordingBus?.disconnect();
     const c = this.context; this.context = null; this.buffer = null; this.bufferId = null;
     if (c) { c.onstatechange = null; void c.close().catch(() => {}); }
     this.onState("idle");

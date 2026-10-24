@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { musicalPosition } from "./solo-record-clock";
+import { FREESTYLE_WORDS, takeWords } from "@/data/freestyleWords";
+
+describe("Solo Recording musical rules", () => {
+  it("shows four count-in beats before the shared start", () => {
+    expect([0, .5, 1, 1.5].map((t) => musicalPosition(t, 2, 120, 16).beat)).toEqual([0, 1, 2, 3]);
+    expect(musicalPosition(2, 2, 120, 16).countingIn).toBe(false);
+  });
+  it.each([8, 16, 32])("ends %i bars exactly on its musical boundary", (bars) => {
+    const duration = bars * 4 * 60 / 90;
+    expect(musicalPosition(2 + duration - .01, 2, 90, bars).ended).toBe(false);
+    expect(musicalPosition(2 + duration, 2, 90, bars)).toMatchObject({ ended: true, bar: bars, elapsed: duration });
+  });
+  it("changes the word group only at the next four-bar downbeat", () => {
+    expect(musicalPosition(7.999, 0, 120, 16).wordGroup).toBe(0);
+    expect(musicalPosition(8, 0, 120, 16)).toMatchObject({ bar: 5, beat: 0, wordGroup: 1 });
+    expect(musicalPosition(16, 0, 120, 16).wordGroup).toBe(2);
+  });
+  it("prepares an Italian word for each four-bar group without adjacent duplicates", () => {
+    const words = takeWords(32, () => 0);
+    expect(words).toHaveLength(8);
+    expect(words.every((w) => FREESTYLE_WORDS.includes(w))).toBe(true);
+    expect(words.every((w, i) => i === 0 || w !== words[i - 1])).toBe(true);
+  });
+});

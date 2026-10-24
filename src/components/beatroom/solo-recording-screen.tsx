@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState } from "react";
+import { Headphones, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { takeWords } from "@/data/freestyleWords";
+import { BEATS } from "./data";
+import { durationLabel } from "./solo-audio";
+import { musicalPosition } from "./solo-record-clock";
+import { useSoloRecord } from "./solo-record-state";
+import { useStore } from "./store";
+import { Avatar, Chip, Modal, Sheet } from "./ui";
+
+export function SoloRecordingScreen() {
+  const s = useStore();
+  const { engine, settings, setTake, error, setError, lifecycle } = useSoloRecord();
+  const beat = BEATS.find((b) => b.id === settings.beatId);
+  const [words, setWords] = useState(() => takeWords(settings.bars));
+  const [position, setPosition] = useState(() => musicalPosition(engine.now, engine.session?.startAt ?? engine.now, beat?.bpm ?? 90, settings.bars));
+  const [confirm, setConfirm] = useState<"discard" | "retake" | null>(null);
+  const [mixOpen, setMixOpen] = useState(false);
+  const [mix, setMix] = useState({ beat: 1, voice: 0, mic: 1 });
+  const finished = useRef(false), starting = useRef(false);
+  const mounted = useRef(true);
+  const finish = () => {
+    if (finished.current || !beat || !engine.session) return;
+    finished.current = true;
+    const p = musicalPosition(engine.now, engine.session.startAt, beat.bpm, settings.bars);
+    engine.stopPlayback(); engine.stopClicks();
+    if (engine.monitorGain) engine.monitorGain.gain.value = 0;
+    setTake({ beatId: beat.id, elapsed: p.elapsed, bars: settings.bars, words, capture: "pending-step-2b" });
+    s.replace({ k: "solo-review" });
+  };
+  const finishRef = useRef(finish); finishRef.current = finish;
+  useEffect(() => {
+    mounted.current = true;
+    if (beat && engine.session) {
+      try { engine.beginTake(beat.bpm, settings); setTake(null); }
+      catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't start."); }
+    }
+    return () => { mounted.current = false; engine.stopPlayback(); engine.stopClicks(); if (engine.monitorGain) engine.monitorGain.gain.value = 0; };
+  }, [engine]); // Settings are frozen for this take.
+  useEffect(() => {
+    if (!beat) return;
+    let frame = 0;
+    const tick = () => {
+      const session = engine.session;
+      if (session && !finished.current) {
+        const next = musicalPosition(engine.now, session.startAt, beat.bpm, settings.bars);
+        setPosition(next);
+        if (next.ended) { finishRef.current(); return; }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [engine, beat, settings.bars]);
+  const restart = async () => {
+    if (starting.current || !beat) return;
+    starting.current = true; setConfirm(null); setError(null);
+    try {
+      await engine.resume();
+      if (!mounted.current) return;
+      engine.beginTake(beat.bpm, settings); setWords(takeWords(settings.bars)); setTake(null); finished.current = false;
+    } catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't restart."); }
+    finally { starting.current = false; }
+  };
+  const changeMix = (key: keyof typeof mix, value: number) => {
+    const next = { ...mix, [key]: value }; setMix(next); engine.setMix(next, settings.headphones);
+  };
+  const producer = beat ? s.real(beat.producer.replace(/^@/, ""))?.profile : null;
+  return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top safe-bottom">
+    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
+      <header className="flex min-h-12 items-center justify-between gap-3">
+        <Button variant="secondary" size="icon" className="h-11 w-11 rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
+        {settings.headphones && <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Headphones className="h-3.5 w-3.5" />Headphones on</span>}
+      </header>
+      <div className="mt-6 text-center">
+        <h1 className="break-words font-display text-2xl font-bold uppercase leading-tight">{beat?.title ?? "Beat unavailable"}</h1>
+        {beat && <div className="mt-3 flex min-w-0 items-center justify-center gap-2"><Avatar name={beat.producer} size={24} photo={producer?.avatar_url ?? null} /><span className="break-all text-sm text-muted-foreground">@{beat.producer.replace(/^@/, "")}</span></div>}
+        <div className="mt-3 flex flex-wrap justify-center gap-2"><Chip>{beat?.bpm} BPM</Chip><Chip>{settings.bars} bars</Chip>{beat?.key && <Chip>{beat.key}</Chip>}</div>
+      </div>
+      <div className="mt-6 flex justify-center"><span role="status" className="flex h-9 items-center gap-2 rounded-full bg-primary/15 px-4 text-xs font-bold text-primary tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{position.countingIn ? "GET READY" : `REC ${durationLabel(position.elapsed)} / ${durationLabel(position.duration)}`}</span></div>
+      <div className="flex flex-1 flex-col items-center justify-center py-6">
+        <div aria-label="Current bar" className="flex min-h-24 items-baseline justify-center gap-3 tabular-nums"><span className="font-display text-7xl font-bold md:text-8xl">{position.countingIn ? position.beat + 1 : position.bar}</span>{!position.countingIn && <span className="text-lg text-muted-foreground">/ {settings.bars} bars</span>}</div>
+        <div aria-label="Musical beats" className="mt-4 flex h-6 items-center gap-3">{[0, 1, 2, 3].map((i) => <span key={i} aria-label={`Beat ${i + 1}${i === position.beat ? ", current" : ""}`} className={`${i === 0 ? "h-4 w-4" : "h-3 w-3"} rounded-full border ${i === position.beat ? "border-primary bg-primary" : i < position.beat ? "border-foreground bg-foreground" : "border-muted-foreground/50"}`} />)}</div>
+        {settings.words && <div className="mt-8 min-h-20 text-center"><p className="text-xs text-muted-foreground">{position.countingIn ? "Word for bars 1–4" : `Word for bars ${position.wordGroup * 4 + 1}–${Math.min(settings.bars, position.wordGroup * 4 + 4)}`}</p><p key={words[position.wordGroup]} className="mt-2 break-words font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position.wordGroup]}</p></div>}
+      </div>
+      {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
+      {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
+      <div aria-label="Waveform area" className="grid h-[100px] shrink-0 grid-rows-2 rounded-lg border border-border bg-surface px-4 text-xs text-muted-foreground"><div className="flex items-center border-b border-border">Beat</div><div className="flex items-center">Your voice</div></div>
+      <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
+        <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full" onClick={() => position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
+        <div className="flex flex-col items-center gap-2"><Button size="icon" aria-label="Stop take" className="h-20 w-20 rounded-full text-primary-foreground" onClick={finish}><Square className="h-7 w-7" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>
+        <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Headphone Mix" className="h-14 w-14 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
+      </footer>
+    </div>
+    {confirm && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopPlayback(); engine.stopClicks(); setTake(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
+    {mixOpen && <Sheet title="Headphone Mix" onClose={() => setMixOpen(false)}><div role="dialog" aria-label="Headphone Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume", max: 1 }, { key: "voice", label: "Hear your voice", max: 1 }, { key: "mic", label: "Mic gain", max: 2 }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider aria-label={row.label} className="h-11" min={0} max={row.max} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}<Button className="h-12 w-full rounded-full" onClick={() => setMixOpen(false)}>Done</Button></div></Sheet>}
+  </section>;
+}
+
+/** Navigation boundary only: no Review player or captured-audio claim in Step 2A. */
+export function SoloReviewPlaceholder() {
+  const s = useStore();
+  const { take, setTake } = useSoloRecord();
+  return <section className="absolute inset-0 z-20 bg-background safe-top safe-bottom"><div className="mx-auto max-w-xl px-6 py-8"><h1 className="font-display text-3xl font-bold">Review</h1><p className="mt-4 text-sm tabular-nums text-muted-foreground">{durationLabel(take?.elapsed ?? 0)} · {take?.bars ?? 0} bars</p><p className="mt-4 text-sm text-muted-foreground">Audio capture and playback will be available in the next steps. This take has not been recorded or saved.</p><Button variant="secondary" className="mt-8 h-12 w-full" onClick={() => { setTake(null); s.pop(); }}>Back to Ready</Button></div></section>;
+}
