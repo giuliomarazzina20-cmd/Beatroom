@@ -1,9 +1,10 @@
 # Beat Room roadmap
 
 ## Producer mobile beat uploads
-- [ ] Extend the existing publication screen to mobile with native file selection/replacement, retained 200 MB limit and normalized MP3/WAV MIME.
-- [ ] Preserve shared storage/permissions and desktop publication; progress, synchronous duplicate guard and retained-data retry.
-- [ ] Verify authenticated selection → publication → playback and regression tests; physical iPhone/Android/PWA file providers need real devices.
+- [x] Extend the existing publication screen to mobile with native file selection/replacement, retained 200 MB limit and normalized MP3/WAV MIME; Producer Home exposes publication for existing beat owners too.
+- [x] Preserve shared storage/permissions and desktop publication; progress, synchronous duplicate guard and retained-data retry. Existing private bucket server limit confirmed at 209715200 bytes; database metadata checks and permissions unchanged.
+- [x] Authenticated Chromium touch at 390px: native file-chooser invocation/replacement, MP3 generic MIME and WAV empty MIME, network-error retry with retained fields, duplicate clicks yielding one insert, publication/reload/Profile/playback verified for both formats. Test rows/files removed. Desktop 1280px form verified; 17 regression tests pass, latest build OK.
+- [ ] Physical Safari iPhone, Chrome Android and installed PWA (including iCloud/on-device providers) — requires real devices; not verified by desktop Chromium emulation.
 
 ## Solo Record — step 2A/4
 - [x] Recording focus layout, published beat metadata, shared-clock counters and four-bar Italian word prompts.
