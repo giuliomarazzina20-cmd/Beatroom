@@ -4,15 +4,12 @@ export const AUDIO_BUCKET = "beat-audio";
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 export const AUDIO_ACCEPT = "audio/wav,audio/x-wav,audio/wave,audio/mpeg,.wav,.mp3";
 
-const WAV_MIME = ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"];
-const MP3_MIME = ["audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg-3"];
-
-/** Returns the canonical MIME + extension, or an error message. Checks extension AND browser MIME. */
+/** Native file providers may report empty/generic/incorrect MIME. Normalize by extension;
+ * storage still enforces its existing server-side MIME, size and access restrictions. */
 export function validateAudio(f: File): { ok: true; mime: string; ext: "wav" | "mp3" } | { ok: false; error: string } {
   const ext = f.name.toLowerCase().split(".").pop();
-  const t = f.type.toLowerCase();
-  if (ext === "wav" && (!t || WAV_MIME.includes(t))) return size(f) ?? { ok: true, mime: "audio/wav", ext: "wav" };
-  if (ext === "mp3" && (!t || MP3_MIME.includes(t))) return size(f) ?? { ok: true, mime: "audio/mpeg", ext: "mp3" };
+  if (ext === "wav") return size(f) ?? { ok: true, mime: "audio/wav", ext: "wav" };
+  if (ext === "mp3") return size(f) ?? { ok: true, mime: "audio/mpeg", ext: "mp3" };
   return { ok: false, error: "Unsupported audio format. Upload a WAV or MP3 file." };
 }
 function size(f: File) {
@@ -26,11 +23,16 @@ export function detectDuration(f: File): Promise<number | null> {
   return new Promise((res) => {
     const url = URL.createObjectURL(f);
     const a = new Audio();
-    const done = (v: number | null) => { URL.revokeObjectURL(url); res(v); };
+    let settled = false;
+    const done = (v: number | null) => {
+      if (settled) return;
+      settled = true; clearTimeout(timeout); a.onloadedmetadata = null; a.onerror = null;
+      a.removeAttribute("src"); a.load(); URL.revokeObjectURL(url); res(v);
+    };
     a.preload = "metadata";
     a.onloadedmetadata = () => done(Number.isFinite(a.duration) && a.duration > 0 ? Math.round(a.duration) : null);
     a.onerror = () => done(null);
-    setTimeout(() => done(null), 8000);
+    const timeout = setTimeout(() => done(null), 8000);
     a.src = url;
   });
 }

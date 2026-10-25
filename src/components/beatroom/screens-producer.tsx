@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Trash2, Pencil } from "lucide-react";
 import { AUDIO_ACCEPT, validateAudio, detectDuration, fmtBytes } from "./audio";
 import { supabase } from "@/integrations/supabase/client";
 import { ago } from "./notifications";
 import { producerByName } from "./data";
-import { Bell, Eye, Upload, Monitor, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
+import { Bell, Eye, Upload, Check, Music2, Radio, ImagePlus, Trophy } from "lucide-react";
 import { BEATS, LIVES, GENRES, genresOf, SAVED_SESSIONS, beatById, beatStats, weekTrend, isDbBeat, kfmt, type Beat } from "./data";
 import { useStore } from "./store";
-import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, useIsDesktop, fileToDataUrl, PlayBtn, Sheet } from "./ui";
+import { Avatar, Cover, Screen, BeatRow, Chip, Logo, beatIdx, fileToDataUrl, PlayBtn, Sheet } from "./ui";
 import { SessionCard } from "./screens-social";
 
 /** Freestyler / Producer switch, only for accounts with both roles */
@@ -158,8 +159,9 @@ const PUB_GENRES = GENRES;
 
 export function PublishScreen() {
   const s = useStore();
-  const desk = useIsDesktop();
   const fileRef = useRef<HTMLInputElement>(null);
+  const publishLock = useRef(false);
+  const selection = useRef(0);
   const [file, setFile] = useState<File | null>(null);
   const [fileInfo, setFileInfo] = useState<{ mime: string; ext: "wav" | "mp3" } | null>(null);
   const [fileErr, setFileErr] = useState<string | null>(null);
@@ -168,33 +170,31 @@ export function PublishScreen() {
   const [f, setF] = useState<BeatForm>(emptyForm());
   const [tried, setTried] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [publishErr, setPublishErr] = useState<string | null>(null);
   const busy = !!stage;
 
-  if (!desk) return (
-    <Screen onBack={s.pop}>
-      <div className="flex flex-col items-center px-8 pb-40 pt-16 text-center">
-        <span className="grid h-20 w-20 place-items-center rounded-full bg-purple/20"><Monitor className="h-9 w-9 text-purple-light" /></span>
-        <h1 className="mt-6 font-display text-3xl font-bold">Publish beats from desktop</h1>
-        <p className="mt-3 text-sm text-muted-foreground">Uploading audio files works best on a computer. Open Beat Room on your desktop to publish a beat.</p>
-        <button onClick={s.pop} className="press mt-8 w-full max-w-xs rounded-full bg-primary py-3.5 font-semibold text-primary-foreground">Got it</button>
-      </div>
-    </Screen>
-  );
-
   const pick = async (x: File) => {
+    if (publishLock.current) return;
+    const version = ++selection.current;
     const v = validateAudio(x);
-    if (!v.ok) { setFile(null); setFileInfo(null); setFileErr(v.error); return; }
-    setFileErr(null); setFile(x); setFileInfo(v); setSecs(null);
+    if (!v.ok) { setFileErr(v.error); return; }
+    setFileErr(null); setPublishErr(null); setFile(x); setFileInfo(v); setSecs(null);
     if (!f.title) setF((o) => ({ ...o, title: x.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60).toUpperCase() }));
-    setSecs(await detectDuration(x));
+    const duration = await detectDuration(x);
+    if (version === selection.current) setSecs(duration);
   };
   const errs = formErrors(f);
   const publish = async () => {
     setTried(true);
-    if (busy || errs.title || errs.bpm || !file || !fileInfo) return;
-    const id = await s.publishBeat({ ...formOut(f), durationSecs: secs ?? 0, file, mime: fileInfo.mime, ext: fileInfo.ext }, (k, p) => setStage({ k, p }));
-    setStage(null);
-    if (id) { setDone(id); s.toast("Beat published"); }
+    if (publishLock.current || errs.title || errs.bpm || !file || !fileInfo) return;
+    publishLock.current = true; setPublishErr(null); setStage({ k: "preparing" });
+    try {
+      const id = await s.publishBeat({ ...formOut(f), durationSecs: secs ?? 0, file, mime: fileInfo.mime, ext: fileInfo.ext }, (k, p) => setStage({ k, p }));
+      if (id) { setDone(id); s.toast("Beat published"); }
+      else setPublishErr("Couldn't upload or publish this beat. Check your connection and try again. Your file and details are still here.");
+    } catch {
+      setPublishErr("Couldn't complete publication. Check your connection and try again. Your file and details are still here.");
+    } finally { publishLock.current = false; setStage(null); }
   };
 
   if (done) {
@@ -221,26 +221,30 @@ export function PublishScreen() {
       <div className="mx-auto grid max-w-5xl gap-8 px-5 pb-40 pt-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <div className="space-y-4">
           <input ref={fileRef} type="file" accept={AUDIO_ACCEPT} className="hidden" onChange={(e) => { const x = e.target.files?.[0]; if (x) void pick(x); e.target.value = ""; }} />
-          <button disabled={busy} onClick={() => fileRef.current?.click()}
+          <div
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const x = e.dataTransfer.files[0]; if (x && !busy) void pick(x); }}
-            className={`press flex w-full flex-col items-center gap-2 rounded-3xl border-2 border-dashed p-6 text-center ${(tried && !file) || fileErr ? "border-primary" : "border-border"} bg-surface hover:bg-surface-2 disabled:opacity-80`}>
+            className={`flex w-full min-w-0 flex-col items-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center ${(tried && !file) || fileErr ? "border-primary" : "border-border"} bg-surface`}>
             <Upload className="h-7 w-7 text-muted-foreground" />
             {file && fileInfo ? <>
-              <p className="max-w-full truncate font-semibold" title={file.name}>{file.name}</p>
+              <p className="max-w-full break-all font-semibold" title={file.name}>{file.name}</p>
               <p className="text-xs text-muted-foreground">{fileInfo.ext.toUpperCase()} · {fmtBytes(file.size)} · {secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "Reading duration…"}</p>
               {stage ? <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-primary transition-all" style={{ width: `${stage.k === "uploading" ? stage.p ?? 0 : stage.k === "processing" ? 100 : 3}%` }} /></div>
-                : <p className="text-xs text-muted-foreground">Click or drop to replace</p>}
-            </> : <><p className="font-semibold">Choose or drop an audio file</p><p className="text-xs text-muted-foreground">WAV or MP3 · up to 200 MB</p></>}
-          </button>
-          {fileErr && <p className="text-sm text-primary">{fileErr}</p>}
-          {stageLabel && <p className="text-center text-sm font-semibold text-purple-light">{stageLabel}</p>}
-          <CoverPicker cover={f.cover} onChange={(c) => setF({ ...f, cover: c })} />
+                : null}
+            </> : null}
+            <Button disabled={busy} onClick={() => fileRef.current?.click()} className="h-12 w-full rounded-full"><Upload />{file ? "Sostituisci file" : "Seleziona file"}</Button>
+            <p className="text-xs text-muted-foreground">WAV or MP3 · up to 200 MB</p>
+            <p className="hidden text-xs text-muted-foreground lg:block">Or drag and drop a file here</p>
+          </div>
+          {fileErr && <p role="alert" className="text-sm text-primary">{fileErr}</p>}
+          {stageLabel && <p role="status" className="text-center text-sm font-semibold text-purple-light">{stageLabel}</p>}
+          <fieldset disabled={busy}><CoverPicker cover={f.cover} onChange={(c) => setF({ ...f, cover: c })} /></fieldset>
         </div>
-        <div className="space-y-4">
+        <fieldset disabled={busy} className="min-w-0 space-y-4">
           <BeatFields f={f} setF={setF} tried={tried} />
           {tried && !file && !fileErr && <p className="text-sm text-primary">Choose a WAV or MP3 file first.</p>}
-          <button disabled={busy} onClick={publish} className="press glow-red w-full rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-60">{stageLabel ?? "Publish beat"}</button>
-        </div>
+          {publishErr && <p role="alert" className="text-sm text-primary">{publishErr}</p>}
+          <Button disabled={busy} onClick={publish} className="glow-red h-14 w-full rounded-full font-display text-lg font-bold">{stageLabel ?? (publishErr ? "Try again" : "Publish beat")}</Button>
+        </fieldset>
       </div>
     </Screen>
   );

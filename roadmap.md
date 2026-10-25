@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Producer mobile beat uploads
+- [ ] Extend the existing publication screen to mobile with native file selection/replacement, retained 200 MB limit and normalized MP3/WAV MIME.
+- [ ] Preserve shared storage/permissions and desktop publication; progress, synchronous duplicate guard and retained-data retry.
+- [ ] Verify authenticated selection → publication → playback and regression tests; physical iPhone/Android/PWA file providers need real devices.
+
 ## Solo Record — step 2A/4
 - [x] Recording focus layout, published beat metadata, shared-clock counters and four-bar Italian word prompts.
 - [x] Discard/retake, stop with retained timing/word state and Review destination placeholder; independent headphone mix controls. No audio file is claimed or created in this phase.
