@@ -86,6 +86,7 @@ export function ProducerHome() {
           </div>
 
           <Section title="Your beats" action={mine.length ? "View all" : undefined} onAction={() => s.goTab("profile")}>
+            {mine.length > 0 && <div className="mb-3 px-5 md:px-8 lg:px-0"><Button onClick={() => s.push({ k: "publish" })} className="h-12 rounded-full"><Upload />Publish beat</Button></div>}
             {mine.length ? <div className="grid grid-cols-1 gap-2 px-4 md:px-8 lg:px-0 xl:grid-cols-2">{mine.slice(0, 4).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
               : <div className="mx-5 rounded-3xl border border-dashed border-border p-6 text-center md:mx-8 lg:mx-0"><Music2 className="mx-auto h-7 w-7 text-muted-foreground" /><p className="mt-2 font-semibold">No beats yet</p><p className="text-sm text-muted-foreground">Tap the Beat Room button to publish your first beat.</p>
                 <button onClick={() => s.push({ k: "publish" })} className="press mt-4 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Publish beat</button></div>}
