@@ -34,4 +34,4 @@
 - Per-call SessionRecordings drafts pass to SessionEnd with stable IDs for upload/upsert/retry — why: independent finalization survives call unmount without holding live resources open.
 - Recap freezes historical participants and media-corroborated beat time; ratings key by session plus recipient — why: retain leavers, reject seek inflation and avoid overwrites.
 - Exports reuse authorized AAC/MP3 or worker MP3; share on prepared-file click — why: originals and iOS activation.
-- Solo Record uses a scoped context/stack, audio-clock rAF and separate monitor gains; global audio yields — why: preserve calls and capture levels.
+- Solo Record uses scoped audio/state, separate monitor gains and yields global audio; its input meter reads the existing mic analyser with screen-scoped throttled rAF, no new connections or React renders — why: preserve calls, capture and shared resources.
