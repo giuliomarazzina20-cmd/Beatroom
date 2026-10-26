@@ -39,7 +39,7 @@ export function SoloInputMeter({ engine }: { engine: SoloAudioEngine }) {
         clip.classList.toggle("text-destructive", clipping);
         clip.classList.toggle("text-muted-foreground", !clipping);
         clip.setAttribute("aria-label", clipping ? "Clip detected" : "No clipping");
-        element.dataset.available = String(available);
+        element.dataset['available'] = String(available);
       }
       frame = requestAnimationFrame(tick);
     };
