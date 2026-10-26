@@ -7,6 +7,7 @@ import { BEATS } from "./data";
 import { durationLabel } from "./solo-audio";
 import { musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
+import { SoloInputMeter } from "./solo-input-meter";
 import { useStore } from "./store";
 import { Avatar, Chip, Modal, Sheet } from "./ui";
 
@@ -88,6 +89,7 @@ export function SoloRecordingScreen() {
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
       <div aria-label="Waveform area" className="grid h-[100px] shrink-0 grid-rows-2 rounded-lg border border-border bg-surface px-4 text-xs text-muted-foreground"><div className="flex items-center border-b border-border">Beat</div><div className="flex items-center">Your voice</div></div>
+      <SoloInputMeter engine={engine} />
       <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full" onClick={() => position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
         <div className="flex flex-col items-center gap-2"><Button size="icon" aria-label="Stop take" className="h-20 w-20 rounded-full text-primary-foreground" onClick={finish}><Square className="h-7 w-7" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>

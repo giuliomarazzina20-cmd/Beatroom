@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Solo Recording — real microphone meter (Prompt 01)
+- [ ] Add Input/24 segments/RMS dBFS/2-second Clip using only the existing microphone analyser, with explicit unavailable state and screen-scoped updates.
+- [ ] Verify signal/clip rules, synthetic microphone versus silence/beat isolation, screen cleanup, unchanged controls and mobile readability.
+- [ ] Physical voice/headphone/iPhone verification — requires real devices.
+
 ## Producer mobile beat uploads
 - [x] Extend the existing publication screen to mobile with native file selection/replacement, retained 200 MB limit and normalized MP3/WAV MIME; Producer Home exposes publication for existing beat owners too.
 - [x] Preserve shared storage/permissions and desktop publication; progress, synchronous duplicate guard and retained-data retry. Existing private bucket server limit confirmed at 209715200 bytes; database metadata checks and permissions unchanged.
