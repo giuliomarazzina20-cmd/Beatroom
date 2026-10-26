@@ -1,8 +1,8 @@
 # Beat Room roadmap
 
 ## Solo Recording — real microphone meter (Prompt 01)
-- [ ] Add Input/24 segments/RMS dBFS/2-second Clip using only the existing microphone analyser, with explicit unavailable state and screen-scoped updates.
-- [ ] Verify signal/clip rules, synthetic microphone versus silence/beat isolation, screen cleanup, unchanged controls and mobile readability.
+- [x] Add Input/24 segments/RMS dBFS/2-second Clip using only the existing microphone analyser, with explicit unavailable state and screen-scoped 30 Hz DOM updates; peak threshold 0.98 (~−0.18 dBFS), no new audio connections or capture.
+- [x] 19 automated tests pass; latest build OK. Authenticated Chromium with controlled synthetic mic: −29 dBFS/12 segments, silence −60/0 while published beat plays, Clip retained then cleared after two seconds, unavailable track state, Mix/Retake/Stop/discard and repeated entry verified. One shared context, one microphone request, two existing analysers retained. Screen rAF cancellation checked in code; screenshots readable at 320/402/1280px. No outstanding failed checks.
 - [ ] Physical voice/headphone/iPhone verification — requires real devices.
 
 ## Producer mobile beat uploads
