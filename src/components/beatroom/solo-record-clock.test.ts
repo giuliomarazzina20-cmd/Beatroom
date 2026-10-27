@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { musicalPosition } from "./solo-record-clock";
+import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { FREESTYLE_WORDS, takeWords } from "@/data/freestyleWords";
 
 describe("Solo Recording musical rules", () => {
@@ -22,5 +22,24 @@ describe("Solo Recording musical rules", () => {
     expect(words).toHaveLength(8);
     expect(words.every((w) => FREESTYLE_WORDS.includes(w))).toBe(true);
     expect(words.every((w, i) => i === 0 || w !== words[i - 1])).toBe(true);
+  });
+  it("recovers after missing frames directly from the clock with no accumulated drift", () => {
+    expect(musicalPosition(2, 2, 120, 32)).toMatchObject({ bar: 1, beat: 0, elapsed: 0 });
+    expect(musicalPosition(21.25, 2, 120, 32)).toMatchObject({ bar: 10, beat: 2, elapsed: 19.25, wordGroup: 2 });
+  });
+  it("counts 16 musical seconds for 8 bars at 120 BPM, excluding count-in", () => {
+    expect(musicalPosition(1.5, 2, 120, 8)).toMatchObject({ elapsed: 0, countingIn: true, duration: 16 });
+    expect(musicalPosition(18, 2, 120, 8)).toMatchObject({ elapsed: 16, duration: 16, ended: true, bar: 8, beat: 3 });
+  });
+  it.each([8, 16, 32])("keeps all %i bars and beat indicators bounded, including well after the end", (bars) => {
+    for (let i = 0; i < bars * 4; i++) expect(musicalPosition(2 + i * .5, 2, 120, bars)).toMatchObject({ bar: Math.floor(i / 4) + 1, beat: i % 4 });
+    expect(musicalPosition(1000, 2, 120, bars)).toMatchObject({ bar: bars, beat: 3, elapsed: bars * 2, ended: true });
+  });
+  it("has no phantom count-in indicator during the technical lead when clicks are disabled", () => {
+    expect(musicalPosition(10, 10.15, 120, 8, null)).toMatchObject({ beat: -1, elapsed: 0, countingIn: true });
+    expect(musicalPosition(10.15, 10.15, 120, 8, null)).toMatchObject({ beat: 0, bar: 1, elapsed: 0, countingIn: false });
+  });
+  it("does not round REC elapsed forward ahead of the audio clock", () => {
+    expect(elapsedLabel(.99)).toBe("00:00"); expect(elapsedLabel(15.99)).toBe("00:15"); expect(elapsedLabel(16)).toBe("00:16");
   });
 });
