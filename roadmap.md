@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Solo Recording — unified musical timeline (Prompt 02)
+- [ ] Schedule beat and optional four-click count-in from one shared AudioContext timeline; expose BPM/start/duration/end and derive bounded bars, beat indicators, REC elapsed and stable words from it.
+- [ ] Verify scheduling, cancellation/Retake, delayed-frame recovery and meter/Stop/Mix regressions with automated tests and authenticated browser checks.
+- [ ] Physical listening, voice synchronization and iPhone checks — requires real devices; solo file capture is still deferred by the existing phased implementation.
+
 ## Solo Recording — real microphone meter (Prompt 01)
 - [x] Add Input/24 segments/RMS dBFS/2-second Clip using only the existing microphone analyser, with explicit unavailable state and screen-scoped 30 Hz DOM updates; peak threshold 0.98 (~−0.18 dBFS), no new audio connections or capture.
 - [x] 19 automated tests pass; latest build OK. Authenticated Chromium with controlled synthetic mic: −29 dBFS/12 segments, silence −60/0 while published beat plays, Clip retained then cleared after two seconds, unavailable track state, Mix/Retake/Stop/discard and repeated entry verified. One shared context, one microphone request, two existing analysers retained. Screen rAF cancellation checked in code; screenshots readable at 320/402/1280px. No outstanding failed checks.
