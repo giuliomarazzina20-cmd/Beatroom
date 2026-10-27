@@ -1,8 +1,8 @@
 # Beat Room roadmap
 
 ## Solo Recording — unified musical timeline (Prompt 02)
-- [ ] Schedule beat and optional four-click count-in from one shared AudioContext timeline; expose BPM/start/duration/end and derive bounded bars, beat indicators, REC elapsed and stable words from it.
-- [ ] Verify scheduling, cancellation/Retake, delayed-frame recovery and meter/Stop/Mix regressions with automated tests and authenticated browser checks.
+- [x] Schedule beat and optional four-click count-in from one shared AudioContext timeline; engine.session exposes BPM/bars/count-in/start/duration/end and unknown capture start. Ready schedules once after preparation; bounded bars, beat indicators, floor-based REC elapsed and stable words follow the shared clock. Effect replay does not cancel a valid scheduled take; real exit does.
+- [x] 31 automated tests pass: four scheduled clicks/first higher/downbeat, no-click start, 120 BPM/8 bars = 16 seconds, 8/16/32-bar bounds, four-bar word changes, stalled-frame recovery, cancellation, failure rollback, suspended-context rejection, retained calibration/unknown capture timing and existing meter/Mix rules. Authenticated Chromium with published 90 BPM beat: instrumented real Web Audio scheduling, two count-in Retakes and discard, disabled count-in, 1.7-second graphical stall, Mix adjustment, meter presence, manual Stop/Ready and automatic 8-bar end pass; no page errors and latest build OK. Screenshots inspected. Browser mic was synthetic; no real listening or recorded-file claim.
 - [ ] Physical listening, voice synchronization and iPhone checks — requires real devices; solo file capture is still deferred by the existing phased implementation.
 
 ## Solo Recording — real microphone meter (Prompt 01)
