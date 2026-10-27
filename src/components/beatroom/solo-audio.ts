@@ -57,6 +57,7 @@ function bounded<T>(promise: Promise<T>, message: string, ms = 15000): Promise<T
   return Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })]).finally(() => clearTimeout(timer));
 }
 export type SoloLifecycle = "idle" | "running" | "suspended" | "closed";
+export type SoloTimeline = { startAt: number; bpm: number; bars: 8 | 16 | 32; duration: number; endAt: number; countInAt: number | null; calibrationMs: number | null; captureStartedAt: number | null; peaks: number[] };
 /** Scoped to solo Record only: never taps or reuses the live-call context. */
 export class SoloAudioEngine {
   context: AudioContext | null = null;
@@ -78,7 +79,7 @@ export class SoloAudioEngine {
   private generation = 0;
   private micJob: Promise<void> | null = null;
   private micHeadphones: boolean | null = null;
-  session: { startAt: number; duration: number; calibrationMs: number; peaks: number[] } | null = null;
+  session: SoloTimeline | null = null;
 
   /** Must be called synchronously in a click handler before fetching/permissions. */
   async resume() {
@@ -157,21 +158,28 @@ export class SoloAudioEngine {
   prepare(bpm: number, settings: SoloSettings) {
     const duration = recordingDuration(settings.bars, bpm);
     if (!this.context || !this.buffer || duration === null) throw new Error("Choose a beat with a valid BPM.");
-    // Future Recording uses this clock; step 1 deliberately does not start MediaRecorder.
-    this.session = { startAt: this.now + .15 + (settings.countIn ? 4 * 60 / bpm : 0), duration, calibrationMs: settings.calibrationMs ?? 0, peaks: computeBeatPeaks(this.buffer, bpm, settings.bars * 4) };
+    if (this.context.state !== "running") throw new Error("Audio is paused. Tap Try again to resume.");
+    // Prepare expensive work before choosing a scheduling origin. Capture is not implemented yet.
+    const peaks = computeBeatPeaks(this.buffer, bpm, settings.bars * 4);
+    const origin = this.now + .15;
+    const startAt = origin + (settings.countIn ? 4 * 60 / bpm : 0);
+    this.session = { startAt, bpm, bars: settings.bars, duration, endAt: startAt + duration, countInAt: settings.countIn ? origin : null, calibrationMs: settings.calibrationMs, captureStartedAt: null, peaks };
     return this.session;
   }
   /** Step 2A schedules listening only. Media capture is deliberately deferred. */
   beginTake(bpm: number, settings: SoloSettings) {
-    this.stopPlayback(); this.stopClicks();
-    const session = this.prepare(bpm, settings);
-    if (settings.countIn) {
-      const clicks = this.metronome(bpm, 4);
-      session.startAt = (clicks[0] ?? this.now + .5) + 4 * 60 / bpm;
+    this.stopTake();
+    try {
+      const session = this.prepare(bpm, settings);
+      if (session.countInAt !== null) this.metronome(session.bpm, 4, session.countInAt);
+      this.playAt(session.startAt, session.duration);
+      return session;
+    } catch (error) {
+      this.stopTake();
+      throw error;
     }
-    this.playAt(session.startAt, session.duration);
-    return session;
   }
+  stopTake() { this.stopPlayback(); this.stopClicks(); this.session = null; }
   setMix(mix: { beat: number; voice: number; mic: number }, headphones: boolean) {
     const c = this.context; if (!c) return;
     const set = (node: GainNode | null, value: number, max: number) => node?.gain.setTargetAtTime(Math.max(0, Math.min(max, value)), c.currentTime, .02);
@@ -185,10 +193,10 @@ export class SoloAudioEngine {
     source.start(Math.max(c.currentTime, startAt), offset); source.stop(Math.max(c.currentTime, startAt) + duration); this.source = source;
     source.onended = () => { source.disconnect(); if (this.source === source) this.source = null; };
   }
-  metronome(bpm: number, count = 8) {
+  metronome(bpm: number, count = 8, startAt = this.now + .5) {
     const c = this.context; if (!c || !validTempo(bpm)) throw new Error("Audio is not ready.");
     this.stopClicks();
-    const times = Array.from({ length: count }, (_, i) => c.currentTime + .5 + i * 60 / bpm);
+    const times = Array.from({ length: count }, (_, i) => startAt + i * 60 / bpm);
     times.forEach((at, i) => {
       const oscillator = c.createOscillator(), gain = c.createGain(); oscillator.frequency.value = i % 4 === 0 ? 1200 : 850;
       gain.gain.setValueAtTime(.12, at); gain.gain.exponentialRampToValueAtTime(.001, at + .06);
