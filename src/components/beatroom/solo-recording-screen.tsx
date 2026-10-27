@@ -40,7 +40,16 @@ export function SoloRecordingScreen() {
   useEffect(() => {
     mounted.current = true;
     setTake(null);
-    return () => { mounted.current = false; engine.stopTake(); if (engine.monitorGain) engine.monitorGain.gain.value = 0; };
+    return () => {
+      mounted.current = false;
+      const session = engine.session;
+      // Effect replay reconnects synchronously; only a real exit cancels scheduled audio.
+      queueMicrotask(() => {
+        if (mounted.current || engine.session !== session) return;
+        engine.stopTake();
+        if (engine.monitorGain) engine.monitorGain.gain.value = 0;
+      });
+    };
   }, [engine]); // Settings are frozen for this take.
   useEffect(() => {
     if (!beat) return;
