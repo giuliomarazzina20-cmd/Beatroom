@@ -1,5 +1,10 @@
 # Beat Room roadmap
 
+## Solo Recording — unified musical timeline (Prompt 02)
+- [x] Schedule beat and optional four-click count-in from one shared AudioContext timeline; engine.session exposes BPM/bars/count-in/start/duration/end and unknown capture start. Ready schedules once after preparation; bounded bars, beat indicators, floor-based REC elapsed and stable words follow the shared clock. Effect replay does not cancel a valid scheduled take; real exit does.
+- [x] 31 automated tests pass: four scheduled clicks/first higher/downbeat, no-click start, 120 BPM/8 bars = 16 seconds, 8/16/32-bar bounds, four-bar word changes, stalled-frame recovery, cancellation, failure rollback, suspended-context rejection, retained calibration/unknown capture timing and existing meter/Mix rules. Authenticated Chromium with published 90 BPM beat: instrumented real Web Audio scheduling, two count-in Retakes and discard, disabled count-in, 1.7-second graphical stall, Mix adjustment, meter presence, manual Stop/Ready and automatic 8-bar end pass; no page errors and latest build OK. Screenshots inspected. Browser mic was synthetic; no real listening or recorded-file claim.
+- [ ] Physical listening, voice synchronization and iPhone checks — requires real devices; solo file capture is still deferred by the existing phased implementation.
+
 ## Solo Recording — real microphone meter (Prompt 01)
 - [x] Add Input/24 segments/RMS dBFS/2-second Clip using only the existing microphone analyser, with explicit unavailable state and screen-scoped 30 Hz DOM updates; peak threshold 0.98 (~−0.18 dBFS), no new audio connections or capture.
 - [x] 19 automated tests pass; latest build OK. Authenticated Chromium with controlled synthetic mic: −29 dBFS/12 segments, silence −60/0 while published beat plays, Clip retained then cleared after two seconds, unavailable track state, Mix/Retake/Stop/discard and repeated entry verified. One shared context, one microphone request, two existing analysers retained. Screen rAF cancellation checked in code; screenshots readable at 320/402/1280px. No outstanding failed checks.

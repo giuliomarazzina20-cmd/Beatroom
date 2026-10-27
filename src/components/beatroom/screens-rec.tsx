@@ -110,8 +110,10 @@ export function RecScreen({ active = true }: { active?: boolean }) {
       previewJob.current++; engine.stopPlayback(); engine.stopClicks();
       await engine.resume(); await engine.enableMic(settings.headphones); await engine.loadBeat(beat);
       if (!mounted.current || !activeRef.current) return;
-      engine.prepare(beat.bpm, settings); s.push({ k: "solo-recording" });
-    } catch (e) { if (activeRef.current) setError(errorText(e)); }
+      await engine.resume();
+      if (!mounted.current || !activeRef.current) return;
+      engine.beginTake(beat.bpm, settings); s.push({ k: "solo-recording" });
+    } catch (e) { engine.stopTake(); if (activeRef.current) setError(errorText(e)); }
     finally { starting.current = false; if (mounted.current) setBusy(false); }
   };
   const selectBeat = (b: Beat) => { engine.stopPlayback(); update({ beatId: b.id }); setError(null); setPicker(false); };

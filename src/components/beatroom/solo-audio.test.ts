@@ -51,12 +51,73 @@ describe("Solo Ready rules", () => {
   });
   it("anchors take playback after all four scheduled count-in clicks", () => {
     const engine = new SoloAudioEngine();
-    engine.context = { currentTime: 10 } as AudioContext;
+    engine.context = { currentTime: 10, state: "running" } as AudioContext;
     engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
-    vi.spyOn(engine, "metronome").mockReturnValue([10.5, 11, 11.5, 12]);
+    const metronome = vi.spyOn(engine, "metronome").mockReturnValue([10.15, 10.65, 11.15, 11.65]);
     const play = vi.spyOn(engine, "playAt").mockImplementation(() => {});
     const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8 });
-    expect(session.startAt).toBe(12.5);
-    expect(play).toHaveBeenCalledWith(12.5, 16);
+    expect(metronome).toHaveBeenCalledWith(120, 4, 10.15);
+    expect(session).toMatchObject({ startAt: 12.15, bpm: 120, bars: 8, duration: 16, endAt: 28.15, countInAt: 10.15, captureStartedAt: null, calibrationMs: null });
+    expect(play).toHaveBeenCalledWith(12.15, 16);
+  });
+});
+
+function scheduledEngine() {
+  const engine = new SoloAudioEngine();
+  const oscillators: { frequency: { value: number }; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+  const sources: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+  const context = { currentTime: 10, state: "running", destination: {},
+    createOscillator: () => { const node = { frequency: { value: 0 }, start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }; oscillators.push(node); return node; },
+    createGain: () => ({ gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() }),
+    createBufferSource: () => { const node = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }; sources.push(node); return node; },
+  };
+  engine.context = context as unknown as AudioContext;
+  engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
+  engine.beatGain = {} as GainNode;
+  return { engine, context, oscillators, sources };
+}
+describe("Solo scheduled audio timeline", () => {
+  it("schedules exactly four clicks, higher first tone and beat on the following downbeat", () => {
+    const { engine, oscillators, sources } = scheduledEngine();
+    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8 });
+    expect(oscillators).toHaveLength(4);
+    expect(oscillators.map((o) => o.frequency.value)).toEqual([1200, 850, 850, 850]);
+    expect(oscillators.map((o) => o.start.mock.calls[0]?.[0])).toEqual([10.15, 10.65, 11.15, 11.65]);
+    expect(sources[0]?.start).toHaveBeenCalledWith(session.startAt, 0);
+    expect(session.startAt).toBe(10.15 + 4 * .5);
+    expect(sources[0]?.stop).toHaveBeenCalledWith(session.endAt);
+  });
+  it("skips clicks entirely when disabled and retains separate unknown capture timing", () => {
+    const { engine, oscillators, sources } = scheduledEngine();
+    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8, countIn: false, calibrationMs: 80 });
+    expect(oscillators).toHaveLength(0);
+    expect(session).toMatchObject({ startAt: 10.15, endAt: 26.15, duration: 16, countInAt: null, captureStartedAt: null, calibrationMs: 80 });
+    expect(sources[0]?.start).toHaveBeenCalledWith(10.15, 0);
+  });
+  it("rejects a suspended context without scheduling or retaining a take", () => {
+    const { engine, context, oscillators, sources } = scheduledEngine();
+    context.state = "suspended";
+    expect(() => engine.beginTake(120, SOLO_DEFAULTS)).toThrow("Audio is paused");
+    expect(engine.session).toBeNull(); expect(oscillators).toHaveLength(0); expect(sources).toHaveLength(0);
+  });
+  it("cancels all pending click and beat starts before a new take, then clears on stop", () => {
+    const { engine, context, oscillators, sources } = scheduledEngine();
+    const first = engine.beginTake(120, SOLO_DEFAULTS);
+    context.currentTime = 10.2;
+    const second = engine.beginTake(120, SOLO_DEFAULTS);
+    expect(second.startAt).toBeGreaterThan(first.startAt);
+    for (const click of oscillators.slice(0, 4)) expect(click.stop).toHaveBeenLastCalledWith();
+    expect(sources[0]?.stop).toHaveBeenLastCalledWith();
+    expect(sources[0]?.disconnect).toHaveBeenCalled();
+    engine.stopTake();
+    for (const click of oscillators.slice(4)) expect(click.stop).toHaveBeenLastCalledWith();
+    expect(sources[1]?.stop).toHaveBeenLastCalledWith(); expect(engine.session).toBeNull();
+  });
+  it("rolls back clicks and session if beat scheduling fails", () => {
+    const { engine, oscillators } = scheduledEngine();
+    vi.spyOn(engine, "playAt").mockImplementation(() => { throw new Error("failed"); });
+    expect(() => engine.beginTake(120, SOLO_DEFAULTS)).toThrow("failed");
+    expect(engine.session).toBeNull();
+    for (const click of oscillators) expect(click.stop).toHaveBeenLastCalledWith();
   });
 });
