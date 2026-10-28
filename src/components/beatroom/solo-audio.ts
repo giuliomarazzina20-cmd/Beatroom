@@ -56,6 +56,12 @@ function bounded<T>(promise: Promise<T>, message: string, ms = 15000): Promise<T
   let timer: ReturnType<typeof setTimeout>;
   return Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })]).finally(() => clearTimeout(timer));
 }
+const VOICE_TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+/** Real supported container only; "" lets the browser choose and the recorder reports the actual type. */
+export function pickVoiceMime(supported: (m: string) => boolean = (m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) {
+  return VOICE_TYPES.find((m) => supported(m)) ?? "";
+}
+export type SoloCaptureResult = { blob: Blob; mime: string; fileDuration: number; captureStartedAt: number | null; stoppedAt: number };
 export type SoloLifecycle = "idle" | "running" | "suspended" | "closed";
 export type SoloTimeline = { startAt: number; bpm: number; bars: 8 | 16 | 32; duration: number; endAt: number; countInAt: number | null; calibrationMs: number | null; captureStartedAt: number | null; peaks: number[] };
 /** Scoped to solo Record only: never taps or reuses the live-call context. */
@@ -68,7 +74,8 @@ export class SoloAudioEngine {
   beatGain: GainNode | null = null;
   beatMonitorGain: GainNode | null = null;
   beatAnalyser: AnalyserNode | null = null;
-  recordingBus: MediaStreamAudioDestinationNode | null = null;
+  /** Voice-only capture bus: fed solely by micGain (record gain), never beat or clicks. */
+  voiceBus: MediaStreamAudioDestinationNode | null = null;
   buffer: AudioBuffer | null = null;
   bufferId: string | null = null;
   onState: (state: SoloLifecycle) => void = () => {};
@@ -80,6 +87,7 @@ export class SoloAudioEngine {
   private micJob: Promise<void> | null = null;
   private micHeadphones: boolean | null = null;
   session: SoloTimeline | null = null;
+  private capture: { recorder: MediaRecorder; mime: string; startedAt: number | null; done: Promise<Blob> } | null = null;
 
   /** Must be called synchronously in a click handler before fetching/permissions. */
   async resume() {
@@ -88,12 +96,11 @@ export class SoloAudioEngine {
       if (!Ctor) throw new Error("This browser doesn't support recording audio. Try Safari or Chrome.");
       this.context = new Ctor({ latencyHint: "interactive" });
       const c = this.context;
-      this.recordingBus = c.createMediaStreamDestination();
+      this.voiceBus = c.createMediaStreamDestination();
       this.beatGain = c.createGain(); this.beatGain.gain.value = .7;
       this.beatAnalyser = this.analyser(c);
       this.beatMonitorGain = c.createGain(); this.beatMonitorGain.gain.value = 1;
       this.beatGain.connect(this.beatAnalyser); this.beatAnalyser.connect(this.beatMonitorGain); this.beatMonitorGain.connect(c.destination);
-      this.beatGain.connect(this.recordingBus);
       c.onstatechange = () => this.onState(c.state === "running" ? "running" : c.state === "closed" ? "closed" : "suspended");
     }
     const context = this.context;
@@ -122,7 +129,7 @@ export class SoloAudioEngine {
         this.micAnalyser = this.analyser(c); this.monitorGain = c.createGain(); this.monitorGain.gain.value = 0;
         this.micSource.connect(this.micGain); this.micGain.connect(this.micAnalyser);
         this.micSource.connect(this.monitorGain); this.monitorGain.connect(c.destination);
-        if (this.recordingBus) this.micGain.connect(this.recordingBus);
+        if (this.voiceBus) this.micGain.connect(this.voiceBus);
         stream.getTracks().forEach((t) => { t.onended = () => { this.clearMic(); this.onDisconnect(); }; });
       } catch (e) { expired = true; throw e; }
       finally { this.micJob = null; }
@@ -167,9 +174,11 @@ export class SoloAudioEngine {
     return this.session;
   }
   /** Step 2A schedules listening only. Media capture is deliberately deferred. */
-  beginTake(bpm: number, settings: SoloSettings) {
+  beginTake(bpm: number, settings: SoloSettings, capture = false) {
     this.stopTake();
     try {
+      // Recorder starts before the scheduling origin so the voice attack is never lost (preroll).
+      if (capture) this.startCapture();
       const session = this.prepare(bpm, settings);
       if (session.countInAt !== null) this.metronome(session.bpm, 4, session.countInAt);
       this.playAt(session.startAt, session.duration);
@@ -179,7 +188,52 @@ export class SoloAudioEngine {
       throw error;
     }
   }
-  stopTake() { this.stopPlayback(); this.stopClicks(); this.session = null; }
+  stopTake() { this.stopPlayback(); this.stopClicks(); this.cancelCapture(); this.session = null; }
+  get capturing() { return !!this.capture; }
+  private startCapture() {
+    if (typeof MediaRecorder === "undefined") throw new Error("Recording isn't supported in this browser. Try Safari or Chrome.");
+    if (!this.voiceBus || !this.mic?.active || !this.micGain) throw new Error("Your microphone isn't connected. Go back and test your microphone.");
+    const mime = pickVoiceMime();
+    let recorder: MediaRecorder;
+    try { recorder = new MediaRecorder(this.voiceBus.stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : undefined); }
+    catch { throw new Error("Recording couldn't start on this device. Try again."); }
+    const chunks: Blob[] = [];
+    const cap = { recorder, mime: recorder.mimeType || mime, startedAt: null as number | null, done: null as unknown as Promise<Blob> };
+    cap.done = new Promise<Blob>((resolve, reject) => {
+      recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+      recorder.onstop = () => resolve(new Blob(chunks, { type: cap.mime || chunks[0]?.type || "" }));
+      recorder.onerror = () => reject(new Error("Recording failed. Try again."));
+    });
+    cap.done.catch(() => {});
+    // Event time is an estimate of the first sample, never treated as exact.
+    recorder.onstart = () => { if (this.capture === cap) cap.startedAt = this.now; };
+    try { recorder.start(1000); } catch { throw new Error("Recording couldn't start on this device. Try again."); }
+    this.capture = cap;
+  }
+  private cancelCapture() {
+    const cap = this.capture; this.capture = null;
+    if (cap && cap.recorder.state !== "inactive") { try { cap.recorder.stop(); } catch { /* already stopped */ } }
+  }
+  /** Single finalization path: stops beat/clicks, waits for the last chunk, verifies decodable non-empty audio. */
+  async finishCapture(): Promise<SoloCaptureResult> {
+    const cap = this.capture; this.capture = null;
+    const stoppedAt = this.now;
+    this.stopPlayback(); this.stopClicks(); this.session = null;
+    if (!cap) throw new Error("No audio was captured for this take.");
+    if (cap.recorder.state !== "inactive") cap.recorder.stop();
+    const blob = await bounded(cap.done, "Finishing the take took too long. Try again.", 10000);
+    const result = { blob, mime: blob.type || cap.mime, fileDuration: 0, captureStartedAt: cap.startedAt, stoppedAt };
+    if (!blob.size) throw Object.assign(new Error("No audio was captured. Check your microphone and try again."), { result });
+    const c = this.context; if (!c) throw Object.assign(new Error("Audio closed before the take was ready."), { result });
+    try {
+      const decoded = await bounded(c.decodeAudioData(await blob.arrayBuffer()), "The take couldn't be checked. Try again.", 10000);
+      if (!decoded.duration) throw new Error("empty");
+      result.fileDuration = decoded.duration;
+    } catch { throw Object.assign(new Error("The recorded audio couldn't be decoded. Try again."), { result }); }
+    return result;
+  }
+  /** Releases only the microphone; AudioContext and decoded beat stay for future Review playback. */
+  releaseMic() { this.clearMic(); }
   setMix(mix: { beat: number; voice: number; mic: number }, headphones: boolean) {
     const c = this.context; if (!c) return;
     const set = (node: GainNode | null, value: number, max: number) => node?.gain.setTargetAtTime(Math.max(0, Math.min(max, value)), c.currentTime, .02);
@@ -213,8 +267,8 @@ export class SoloAudioEngine {
     this.micSource = null; this.micGain = null; this.micAnalyser = null; this.monitorGain = null;
   }
   dispose() {
-    this.generation++; this.stopPlayback(); this.stopClicks(); this.clearMic(); this.session = null;
-    this.beatGain?.disconnect(); this.beatAnalyser?.disconnect(); this.beatMonitorGain?.disconnect(); this.recordingBus?.disconnect();
+    this.generation++; this.cancelCapture(); this.stopPlayback(); this.stopClicks(); this.clearMic(); this.session = null;
+    this.beatGain?.disconnect(); this.beatAnalyser?.disconnect(); this.beatMonitorGain?.disconnect(); this.voiceBus?.disconnect(); this.voiceBus = null;
     const c = this.context; this.context = null; this.buffer = null; this.bufferId = null;
     if (c) { c.onstatechange = null; void c.close().catch(() => {}); }
     this.onState("idle");
