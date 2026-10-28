@@ -112,3 +112,7 @@
 - [x] Step 3: beat loudness (desktop/Android chain; iPhone native)
 - [x] Step 4: lock-screen artwork/metadata (Media Session)
 - [x] Step 5: next/previous queue (in-app + lock screen)
+
+## Solo Record Prompt 03
+- [x] Real voice-only capture, single finalization, Review status
+- [ ] Real voice/headphones and iPhone check (needs user device)
