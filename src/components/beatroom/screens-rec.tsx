@@ -112,7 +112,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
       if (!mounted.current || !activeRef.current) return;
       await engine.resume();
       if (!mounted.current || !activeRef.current) return;
-      engine.beginTake(beat.bpm, settings); s.push({ k: "solo-recording" });
+      engine.beginTake(beat.bpm, settings, true); s.push({ k: "solo-recording" });
     } catch (e) { engine.stopTake(); if (activeRef.current) setError(errorText(e)); }
     finally { starting.current = false; if (mounted.current) setBusy(false); }
   };

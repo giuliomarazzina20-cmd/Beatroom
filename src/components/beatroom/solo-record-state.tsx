@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { readSoloSettings, SOLO_DEFAULTS, SoloAudioEngine, type SoloLifecycle, type SoloSettings } from "./solo-audio";
 
-export type SoloTake = { beatId: string; elapsed: number; bars: number; words: string[]; capture: "pending-step-2b" };
+import type { SoloTake } from "./solo-take";
+export type { SoloTake };
 type SoloState = { engine: SoloAudioEngine; settings: SoloSettings; update: (v: Partial<SoloSettings>) => void; lifecycle: SoloLifecycle; error: string | null; setError: (v: string | null) => void; take: SoloTake | null; setTake: (v: SoloTake | null) => void };
 const Context = createContext<SoloState | null>(null);
 export function SoloRecordProvider({ uid, active, children }: { uid: string | null; active: boolean; children: ReactNode }) {
