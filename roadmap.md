@@ -120,3 +120,9 @@
 ## Solo Record Prompt 04
 - [x] Real Review: voice+beat on one clock, play/pause/seek/end, Retake/Discard, mic released
 - [ ] Real voice/headphones and iPhone Safari check (needs user device)
+
+## Solo Record Prompt 06
+- [x] Review edits (trim, voice timing, voice/beat volume) shared by playback and offline MP3 export
+- [x] Save (private library row) / Post (confirm sheet, public) with version reuse, retry, no duplicates
+- [ ] Waveform in Review (never built in earlier steps)
+- [ ] Real iPhone/Android check (needs user device)

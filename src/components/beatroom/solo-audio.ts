@@ -233,7 +233,7 @@ export class SoloAudioEngine {
     return result;
   }
   private review: { takeId: string; voice: AudioBuffer } | null = null;
-  private reviewNodes: { sources: AudioBufferSourceNode[]; gain: GainNode } | null = null;
+  private reviewNodes: { sources: AudioBufferSourceNode[]; gain: GainNode; beatGain: GainNode } | null = null;
   /** Decodes the take's voice once per take; the beat buffer is reused from recording. */
   async prepareReview(takeId: string, blob: Blob, beat: Beat) {
     if (!this.context || this.context.state === "closed") await this.resume();
@@ -247,14 +247,15 @@ export class SoloAudioEngine {
     return { voiceDuration: this.review.voice.duration, beatDuration: this.buffer!.duration };
   }
   /** One clock for both sources: schedules voice and beat on the same AudioContext start time. Returns timeline origin. */
-  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }) {
+  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }, gains: { voice: number; beat: number } = { voice: .9, beat: .7 }) {
     const c = this.context; const r = this.review;
-    if (!c || !r || r.takeId !== takeId || !this.buffer || !this.beatGain) throw new Error("The take isn't ready yet.");
+    if (!c || !r || r.takeId !== takeId || !this.buffer) throw new Error("The take isn't ready yet.");
     this.stopReview(); this.stopPlayback(); this.stopClicks();
-    if (this.beatMonitorGain) { this.beatMonitorGain.gain.cancelScheduledValues(c.currentTime); this.beatMonitorGain.gain.value = 1; }
     const when = c.currentTime + .06, end = when + plan.remaining;
-    const gain = c.createGain(); gain.gain.value = .9; gain.connect(c.destination);
-    const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(this.beatGain);
+    // Same fixed gain stages as the export render (solo-export.ts): no other processing.
+    const gain = c.createGain(); gain.gain.value = gains.voice; gain.connect(c.destination);
+    const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(c.destination);
+    const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(beatGain);
     beat.start(when, plan.beatOffset); beat.stop(end);
     const sources = [beat];
     const voiceAt = when + plan.voiceDelay;
@@ -262,12 +263,20 @@ export class SoloAudioEngine {
       const voice = c.createBufferSource(); voice.buffer = r.voice; voice.connect(gain);
       voice.start(voiceAt, plan.voiceOffset, end - voiceAt); sources.push(voice);
     }
-    this.reviewNodes = { sources, gain };
+    this.reviewNodes = { sources, gain, beatGain };
     return when - plan.from;
   }
+  /** Live volume change during Review playback. */
+  setReviewGains(gains: { voice: number; beat: number }) {
+    const n = this.reviewNodes; const c = this.context; if (!n || !c) return;
+    n.gain.gain.setTargetAtTime(gains.voice, c.currentTime, .01); n.beatGain.gain.setTargetAtTime(gains.beat, c.currentTime, .01);
+  }
+  /** Decoded sources of the current take for offline export (never modified). */
+  reviewSources(takeId: string) { return this.review?.takeId === takeId && this.buffer ? { voice: this.review.voice, beat: this.buffer } : null; }
+  decode(data: ArrayBuffer) { if (!this.context) throw new Error("Audio is not ready."); return this.context.decodeAudioData(data); }
   stopReview() {
     const n = this.reviewNodes; this.reviewNodes = null; if (!n) return;
-    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.gain.disconnect();
+    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.gain.disconnect(); n.beatGain.disconnect();
   }
   discardReview() { this.stopReview(); this.review = null; }
   /** Releases only the microphone; AudioContext and decoded beat stay for future Review playback. */
