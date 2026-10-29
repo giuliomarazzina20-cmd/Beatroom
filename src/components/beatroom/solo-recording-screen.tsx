@@ -255,7 +255,11 @@ export function SoloReviewScreen() {
   const run = async (kind: "saving" | "posting" | "publishing", job: () => Promise<void>) => {
     if (opLock.current || load !== "ready") return;
     opLock.current = true; setOp(kind); setOpError(null); setOpDetail(null); stop();
-    try { await job(); }
+    try {
+      // Fail fast offline: nothing is rendered, uploaded or counted.
+      if (kind !== "posting" && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
+      await job();
+    }
     catch (e) { console.error("[solo] save/post", e); if (mounted.current) { setOpError(kind === "posting" ? "Couldn't prepare your post. Try again." : SAVE_ERROR); setOpDetail(describe(e)); } }
     finally { opLock.current = false; if (mounted.current) setOp("idle"); }
   };
