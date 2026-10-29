@@ -31,7 +31,9 @@ export function SoloRecordingScreen() {
   const [position, setPosition] = useState(readPosition);
   const [confirm, setConfirm] = useState<"discard" | "retake" | null>(null);
   const [mixOpen, setMixOpen] = useState(false);
-  const [mix, setMix] = useState({ beat: 1, voice: 0, mic: 1 });
+  // With headphones you hear yourself by default; on speakers monitoring stays off to avoid feedback.
+  const [mix, setMix] = useState(() => ({ beat: 1, voice: settings.headphones ? .8 : 0, mic: 1 }));
+  const mixRef = useRef(mix); mixRef.current = mix;
   const finished = useRef(false), starting = useRef(false);
   const mounted = useRef(true);
   const [preparing, setPreparing] = useState(false);
@@ -57,6 +59,7 @@ export function SoloRecordingScreen() {
   useEffect(() => {
     mounted.current = true;
     setTake(null);
+    engine.setMix(mixRef.current, settings.headphones);
     return () => {
       mounted.current = false;
       const session = engine.session;
@@ -101,7 +104,7 @@ export function SoloRecordingScreen() {
     try {
       await engine.resume();
       if (!mounted.current) return;
-      resetPeaks(); engine.beginTake(beat.bpm, settings, true); setPosition(readPosition()); setWords(takeWords(settings.bars)); setTake(null); finished.current = false;
+      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(settings.bars)); setTake(null); finished.current = false;
     } catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't restart."); }
     finally { starting.current = false; }
   };
@@ -130,6 +133,7 @@ export function SoloRecordingScreen() {
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
       {beat && <MirroredWaveform height={100} bars={settings.bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
       <SoloInputMeter engine={engine} />
+      {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}
       <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
         <div className="flex flex-col items-center gap-2"><Button size="icon" aria-label="Stop take" className="h-20 w-20 rounded-full text-primary-foreground" disabled={preparing} onClick={() => void finish()}><Square className="h-7 w-7" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>
