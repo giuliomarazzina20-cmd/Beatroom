@@ -1,5 +1,6 @@
 import { audioUrl } from "./audio";
 import type { Beat } from "./data";
+import { createMixLimiter } from "./solo-export";
 
 export type SoloSettings = { beatId: string | null; bars: 8 | 16 | 32; countIn: boolean; words: boolean; headphones: boolean; mode: "audio"; calibrationMs: number | null };
 export const SOLO_DEFAULTS: SoloSettings = { beatId: null, bars: 16, countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null };
@@ -24,10 +25,11 @@ export function computeBeatPeaks(buffer: AudioBuffer, bpm: number, totalBeats: n
   const interval = 60 / bpm * buffer.sampleRate;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
   const result = Array.from({ length: Math.floor(totalBeats) }, (_, beat) => {
-    const from = Math.floor(beat * interval), to = Math.min(buffer.length, Math.floor((beat + 1) * interval));
-    let sum = 0;
-    for (const data of channels) for (let i = from; i < to; i++) { const v = data[i] ?? 0; sum += v * v; }
-    return to > from && channels.length ? Math.sqrt(sum / ((to - from) * channels.length)) : 0;
+    const from = Math.floor(beat * interval), to = Math.floor((beat + 1) * interval);
+    // The player loops the beat, so beats past the file end read from its start again.
+    let peak = 0;
+    for (const data of channels) for (let i = from; i < to; i++) { const v = Math.abs(data[i % buffer.length] ?? 0); if (v > peak) peak = v; }
+    return peak;
   });
   const cache = peakCache.get(buffer) ?? new Map<string, number[]>(); cache.set(key, result); peakCache.set(buffer, cache);
   return result;
@@ -162,6 +164,12 @@ export class SoloAudioEngine {
     if (!this.micAnalyser) return { db: -60, clipping: false };
     const samples = new Float32Array(this.micAnalyser.fftSize); this.micAnalyser.getFloatTimeDomainData(samples); return signalLevel(samples);
   }
+  /** Instantaneous sample peak of the recorded input (post mic gain), for the live waveform. */
+  micPeak() {
+    if (!this.micAnalyser) return null;
+    const samples = new Float32Array(this.micAnalyser.fftSize); this.micAnalyser.getFloatTimeDomainData(samples);
+    let peak = 0; for (const v of samples) { const a = Math.abs(v); if (a > peak) peak = a; } return peak;
+  }
   prepare(bpm: number, settings: SoloSettings) {
     const duration = recordingDuration(settings.bars, bpm);
     if (!this.context || !this.buffer || duration === null) throw new Error("Choose a beat with a valid BPM.");
@@ -233,7 +241,7 @@ export class SoloAudioEngine {
     return result;
   }
   private review: { takeId: string; voice: AudioBuffer } | null = null;
-  private reviewNodes: { sources: AudioBufferSourceNode[]; gain: GainNode; beatGain: GainNode } | null = null;
+  private reviewNodes: { sources: AudioBufferSourceNode[]; gain: GainNode; beatGain: GainNode; limiter: DynamicsCompressorNode } | null = null;
   /** Decodes the take's voice once per take; the beat buffer is reused from recording. */
   async prepareReview(takeId: string, blob: Blob, beat: Beat) {
     if (!this.context || this.context.state === "closed") await this.resume();
@@ -253,8 +261,9 @@ export class SoloAudioEngine {
     this.stopReview(); this.stopPlayback(); this.stopClicks();
     const when = c.currentTime + .06, end = when + plan.remaining;
     // Same fixed gain stages as the export render (solo-export.ts): no other processing.
-    const gain = c.createGain(); gain.gain.value = gains.voice; gain.connect(c.destination);
-    const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(c.destination);
+    const limiter = createMixLimiter(c); limiter.connect(c.destination);
+    const gain = c.createGain(); gain.gain.value = gains.voice; gain.connect(limiter);
+    const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
     const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(beatGain);
     beat.start(when, plan.beatOffset); beat.stop(end);
     const sources = [beat];
@@ -263,7 +272,7 @@ export class SoloAudioEngine {
       const voice = c.createBufferSource(); voice.buffer = r.voice; voice.connect(gain);
       voice.start(voiceAt, plan.voiceOffset, end - voiceAt); sources.push(voice);
     }
-    this.reviewNodes = { sources, gain, beatGain };
+    this.reviewNodes = { sources, gain, beatGain, limiter };
     return when - plan.from;
   }
   /** Live volume change during Review playback. */
@@ -276,7 +285,7 @@ export class SoloAudioEngine {
   decode(data: ArrayBuffer) { if (!this.context) throw new Error("Audio is not ready."); return this.context.decodeAudioData(data); }
   stopReview() {
     const n = this.reviewNodes; this.reviewNodes = null; if (!n) return;
-    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.gain.disconnect(); n.beatGain.disconnect();
+    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.gain.disconnect(); n.beatGain.disconnect(); n.limiter.disconnect();
   }
   discardReview() { this.stopReview(); this.review = null; }
   /** Releases only the microphone; AudioContext and decoded beat stay for future Review playback. */

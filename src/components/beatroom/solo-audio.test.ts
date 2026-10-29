@@ -20,9 +20,9 @@ describe("Solo Ready rules", () => {
     expect(signalLevel(new Float32Array([.9])).clipping).toBe(false);
     expect(signalLevel(new Float32Array([2])).db).toBe(0);
   });
-  it("computes channel RMS in 60/BPM intervals and caches it", () => {
+  it("computes per-beat peaks in 60/BPM intervals, following the beat loop, and caches it", () => {
     const buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array([.5, -.5, .5, -.5, 1, -1, 1, -1]) } as unknown as AudioBuffer;
-    expect(computeBeatPeaks(buffer, 60, 3)).toEqual([.5, 1, 0]);
+    expect(computeBeatPeaks(buffer, 60, 3)).toEqual([.5, 1, .5]);
     expect(computeBeatPeaks(buffer, 60, 3)).toBe(computeBeatPeaks(buffer, 60, 3));
   });
   it("averages eight manual taps independently of hardware latency", () => {
