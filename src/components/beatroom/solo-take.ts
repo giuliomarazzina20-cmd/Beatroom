@@ -26,6 +26,8 @@ export type SoloTake = {
   musicalDuration: number;
   timing: SoloTakeTiming;
   gains: { mic: number; voiceMonitor: number; beatMonitor: number };
+  /** Recorded with headphones: separate voice/beat mixing makes sense. Without, the mic already captured the beat. */
+  headphones: boolean;
   /** Peak per beat; null = not recorded (distinct from captured silence). Original values, never shifted. */
   voicePeaks: (number | null)[] | null;
   beatPeaks: number[] | null;
