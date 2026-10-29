@@ -8,7 +8,7 @@ import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
-import { SoloRecordingScreen, SoloReviewPlaceholder } from "./solo-recording-screen";
+import { SoloRecordingScreen, SoloReviewScreen } from "./solo-recording-screen";
 import { SoloRecordProvider } from "./solo-record-state";
 import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
 import { FullPlayer } from "./screens-player";
@@ -470,7 +470,7 @@ export default function BeatRoomApp() {
       case "follows": return <FollowsScreen mode={s.mode} name={s.name} />;
       case "session": return <SessionPlayer s={s.s} />;
       case "solo-recording": return <SoloRecordingScreen />;
-      case "solo-review": return <SoloReviewPlaceholder />;
+      case "solo-review": return <SoloReviewScreen />;
       case "room": return <RoomChooser />;
       case "buddies": return <BuddiesScreen />;
       case "preflight": return <Preflight cfg={s.cfg} />;

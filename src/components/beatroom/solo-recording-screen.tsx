@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Headphones, Loader2, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { ChevronLeft, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, type SoloCaptureResult } from "./solo-audio";
-import { buildSoloTake } from "./solo-take";
+import { buildSoloTake, reviewPreroll, reviewSchedule } from "./solo-take";
 import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
 import { SoloInputMeter } from "./solo-input-meter";
@@ -121,16 +121,87 @@ export function SoloRecordingScreen() {
 }
 
 /** Review status only: the player, waveform and Save arrive in later steps. */
-export function SoloReviewPlaceholder() {
+export function SoloReviewScreen() {
   const s = useStore();
-  const { take, setTake } = useSoloRecord();
+  const { engine, take, setTake } = useSoloRecord();
+  const beat = take ? BEATS.find((b) => b.id === take.beat.id) : undefined;
+  const ready = take?.status === "ready" && !!take.audio;
+  const length = take?.musicalDuration ?? 0;
+  const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
   const [confirm, setConfirm] = useState(false);
-  const ready = take?.status === "ready";
-  const leave = () => { setTake(null); s.pop(); };
-  return <section className="absolute inset-0 z-20 overflow-y-auto bg-background safe-top safe-bottom"><div className="mx-auto max-w-xl px-6 py-8"><h1 className="font-display text-3xl font-bold">Review</h1><p className="mt-4 text-sm tabular-nums text-muted-foreground">{durationLabel(take?.musicalDuration ?? 0)} · {take?.bars ?? 0} bars</p>
-    {ready ? <p className="mt-4 text-sm text-muted-foreground">Your voice was recorded and is kept in this session. It isn’t saved to your library yet, and it will be lost if you leave or close the app.</p>
-      : <p role="alert" className="mt-4 text-sm text-primary">{take?.error ?? "No take was recorded."} Nothing was saved.</p>}
-    <Button variant="secondary" className="mt-8 h-12 w-full" onClick={() => ready ? setConfirm(true) : leave()}>Back to Ready</Button></div>
+  const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: 0, beatLength: 0 });
+  const takeId = take?.id ?? null;
+  useEffect(() => {
+    if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
+    let live = true; setLoad("loading"); setLoadError(null);
+    engine.prepareReview(take.id, take.audio!.blob, beat).then((r) => {
+      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration }; setLoad("ready");
+    }).catch((e: unknown) => { if (live) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "The take couldn't be loaded."); } });
+    return () => { live = false; };
+  }, [takeId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => engine.stopReview(), [engine]);
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = () => {
+      if (origin.current === null) return;
+      const t = Math.min(length, Math.max(0, engine.now - origin.current));
+      posRef.current = t; setPos(t);
+      if (t >= length) { engine.stopReview(); origin.current = null; setPlaying(false); return; }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, engine, length]);
+  const startAt = (from: number) => {
+    if (!takeId) return;
+    const plan = reviewSchedule({ from, length, preroll: meta.current.preroll, beatLength: meta.current.beatLength });
+    if (plan.remaining <= 0) return;
+    origin.current = engine.playReview(takeId, plan); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
+  };
+  const toggle = async () => {
+    if (lock.current || load !== "ready") return; lock.current = true;
+    try {
+      if (playing) { const t = posRef.current; engine.stopReview(); origin.current = null; setPlaying(false); setPos(t); return; }
+      await engine.resume();
+      startAt(posRef.current >= length - .05 ? 0 : posRef.current);
+    } catch (e) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "Playback couldn't start."); }
+    finally { lock.current = false; }
+  };
+  const seek = (value: number) => {
+    const t = Math.max(0, Math.min(length, value)); posRef.current = t; setPos(t);
+    if (playing && !lock.current) { try { startAt(t); } catch { engine.stopReview(); setPlaying(false); } }
+  };
+  const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
+  const askLeave = () => ready ? setConfirm(true) : leave();
+  return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top safe-bottom">
+    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
+      <header className="relative flex min-h-12 items-center justify-center">
+        <Button variant="secondary" size="icon" className="absolute left-0 h-11 w-11 rounded-full" aria-label="Back" onClick={askLeave}><ChevronLeft /></Button>
+        <h1 className="font-display text-xl font-bold">Review</h1>
+      </header>
+      <div className="mt-8 text-center">
+        <p className="break-words font-display text-2xl font-bold uppercase leading-tight">{take?.beat.title ?? "Beat unavailable"}</p>
+        {beat && <p className="mt-2 break-all text-sm text-muted-foreground">@{beat.producer.replace(/^@/, "")}</p>}
+        <div className="mt-3 flex flex-wrap justify-center gap-2">{take && <Chip>{take.bpm} BPM</Chip>}{take && <Chip>{take.bars} bars</Chip>}{beat?.key && <Chip>{beat.key}</Chip>}</div>
+      </div>
+      <div className="flex flex-1 flex-col justify-center py-10">
+        {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
+          <Slider aria-label="Playback position" min={0} max={Math.max(.01, length)} step={.01} value={[pos]} disabled={load !== "ready"} onValueChange={([v]) => seek(v ?? 0)} />
+          <div className="mt-6 grid grid-cols-3 items-center">
+            <span className="text-sm tabular-nums text-muted-foreground">{elapsedLabel(pos)}</span>
+            <div className="flex justify-center"><Button size="icon" aria-label={playing ? "Pause" : "Play"} disabled={load !== "ready"} onClick={() => void toggle()} className="h-20 w-20 rounded-full bg-foreground text-background hover:bg-foreground/90">{load === "loading" ? <Loader2 className="h-7 w-7 animate-spin" /> : playing ? <Pause className="h-8 w-8" fill="currentColor" /> : <Play className="ml-1 h-8 w-8" fill="currentColor" />}</Button></div>
+            <span className="text-right text-sm tabular-nums text-muted-foreground">{elapsedLabel(length)}</span>
+          </div>
+          <p className="mt-6 text-center text-xs leading-relaxed text-muted-foreground">Kept in this session only — not saved to your library yet.</p>
+        </>}
+      </div>
+      <footer className="pb-6"><Button variant="secondary" className="h-14 w-full rounded-full" onClick={askLeave}><RotateCcw className="h-4 w-4" /> Retake</Button></footer>
+    </div>
     {confirm && <Modal onClose={() => setConfirm(false)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(false)}>Cancel</Button><Button className="h-12" onClick={leave}>Discard</Button></div></div></Modal>}
   </section>;
 }
