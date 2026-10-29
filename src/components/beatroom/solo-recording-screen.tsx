@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Check, ChevronLeft, Home, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -52,7 +52,7 @@ export function SoloRecordingScreen() {
     catch (e) { failure = e instanceof Error ? e.message : "Recording failed."; capture = (e as { result?: SoloCaptureResult }).result ?? null; }
     engine.releaseMic();
     if (!mounted.current) return;
-    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
+    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
     s.replace({ k: "solo-review" });
   };
   const finishRef = useRef(finish); finishRef.current = finish;
@@ -163,7 +163,8 @@ export function SoloReviewScreen() {
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [confirm, setConfirm] = useState(false);
-  const [edit, setEditState] = useState<SoloEdit>(() => defaultEdit(length));
+  const hp = take?.headphones !== false;
+  const [edit, setEditState] = useState<SoloEdit>(() => defaultEdit(length, hp));
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
   const [opDetail, setOpDetail] = useState<string | null>(null);
@@ -181,7 +182,7 @@ export function SoloReviewScreen() {
   const savedCurrent = !!saved && saved.key === key;
   const defaultTitle = take ? `${take.beat.title} freestyle` : "Freestyle";
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
-  useEffect(() => { setEditState(defaultEdit(length)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setEditState(defaultEdit(length, take?.headphones !== false)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);

@@ -88,6 +88,8 @@ export class SoloAudioEngine {
   private generation = 0;
   private micJob: Promise<void> | null = null;
   private micHeadphones: boolean | null = null;
+  /** Headphone-mode vocal polish between mic gain and capture: rumble filter + gentle leveling. */
+  private vocalChain: AudioNode[] = [];
   session: SoloTimeline | null = null;
   private capture: { recorder: MediaRecorder; mime: string; startedAt: number | null; done: Promise<Blob> } | null = null;
 
