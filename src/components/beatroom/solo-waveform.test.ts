@@ -16,8 +16,8 @@ describe("MirroredWaveform helpers", () => {
   });
   it("reads voice peaks with the preroll applied once and marks unrecorded beats as null", () => {
     // 1 sample/s, 60 BPM → one sample per beat; file starts 1 s before the beat.
-    const ch = [new Float32Array([.9, .2, -.5, 0])];
-    expect(voicePeaksFrom(ch, 1, 1, 60, 5, 3)).toEqual([.2, .5, 0, null, null]);
+    const ch = [new Float32Array([.9, .25, -.5, 0])];
+    expect(voicePeaksFrom(ch, 1, 1, 60, 5, 3)).toEqual([.25, .5, 0, null, null]);
   });
   it("snaps trim to beats, allows the real end of a stopped take and never crosses", () => {
     expect(snapTrim("start", 1.3, 1, 5.5, 5.5)).toBe(1);
