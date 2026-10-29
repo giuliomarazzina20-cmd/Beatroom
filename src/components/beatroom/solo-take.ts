@@ -37,7 +37,7 @@ export function musicalDurationAt(session: Pick<SoloTimeline, "startAt" | "durat
 
 export function buildSoloTake(input: {
   session: SoloTimeline; capture: Partial<SoloCaptureResult> | null; error: string | null;
-  beat: SoloTake["beat"]; words: string[]; gains: SoloTake["gains"]; id?: string; voicePeaks?: (number | null)[] | null;
+  beat: SoloTake["beat"]; words: string[]; gains: SoloTake["gains"]; id?: string; voicePeaks?: (number | null)[] | null; headphones?: boolean;
 }): SoloTake {
   const { session, capture, error } = input;
   const started = capture?.captureStartedAt ?? null;
