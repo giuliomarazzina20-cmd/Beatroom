@@ -2,21 +2,30 @@ import { reviewSchedule } from "./solo-take";
 
 /** Review edits. Timeline t = 0 is the first beat sample; trim is in that timeline. */
 export type SoloEdit = { trimStart: number; trimEnd: number; timingMs: number; voice: number; beat: number };
-export const TIMING_LIMIT_MS = 300;
-/** Fixed levels shared by Review playback and export (no export-only normalisation). */
-export const REVIEW_LEVEL = { voice: .9, beat: .7 } as const;
+export const TIMING_LIMIT_MS = 200;
+export const TIMING_STEP_MS = 5;
+/** Fixed headroom applied to both sources before the shared limiter (Review playback and export alike). */
+export const MIX_HEADROOM = .9;
+/** Initial Review mix for a take without edits. */
+export const DEFAULT_MIX = { voice: .85, beat: .7 } as const;
+/** Same safety limiter on the summed mix in Review and export, so two loud sources never clip. */
+export function createMixLimiter(c: BaseAudioContext) {
+  const l = c.createDynamicsCompressor();
+  l.threshold.value = -1; l.knee.value = 0; l.ratio.value = 20; l.attack.value = .003; l.release.value = .1;
+  return l;
+}
 
 export function defaultEdit(length: number): SoloEdit {
-  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: 1, beat: 1 };
+  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: DEFAULT_MIX.voice, beat: DEFAULT_MIX.beat };
 }
 export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
   const trimEnd = Math.max(0, Math.min(length, edit.trimEnd));
   const trimStart = Math.max(0, Math.min(trimEnd, edit.trimStart));
-  const clamp = (v: number) => Math.max(0, Math.min(1.5, v));
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
   return { trimStart, trimEnd, timingMs: Math.max(-TIMING_LIMIT_MS, Math.min(TIMING_LIMIT_MS, Math.round(edit.timingMs))), voice: clamp(edit.voice), beat: clamp(edit.beat) };
 }
 export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">) {
-  return { voice: REVIEW_LEVEL.voice * edit.voice, beat: REVIEW_LEVEL.beat * edit.beat };
+  return { voice: MIX_HEADROOM * edit.voice, beat: MIX_HEADROOM * edit.beat };
 }
 /**
  * Single place where the automatic preroll and manual Voice timing combine.
@@ -52,8 +61,9 @@ export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuff
   if (!Ctor) throw new Error("This browser can't export audio.");
   const c = new Ctor(2, frames, sampleRate);
   const gains = reviewGains(edit);
-  const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(c.destination);
-  const voiceGain = c.createGain(); voiceGain.gain.value = gains.voice; voiceGain.connect(c.destination);
+  const limiter = createMixLimiter(c); limiter.connect(c.destination);
+  const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
+  const voiceGain = c.createGain(); voiceGain.gain.value = gains.voice; voiceGain.connect(limiter);
   const b = c.createBufferSource(); b.buffer = beat; b.loop = true; b.connect(beatGain); b.start(0, plan.beatOffset);
   if (plan.voiceDelay < plan.remaining && plan.voiceOffset < voice.duration) {
     const v = c.createBufferSource(); v.buffer = voice; v.connect(voiceGain);

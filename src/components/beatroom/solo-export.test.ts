@@ -29,12 +29,12 @@ describe("Solo export plan", () => {
     expect(editPlan(edit({ trimStart: 12, trimEnd: 16 }), 0, 10).beatOffset).toBeCloseTo(2);
   });
   it("Voice 0 and Beat 0 silence only that track", () => {
-    expect(reviewGains({ voice: 0, beat: 1 })).toEqual({ voice: 0, beat: .7 });
+    expect(reviewGains({ voice: 0, beat: 1 })).toEqual({ voice: 0, beat: .9 });
     expect(reviewGains({ voice: 1, beat: 0 })).toEqual({ voice: .9, beat: 0 });
   });
   it("clamps trim and timing to valid ranges", () => {
     const c = clampEdit(edit({ trimStart: 12, trimEnd: 40, timingMs: 999 }), 16);
-    expect(c.trimEnd).toBe(16); expect(c.trimStart).toBe(12); expect(c.timingMs).toBe(300);
+    expect(c.trimEnd).toBe(16); expect(c.trimStart).toBe(12); expect(c.timingMs).toBe(200);
   });
 });
 

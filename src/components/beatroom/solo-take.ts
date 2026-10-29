@@ -26,7 +26,8 @@ export type SoloTake = {
   musicalDuration: number;
   timing: SoloTakeTiming;
   gains: { mic: number; voiceMonitor: number; beatMonitor: number };
-  voicePeaks: null;
+  /** Peak per beat; null = not recorded (distinct from captured silence). Original values, never shifted. */
+  voicePeaks: (number | null)[] | null;
   beatPeaks: number[] | null;
 };
 
@@ -36,7 +37,7 @@ export function musicalDurationAt(session: Pick<SoloTimeline, "startAt" | "durat
 
 export function buildSoloTake(input: {
   session: SoloTimeline; capture: Partial<SoloCaptureResult> | null; error: string | null;
-  beat: SoloTake["beat"]; words: string[]; gains: SoloTake["gains"]; id?: string;
+  beat: SoloTake["beat"]; words: string[]; gains: SoloTake["gains"]; id?: string; voicePeaks?: (number | null)[] | null;
 }): SoloTake {
   const { session, capture, error } = input;
   const started = capture?.captureStartedAt ?? null;
@@ -56,7 +57,7 @@ export function buildSoloTake(input: {
       alignmentOffsetMs: { value: null, kind: "unknown", method: "not measured; input latency unavailable" },
       calibrationMs: session.calibrationMs, calibrationApplied: false, stoppedAt,
     },
-    gains: input.gains, voicePeaks: null, beatPeaks: session.peaks.length ? session.peaks : null,
+    gains: input.gains, voicePeaks: input.voicePeaks ?? null, beatPeaks: session.peaks.length ? session.peaks : null,
   };
 }
 
