@@ -24,8 +24,31 @@ export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
   const clamp = (v: number) => Math.max(0, Math.min(1, v));
   return { trimStart, trimEnd, timingMs: Math.max(-TIMING_LIMIT_MS, Math.min(TIMING_LIMIT_MS, Math.round(edit.timingMs))), voice: clamp(edit.voice), beat: clamp(edit.beat) };
 }
-export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">) {
-  return { voice: MIX_HEADROOM * edit.voice, beat: MIX_HEADROOM * edit.beat };
+export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">, voiceBoost = 1) {
+  return { voice: MIX_HEADROOM * edit.voice * voiceBoost, beat: MIX_HEADROOM * edit.beat };
+}
+/** Target loudness of the sung/rapped parts (RMS of non-silent blocks) so the voice sits on top of the beat. */
+export const VOICE_TARGET_DB = -14;
+export const VOICE_MAX_BOOST = 12;
+/**
+ * Automatic voice level for a take: measured once from the original recording (never modified),
+ * used identically by Review playback and export. Only boosts quiet voices; the limiter catches peaks.
+ */
+export function voiceBoostFor(channels: Float32Array[], sampleRate: number) {
+  const block = Math.max(1, Math.round(sampleRate * .05));
+  const len = channels[0]?.length ?? 0;
+  const energies: number[] = [];
+  for (let i = 0; i < len; i += block) {
+    let sum = 0, n = 0;
+    for (const d of channels) for (let s = i; s < Math.min(len, i + block); s += 4) { const v = d[s] ?? 0; sum += v * v; n++; }
+    if (n) energies.push(Math.sqrt(sum / n));
+  }
+  const active = energies.filter((e) => e > 10 ** (-50 / 20));
+  if (!active.length) return 1;
+  active.sort((a, b) => a - b);
+  const loud = active.slice(Math.floor(active.length * .5)); // louder half = actual voice, not room noise
+  const rms = Math.sqrt(loud.reduce((a, e) => a + e * e, 0) / loud.length);
+  return Math.max(1, Math.min(VOICE_MAX_BOOST, 10 ** (VOICE_TARGET_DB / 20) / rms));
 }
 /**
  * Single place where the automatic preroll and manual Voice timing combine.
@@ -50,7 +73,7 @@ export function versionTag(key: string) {
 }
 
 /** Offline render of exactly what Review plays: same plan, same gains, same looping beat. */
-export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number }): Promise<AudioBuffer> {
+export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number; voiceBoost?: number }): Promise<AudioBuffer> {
   const { voice, beat } = input;
   const edit = { ...input.edit }; // snapshot
   const sampleRate = beat.sampleRate;
@@ -60,7 +83,7 @@ export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuff
   const Ctor = window.OfflineAudioContext ?? (window as typeof window & { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
   if (!Ctor) throw new Error("This browser can't export audio.");
   const c = new Ctor(2, frames, sampleRate);
-  const gains = reviewGains(edit);
+  const gains = reviewGains(edit, input.voiceBoost ?? 1);
   const limiter = createMixLimiter(c); limiter.connect(c.destination);
   const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
   const voiceGain = c.createGain(); voiceGain.gain.value = gains.voice; voiceGain.connect(limiter);

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { REC_BUCKET, uploadErrorMessage, uploadRecording } from "./recorder";
 import { encodeMp3 } from "./recording-export";
-import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, voiceBoostFor, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, type SoloCaptureResult } from "./solo-audio";
@@ -170,7 +170,7 @@ export function SoloReviewScreen() {
   const [fileKey, setFileKey] = useState<string | null>(null);
   const [saved, setSaved] = useState<SoloSaved | null>(null);
   const [postTitle, setPostTitle] = useState<string | null>(null);
-  const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: 0, beatLength: 0 });
+  const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: 0, beatLength: 0, voiceBoost: 1 });
   const editRef = useRef(edit); editRef.current = edit;
   const opLock = useRef(false), file = useRef<SoloFile | null>(null), uploaded = useRef<{ key: string; path: string } | null>(null);
   const mounted = useRef(true);
@@ -186,11 +186,12 @@ export function SoloReviewScreen() {
     if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
     engine.prepareReview(take.id, take.audio!.blob, beat).then((r) => {
-      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration };
+      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration, voiceBoost: 1 };
       // Rebuild the voice peaks from the decoded take so the picture matches the captured audio exactly.
       const src = engine.reviewSources(take.id);
       if (src) {
         const ch = Array.from({ length: src.voice.numberOfChannels }, (_, i) => src.voice.getChannelData(i));
+        meta.current.voiceBoost = voiceBoostFor(ch, src.voice.sampleRate);
         setTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
       }
       setLoad("ready");
@@ -218,7 +219,7 @@ export function SoloReviewScreen() {
     const e = editRef.current;
     const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from);
     if (plan.remaining <= 0) return;
-    origin.current = engine.playReview(takeId, plan, reviewGains(e)); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
+    origin.current = engine.playReview(takeId, plan, reviewGains(e, meta.current.voiceBoost)); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
   };
   const toggle = async () => {
     if (lock.current || load !== "ready") return; lock.current = true;
@@ -239,7 +240,7 @@ export function SoloReviewScreen() {
     if (busy) return;
     const next = clampEdit({ ...editRef.current, ...patch }, length);
     editRef.current = next; setEditState(next); setOpError(null);
-    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next));
+    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, meta.current.voiceBoost));
     // Trim/timing changes during playback restart the same single instance at the same musical position.
     if (("trimStart" in patch || "trimEnd" in patch || "timingMs" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
     else if (posRef.current < next.trimStart || posRef.current > next.trimEnd) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); }
@@ -249,9 +250,9 @@ export function SoloReviewScreen() {
     if (file.current?.key === k) return file.current;
     const src = take ? engine.reviewSources(take.id) : null;
     if (!src) throw new Error("render:The take isn't loaded yet.");
-    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll });
+    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll, voiceBoost: meta.current.voiceBoost });
     const blob = await encodeMp3(mixed);
-    const g = reviewGains(snapshot);
+    const g = reviewGains(snapshot, meta.current.voiceBoost);
     const check = await verifyEncoded(blob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
     const result = { key: k, blob, duration: check.duration };
     file.current = result; if (mounted.current) setFileKey(k);
