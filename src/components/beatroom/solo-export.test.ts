@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampEdit, defaultEdit, editPlan, effectivePreroll, exportKey, reviewGains, versionTag } from "./solo-export";
+import { clampEdit, DEFAULT_MIX, defaultEdit, editPlan, effectivePreroll, exportKey, reviewGains, versionTag } from "./solo-export";
 import { extFor } from "./recorder";
 
 const edit = (p: Partial<ReturnType<typeof defaultEdit>> = {}) => ({ ...defaultEdit(16), ...p });
