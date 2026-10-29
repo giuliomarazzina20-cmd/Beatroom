@@ -131,9 +131,19 @@ export class SoloAudioEngine {
         this.mic = stream; this.micHeadphones = headphones;
         this.micSource = c.createMediaStreamSource(stream); this.micGain = c.createGain();
         this.micAnalyser = this.analyser(c); this.monitorGain = c.createGain(); this.monitorGain.gain.value = 0;
-        this.micSource.connect(this.micGain); this.micGain.connect(this.micAnalyser);
-        this.micSource.connect(this.monitorGain); this.monitorGain.connect(c.destination);
-        if (this.voiceBus) this.micGain.connect(this.voiceBus);
+        this.micSource.connect(this.micGain);
+        // With headphones the beat never leaks into the mic, so the voice can be polished:
+        // high-pass against rumble/handling noise, then gentle compression for an even vocal level.
+        let tap: AudioNode = this.micGain;
+        if (headphones) {
+          const highpass = c.createBiquadFilter(); highpass.type = "highpass"; highpass.frequency.value = 80; highpass.Q.value = .7;
+          const leveler = c.createDynamicsCompressor(); leveler.threshold.value = -18; leveler.knee.value = 12; leveler.ratio.value = 3; leveler.attack.value = .005; leveler.release.value = .15;
+          this.micGain.connect(highpass); highpass.connect(leveler); tap = leveler;
+          this.vocalChain = [highpass, leveler];
+        }
+        tap.connect(this.micAnalyser);
+        tap.connect(this.monitorGain); this.monitorGain.connect(c.destination);
+        if (this.voiceBus) tap.connect(this.voiceBus);
         stream.getTracks().forEach((t) => { t.onended = () => { this.clearMic(); this.onDisconnect(); }; });
       } catch (e) { expired = true; throw e; }
       finally { this.micJob = null; }
@@ -322,6 +332,7 @@ export class SoloAudioEngine {
   private clearMic() {
     this.mic?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); this.mic = null; this.micHeadphones = null;
     this.micSource?.disconnect(); this.micGain?.disconnect(); this.micAnalyser?.disconnect(); this.monitorGain?.disconnect();
+    this.vocalChain.forEach((n) => n.disconnect()); this.vocalChain = [];
     this.micSource = null; this.micGain = null; this.micAnalyser = null; this.monitorGain = null;
   }
   dispose() {
