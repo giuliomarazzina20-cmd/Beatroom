@@ -36,3 +36,4 @@
 - Exports reuse authorized AAC/MP3 or worker MP3; share on prepared-file click — why: originals and iOS activation.
 - Solo Record uses scoped audio/state, separate monitor gains and yields global audio; its input meter reads the existing mic analyser with screen-scoped throttled rAF, no new connections or React renders — why: preserve calls, capture and shared resources.
 - Solo take scheduling happens after resource preparation in the user-triggered start path; engine.session owns BPM, bars, count-in/start/end and unknown capture timing, and Recording derives every musical display from that timeline — why: avoid mount-triggered duplicate starts, graphical clock drift and invented voice offsets.
+- Solo Review plays voice and beat as two AudioBufferSources started at one AudioContext time; preroll offset applied once in reviewSchedule (solo-take.ts) — why: two independent players drift.
