@@ -52,3 +52,13 @@ describe("Solo export version", () => {
     expect(extFor("audio/mpeg")).toBe("mp3");
   });
 });
+
+import { voiceBoostFor } from "./solo-export";
+describe("Automatic voice level", () => {
+  it("boosts a quiet voice towards the target, never lowers a loud one, and ignores silence", () => {
+    const quiet = new Float32Array(48000).map((_, i) => (i % 2 ? .02 : -.02));
+    expect(voiceBoostFor([quiet], 48000)).toBeCloseTo(10 ** (-14 / 20) / .02, 1);
+    expect(voiceBoostFor([new Float32Array(48000).fill(.5)], 48000)).toBe(1);
+    expect(voiceBoostFor([new Float32Array(48000)], 48000)).toBe(1);
+  });
+});
