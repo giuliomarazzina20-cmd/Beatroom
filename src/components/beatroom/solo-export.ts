@@ -1,0 +1,84 @@
+import { reviewSchedule } from "./solo-take";
+
+/** Review edits. Timeline t = 0 is the first beat sample; trim is in that timeline. */
+export type SoloEdit = { trimStart: number; trimEnd: number; timingMs: number; voice: number; beat: number };
+export const TIMING_LIMIT_MS = 300;
+/** Fixed levels shared by Review playback and export (no export-only normalisation). */
+export const REVIEW_LEVEL = { voice: .9, beat: .7 } as const;
+
+export function defaultEdit(length: number): SoloEdit {
+  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: 1, beat: 1 };
+}
+export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
+  const trimEnd = Math.max(0, Math.min(length, edit.trimEnd));
+  const trimStart = Math.max(0, Math.min(trimEnd, edit.trimStart));
+  const clamp = (v: number) => Math.max(0, Math.min(1.5, v));
+  return { trimStart, trimEnd, timingMs: Math.max(-TIMING_LIMIT_MS, Math.min(TIMING_LIMIT_MS, Math.round(edit.timingMs))), voice: clamp(edit.voice), beat: clamp(edit.beat) };
+}
+export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">) {
+  return { voice: REVIEW_LEVEL.voice * edit.voice, beat: REVIEW_LEVEL.beat * edit.beat };
+}
+/**
+ * Single place where the automatic preroll and manual Voice timing combine.
+ * Positive timing delays the voice: the voice file is read from an earlier position.
+ */
+export function effectivePreroll(preroll: number, timingMs: number) {
+  return preroll - timingMs / 1000;
+}
+/** Plan for playing (Review) or rendering (export) the edited take from `from` up to trimEnd. */
+export function editPlan(edit: SoloEdit, preroll: number, beatLength: number, from = edit.trimStart) {
+  return reviewSchedule({ from: Math.max(edit.trimStart, from), length: edit.trimEnd, preroll: effectivePreroll(preroll, edit.timingMs), beatLength });
+}
+/** Identifies one exported version: changing take, beat, trim, timing or mix invalidates it. */
+export function exportKey(takeId: string, beatId: string, edit: SoloEdit) {
+  const r = (v: number) => Math.round(v * 1000);
+  return [takeId, beatId, r(edit.trimStart), r(edit.trimEnd), Math.round(edit.timingMs), r(edit.voice), r(edit.beat)].join(":");
+}
+export function versionTag(key: string) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+
+/** Offline render of exactly what Review plays: same plan, same gains, same looping beat. */
+export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number }): Promise<AudioBuffer> {
+  const { voice, beat } = input;
+  const edit = { ...input.edit }; // snapshot
+  const sampleRate = beat.sampleRate;
+  const plan = editPlan(edit, input.preroll, beat.duration);
+  const frames = Math.round(plan.remaining * sampleRate);
+  if (frames <= 0) throw new Error("The selected section is empty.");
+  const Ctor = window.OfflineAudioContext ?? (window as typeof window & { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  if (!Ctor) throw new Error("This browser can't export audio.");
+  const c = new Ctor(2, frames, sampleRate);
+  const gains = reviewGains(edit);
+  const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(c.destination);
+  const voiceGain = c.createGain(); voiceGain.gain.value = gains.voice; voiceGain.connect(c.destination);
+  const b = c.createBufferSource(); b.buffer = beat; b.loop = true; b.connect(beatGain); b.start(0, plan.beatOffset);
+  if (plan.voiceDelay < plan.remaining && plan.voiceOffset < voice.duration) {
+    const v = c.createBufferSource(); v.buffer = voice; v.connect(voiceGain);
+    v.start(plan.voiceDelay, plan.voiceOffset, plan.remaining - plan.voiceDelay);
+  }
+  return await c.startRendering();
+}
+
+export function bufferRms(buffer: AudioBuffer) {
+  let sum = 0, n = 0;
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const d = buffer.getChannelData(ch);
+    for (let i = 0; i < d.length; i += 16) { sum += d[i]! * d[i]!; n++; }
+  }
+  return n ? Math.sqrt(sum / n) : 0;
+}
+
+/** Decodes the encoded file and checks it is a real, complete, non-silent mix. */
+export async function verifyEncoded(blob: Blob, expected: { duration: number; silent: boolean }, decode: (data: ArrayBuffer) => Promise<AudioBuffer>) {
+  if (!blob.size) throw new Error("The exported file is empty.");
+  let decoded: AudioBuffer;
+  try { decoded = await decode(await blob.arrayBuffer()); } catch { throw new Error("The exported file couldn't be decoded."); }
+  // MP3 adds encoder delay/padding (a few frames); anything beyond that is a broken export.
+  if (Math.abs(decoded.duration - expected.duration) > .12) throw new Error("The exported file has the wrong length.");
+  const rms = bufferRms(decoded);
+  if (!expected.silent && rms < 1e-4) throw new Error("The exported file is silent.");
+  return { duration: decoded.duration, rms };
+}
