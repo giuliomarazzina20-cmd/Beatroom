@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Check, ChevronLeft, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
+import { REC_BUCKET, uploadErrorMessage, uploadRecording } from "./recorder";
+import { encodeMp3 } from "./recording-export";
+import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, TIMING_LIMIT_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, type SoloCaptureResult } from "./solo-audio";
-import { buildSoloTake, reviewPreroll, reviewSchedule } from "./solo-take";
+import { buildSoloTake, reviewPreroll } from "./solo-take";
 import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
 import { SoloInputMeter } from "./solo-input-meter";
@@ -120,4 +125,212 @@ export function SoloRecordingScreen() {
   </section>;
 }
 
-/** Review status only: the player, waveform and Save arrive in later steps. */
+type SoloFile = { key: string; blob: Blob; duration: number };
+type SoloSaved = { key: string; visibility: "public" | "private"; path: string };
+export const SAVE_ERROR = "Couldn't save your take. Try again.";
+
+/** Review: synced playback, trim/timing/mix edits, then Save (private) or Post (public after confirmation). */
+export function SoloReviewScreen() {
+  const s = useStore();
+  const { engine, take, setTake } = useSoloRecord();
+  const beat = take ? BEATS.find((b) => b.id === take.beat.id) : undefined;
+  const ready = take?.status === "ready" && !!take.audio;
+  const length = take?.musicalDuration ?? 0;
+  const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
+  const [confirm, setConfirm] = useState(false);
+  const [edit, setEditState] = useState<SoloEdit>(() => defaultEdit(length));
+  const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
+  const [opError, setOpError] = useState<string | null>(null);
+  const [opDetail, setOpDetail] = useState<string | null>(null);
+  const [fileKey, setFileKey] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SoloSaved | null>(null);
+  const [postTitle, setPostTitle] = useState<string | null>(null);
+  const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: 0, beatLength: 0 });
+  const editRef = useRef(edit); editRef.current = edit;
+  const opLock = useRef(false), file = useRef<SoloFile | null>(null), uploaded = useRef<{ key: string; path: string } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const takeId = take?.id ?? null;
+  const key = take ? exportKey(take.id, take.beat.id, edit) : "";
+  const busy = op !== "idle";
+  const savedCurrent = !!saved && saved.key === key;
+  const defaultTitle = take ? `${take.beat.title} freestyle` : "Freestyle";
+  useEffect(() => { setEditState(defaultEdit(length)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
+    let live = true; setLoad("loading"); setLoadError(null);
+    engine.prepareReview(take.id, take.audio!.blob, beat).then((r) => {
+      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration }; setLoad("ready");
+    }).catch((e: unknown) => { if (live) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "The take couldn't be loaded."); } });
+    return () => { live = false; };
+  }, [takeId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => engine.stopReview(), [engine]);
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = () => {
+      if (origin.current === null) return;
+      const end = editRef.current.trimEnd;
+      const t = Math.min(end, Math.max(0, engine.now - origin.current));
+      posRef.current = t; setPos(t);
+      if (t >= end) { engine.stopReview(); origin.current = null; setPlaying(false); return; }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, engine]);
+  const stop = () => { engine.stopReview(); origin.current = null; setPlaying(false); };
+  const startAt = (from: number) => {
+    if (!takeId) return;
+    const e = editRef.current;
+    const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from);
+    if (plan.remaining <= 0) return;
+    origin.current = engine.playReview(takeId, plan, reviewGains(e)); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
+  };
+  const toggle = async () => {
+    if (lock.current || load !== "ready") return; lock.current = true;
+    try {
+      if (playing) { const t = posRef.current; stop(); setPos(t); return; }
+      await engine.resume();
+      const e = editRef.current;
+      startAt(posRef.current >= e.trimEnd - .05 || posRef.current < e.trimStart ? e.trimStart : posRef.current);
+    } catch (e) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "Playback couldn't start."); }
+    finally { lock.current = false; }
+  };
+  const seek = (value: number) => {
+    const e = editRef.current;
+    const t = Math.max(e.trimStart, Math.min(e.trimEnd, value)); posRef.current = t; setPos(t);
+    if (playing && !lock.current) { try { startAt(t); } catch { stop(); } }
+  };
+  const setEdit = (patch: Partial<SoloEdit>) => {
+    if (busy) return;
+    const next = clampEdit({ ...editRef.current, ...patch }, length);
+    editRef.current = next; setEditState(next); setOpError(null);
+    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next));
+    if (("trimStart" in patch || "trimEnd" in patch || "timingMs" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); stop(); posRef.current = t; setPos(t); }
+    else if (posRef.current < next.trimStart || posRef.current > next.trimEnd) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); }
+  };
+  /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save and Post. */
+  const prepareFile = async (snapshot: SoloEdit, k: string): Promise<SoloFile> => {
+    if (file.current?.key === k) return file.current;
+    const src = take ? engine.reviewSources(take.id) : null;
+    if (!src) throw new Error("render:The take isn't loaded yet.");
+    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll });
+    const blob = await encodeMp3(mixed);
+    const g = reviewGains(snapshot);
+    const check = await verifyEncoded(blob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
+    const result = { key: k, blob, duration: check.duration };
+    file.current = result; if (mounted.current) setFileKey(k);
+    return result;
+  };
+  /** Upload (once per version) then upsert the take's single library row; retries resume where they failed. */
+  const persist = async (f: SoloFile, visibility: "public" | "private", title: string) => {
+    if (!take) throw new Error("render:No take.");
+    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
+    const uid = s.uid; if (!uid) throw new Error("not signed in");
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw new Error("not signed in");
+    if (uploaded.current?.key !== f.key) uploaded.current = { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, "audio/mpeg") };
+    const path = uploaded.current.path;
+    const ok = await s.addSession({ id: take.id, title: title.trim() || defaultTitle, participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(f.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: "audio/mpeg", participantIds: [uid] });
+    if (!ok) throw new Error("record:save failed");
+    const previous = saved?.path;
+    if (previous && previous !== path && previous.startsWith(`${uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
+    const next = { key: f.key, visibility, path }; if (mounted.current) setSaved(next);
+    return next;
+  };
+  const describe = (e: unknown) => {
+    const m = e instanceof Error ? e.message : String(e);
+    if (m.startsWith("render:")) return m.slice(7);
+    if (m === "encode") return "The audio file couldn't be created on this device.";
+    if (m.startsWith("record:")) return "The file was uploaded but your library couldn't be updated.";
+    if (m === "network:offline") return "You're offline.";
+    if (/exported file/.test(m)) return m;
+    return uploadErrorMessage(e);
+  };
+  const run = async (kind: "saving" | "posting" | "publishing", job: () => Promise<void>) => {
+    if (opLock.current || load !== "ready") return;
+    opLock.current = true; setOp(kind); setOpError(null); setOpDetail(null); stop();
+    try { await job(); }
+    catch (e) { console.error("[solo] save/post", e); if (mounted.current) { setOpError(kind === "posting" ? "Couldn't prepare your post. Try again." : SAVE_ERROR); setOpDetail(describe(e)); } }
+    finally { opLock.current = false; if (mounted.current) setOp("idle"); }
+  };
+  const onSave = () => void run("saving", async () => {
+    const snap = { ...editRef.current }, k = exportKey(take!.id, take!.beat.id, snap);
+    const f = await prepareFile(snap, k);
+    // Save never widens visibility: a new take stays private; an already posted take stays posted.
+    await persist(f, saved?.visibility === "public" ? "public" : "private", defaultTitle);
+    s.toast(saved?.visibility === "public" ? "Post updated" : "Saved to your library");
+  });
+  const onPost = () => void run("posting", async () => {
+    const snap = { ...editRef.current }, k = exportKey(take!.id, take!.beat.id, snap);
+    await prepareFile(snap, k);
+    if (mounted.current) setPostTitle(defaultTitle);
+  });
+  const confirmPost = () => {
+    const title = postTitle ?? defaultTitle;
+    void run("publishing", async () => {
+      const snap = { ...editRef.current }, k = exportKey(take!.id, take!.beat.id, snap);
+      const f = await prepareFile(snap, k);
+      await persist(f, "public", title);
+      if (mounted.current) setPostTitle(null);
+      s.toast("Posted to your profile");
+    });
+  };
+  const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
+  const askLeave = () => { if (busy) return; ready && !savedCurrent ? setConfirm(true) : leave(); };
+  const status = savedCurrent ? (saved!.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
+  const fmtMs = (v: number) => `${v > 0 ? "+" : ""}${v} ms`;
+  return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
+    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
+      <header className="relative flex min-h-12 items-center justify-center">
+        <Button variant="secondary" size="icon" disabled={busy} className="absolute left-0 h-11 w-11 rounded-full" aria-label="Back" onClick={askLeave}><ChevronLeft /></Button>
+        <h1 className="font-display text-xl font-bold">Review</h1>
+      </header>
+      <div className="mt-6 text-center">
+        <p className="break-words font-display text-2xl font-bold uppercase leading-tight">{take?.beat.title ?? "Beat unavailable"}</p>
+        {beat && <p className="mt-2 break-all text-sm text-muted-foreground">@{beat.producer.replace(/^@/, "")}</p>}
+        <div className="mt-3 flex flex-wrap justify-center gap-2">{take && <Chip>{take.bpm} BPM</Chip>}{take && <Chip>{take.bars} bars</Chip>}{beat?.key && <Chip>{beat.key}</Chip>}</div>
+      </div>
+      <div className="flex flex-1 flex-col justify-center py-6">
+        {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
+          <Slider aria-label="Playback position" min={0} max={Math.max(.01, length)} step={.01} value={[pos]} disabled={load !== "ready"} onValueChange={([v]) => seek(v ?? 0)} />
+          <div className="mt-5 grid grid-cols-3 items-center">
+            <span className="text-sm tabular-nums text-muted-foreground">{elapsedLabel(pos)}</span>
+            <div className="flex justify-center"><Button size="icon" aria-label={playing ? "Pause" : "Play"} disabled={load !== "ready"} onClick={() => void toggle()} className="h-20 w-20 rounded-full bg-foreground text-background hover:bg-foreground/90">{load === "loading" ? <Loader2 className="h-7 w-7 animate-spin" /> : playing ? <Pause className="h-8 w-8" fill="currentColor" /> : <Play className="ml-1 h-8 w-8" fill="currentColor" />}</Button></div>
+            <span className="text-right text-sm tabular-nums text-muted-foreground">{elapsedLabel(length)}</span>
+          </div>
+          <div className="mt-6 space-y-5 rounded-2xl border border-border bg-surface p-4">
+            <div><div className="mb-3 flex justify-between text-sm"><span className="font-semibold">Trim</span><span className="tabular-nums text-muted-foreground">{elapsedLabel(edit.trimStart)} – {elapsedLabel(edit.trimEnd)} · {durationLabel(edit.trimEnd - edit.trimStart)}</span></div>
+              <Slider aria-label="Trim" min={0} max={Math.max(.01, length)} step={.05} minStepsBetweenThumbs={1} value={[edit.trimStart, edit.trimEnd]} disabled={load !== "ready" || busy} onValueChange={([a, b]) => setEdit({ trimStart: a ?? 0, trimEnd: Math.max((a ?? 0) + .5, b ?? length) })} /></div>
+            <div><div className="mb-3 flex justify-between text-sm"><span className="font-semibold">Voice timing</span><span className="tabular-nums text-muted-foreground">{fmtMs(edit.timingMs)}</span></div>
+              <Slider aria-label="Voice timing" min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} step={5} value={[edit.timingMs]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ timingMs: v ?? 0 })} />
+              <p className="mt-2 text-xs text-muted-foreground">Positive values delay your voice, negative values move it earlier.</p></div>
+            {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-3 flex justify-between text-sm"><span className="font-semibold">{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
+              <Slider aria-label={`${k === "voice" ? "Voice" : "Beat"} volume`} min={0} max={1.5} step={.05} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
+          </div>
+          <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
+          {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
+        </>}
+      </div>
+      <footer className="sticky bottom-0 -mx-6 grid grid-cols-3 gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:-mx-10 md:px-10">
+        <Button variant="secondary" disabled={busy} className="h-14 rounded-full" onClick={askLeave}><RotateCcw className="h-4 w-4" /> Retake</Button>
+        <Button variant="secondary" disabled={busy || load !== "ready"} className="h-14 rounded-full" onClick={onSave}>{op === "saving" ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : savedCurrent ? <><Check className="h-4 w-4" /> Saved</> : "Save"}</Button>
+        <Button disabled={busy || load !== "ready"} className="h-14 rounded-full text-primary-foreground" onClick={onPost}>{op === "posting" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : savedCurrent && saved?.visibility === "public" ? "Posted" : "Post"}</Button>
+      </footer>
+    </div>
+    {confirm && <Modal onClose={() => setConfirm(false)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">{saved ? "Discard unsaved edits?" : "Discard this take?"}</h2><p className="mt-2 text-sm text-muted-foreground">{saved ? "Your saved version stays in your library." : "This take hasn't been saved."} Your beat and settings are kept.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(false)}>Cancel</Button><Button className="h-12" onClick={leave}>Discard</Button></div></div></Modal>}
+    {postTitle !== null && <Modal onClose={() => { if (op !== "publishing") setPostTitle(null); }}><div role="dialog" aria-modal="true" aria-label="Post freestyle">
+      <h2 className="font-display text-xl font-bold">Post freestyle</h2>
+      <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(file.current?.duration ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
+      <label className="mt-4 block text-sm font-semibold" htmlFor="solo-post-title">Title</label>
+      <Input id="solo-post-title" maxLength={80} value={postTitle} disabled={op === "publishing"} onChange={(e) => setPostTitle(e.target.value)} className="mt-2 h-12" />
+      {opError && op === "idle" && <p role="alert" className="mt-3 text-sm text-primary">{opError}</p>}
+      <div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" disabled={op === "publishing"} onClick={() => setPostTitle(null)}>Cancel</Button><Button className="h-12" disabled={op === "publishing" || !postTitle.trim()} onClick={confirmPost}>{op === "publishing" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : <><Globe className="h-4 w-4" /> Post</>}</Button></div>
+    </div></Modal>}
+  </section>;
+}
