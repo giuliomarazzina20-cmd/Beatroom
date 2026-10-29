@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, Headphones, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
+import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -130,12 +130,12 @@ export function BuddiesScreen() {
   );
 }
 
-/** Permessi (solo prima volta) + avviso cuffie, poi prosegue */
+/** Permessi (solo prima volta), poi prosegue */
 export function Preflight({ cfg }: { cfg: SessionCfg }) {
   const s = useStore();
-  const [step, setStep] = useState<"perm" | "denied" | "hp" | null>(null);
+  const [step, setStep] = useState<"perm" | "denied" | null>(null);
   const next = () => s.replace(cfg.mode === "random" ? { k: "random", cfg } : cfg.room && !cfg.host ? { k: "call", cfg } : { k: "waiting", cfg });
-  const afterPerm = () => setStep("hp");
+  const afterPerm = () => next();
   useEffect(() => { if (lsGet(LS.perm)) afterPerm(); else setStep("perm"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = async () => {
     try {
@@ -163,16 +163,6 @@ export function Preflight({ cfg }: { cfg: SessionCfg }) {
           <button onClick={ask} className="press glow-red mt-2 w-full rounded-full bg-primary py-4 font-display text-lg font-bold">{step === "denied" ? "Try again" : "Allow"}</button>
           {step === "denied" && <button onClick={() => { lsSet(LS.perm, "1"); afterPerm(); }} className="press w-full rounded-full bg-surface py-3.5 font-semibold">Continue anyway</button>}
         </div>
-      )}
-      {step === "hp" && (
-        <Modal onClose={() => {}}>
-          <div className="text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-purple/20 text-purple-light"><Headphones className="h-7 w-7" /></div>
-            <h2 className="mt-3 font-display text-2xl font-bold">Use headphones</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Without headphones, the microphone might pick up the beat causing echo.</p>
-            <button onClick={next} className="press mt-4 w-full rounded-full bg-primary py-3.5 font-semibold">I have headphones</button>
-          </div>
-        </Modal>
       )}
     </div>
   );
