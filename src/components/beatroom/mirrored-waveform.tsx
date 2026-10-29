@@ -13,7 +13,7 @@ type Props = {
   voiceShift?: number;
   /** Optional live value of the open column (visual release only). */
   liveIndex?: number;
-  liveValue?: number;
+  liveValue?: number | undefined;
   trim?: { start: number; end: number };
   onTrim?: (edge: "start" | "end", seconds: number) => void;
   onSeek?: (seconds: number) => void;
