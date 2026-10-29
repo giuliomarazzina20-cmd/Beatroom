@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Check, ChevronLeft, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { REC_BUCKET, uploadErrorMessage, uploadRecording } from "./recorder";
 import { encodeMp3 } from "./recording-export";
-import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, TIMING_LIMIT_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, type SoloCaptureResult } from "./solo-audio";
 import { buildSoloTake, reviewPreroll } from "./solo-take";
 import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
+import { MirroredWaveform } from "./mirrored-waveform";
+import { snapTrim, voicePeaksFrom } from "./solo-waveform";
 import { SoloInputMeter } from "./solo-input-meter";
 import { useStore } from "./store";
 import { Avatar, Chip, Modal, Sheet } from "./ui";
@@ -33,6 +35,10 @@ export function SoloRecordingScreen() {
   const finished = useRef(false), starting = useRef(false);
   const mounted = useRef(true);
   const [preparing, setPreparing] = useState(false);
+  // Live voice peaks per beat, indexed by the shared AudioContext timeline (not by frame count).
+  const peaks = useRef<(number | null)[]>([]), live = useRef({ index: -1, value: 0, at: 0 });
+  const resetPeaks = () => { peaks.current = Array.from({ length: settings.bars * 4 }, () => null); live.current = { index: -1, value: 0, at: 0 }; };
+  if (peaks.current.length !== settings.bars * 4) resetPeaks();
   // Manual Stop and automatic end share this one-shot path.
   const finish = async () => {
     if (finished.current || starting.current || !beat || !engine.session) return;
@@ -44,7 +50,7 @@ export function SoloRecordingScreen() {
     catch (e) { failure = e instanceof Error ? e.message : "Recording failed."; capture = (e as { result?: SoloCaptureResult }).result ?? null; }
     engine.releaseMic();
     if (!mounted.current) return;
-    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
+    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
     s.replace({ k: "solo-review" });
   };
   const finishRef = useRef(finish); finishRef.current = finish;
@@ -69,6 +75,17 @@ export function SoloRecordingScreen() {
       const session = engine.session;
       if (session && !finished.current) {
         const next = musicalPosition(engine.now, session.startAt, session.bpm, session.bars, session.countInAt);
+        const now = engine.now;
+        if (!next.countingIn && now >= session.startAt) {
+          const index = Math.min(session.bars * 4 - 1, Math.floor((now - session.startAt) * session.bpm / 60));
+          const peak = engine.micPeak();
+          if (peak !== null) {
+            peaks.current[index] = Math.max(peaks.current[index] ?? 0, peak);
+            // Visual only: fast attack, ~120 ms release on the open column; stored peaks stay untouched.
+            const l = live.current, decayed = l.index === index ? l.value * Math.exp(-(now - l.at) / .12) : 0;
+            live.current = { index, value: Math.max(peak, decayed), at: now };
+          }
+        }
         setPosition(next);
         if (next.ended) { void finishRef.current(); return; }
       }
@@ -84,7 +101,7 @@ export function SoloRecordingScreen() {
     try {
       await engine.resume();
       if (!mounted.current) return;
-      engine.beginTake(beat.bpm, settings, true); setPosition(readPosition()); setWords(takeWords(settings.bars)); setTake(null); finished.current = false;
+      resetPeaks(); engine.beginTake(beat.bpm, settings, true); setPosition(readPosition()); setWords(takeWords(settings.bars)); setTake(null); finished.current = false;
     } catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't restart."); }
     finally { starting.current = false; }
   };
@@ -111,7 +128,7 @@ export function SoloRecordingScreen() {
       </div>
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
-      <div aria-label="Waveform area" className="grid h-[100px] shrink-0 grid-rows-2 rounded-lg border border-border bg-surface px-4 text-xs text-muted-foreground"><div className="flex items-center border-b border-border">Beat</div><div className="flex items-center">Your voice</div></div>
+      {beat && <MirroredWaveform height={100} bars={settings.bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
       <SoloInputMeter engine={engine} />
       <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
@@ -159,12 +176,20 @@ export function SoloReviewScreen() {
   const busy = op !== "idle";
   const savedCurrent = !!saved && saved.key === key;
   const defaultTitle = take ? `${take.beat.title} freestyle` : "Freestyle";
+  const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
   useEffect(() => { setEditState(defaultEdit(length)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
     engine.prepareReview(take.id, take.audio!.blob, beat).then((r) => {
-      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration }; setLoad("ready");
+      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration };
+      // Rebuild the voice peaks from the decoded take so the picture matches the captured audio exactly.
+      const src = engine.reviewSources(take.id);
+      if (src) {
+        const ch = Array.from({ length: src.voice.numberOfChannels }, (_, i) => src.voice.getChannelData(i));
+        setTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
+      }
+      setLoad("ready");
     }).catch((e: unknown) => { if (live) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "The take couldn't be loaded."); } });
     return () => { live = false; };
   }, [takeId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -211,7 +236,8 @@ export function SoloReviewScreen() {
     const next = clampEdit({ ...editRef.current, ...patch }, length);
     editRef.current = next; setEditState(next); setOpError(null);
     if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next));
-    if (("trimStart" in patch || "trimEnd" in patch || "timingMs" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); stop(); posRef.current = t; setPos(t); }
+    // Trim/timing changes during playback restart the same single instance at the same musical position.
+    if (("trimStart" in patch || "trimEnd" in patch || "timingMs" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
     else if (posRef.current < next.trimStart || posRef.current > next.trimEnd) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); }
   };
   /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save and Post. */
@@ -302,20 +328,28 @@ export function SoloReviewScreen() {
       </div>
       <div className="flex flex-1 flex-col justify-center py-6">
         {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
-          <Slider aria-label="Playback position" min={0} max={Math.max(.01, length)} step={.01} value={[pos]} disabled={load !== "ready"} onValueChange={([v]) => seek(v ?? 0)} />
+          {take && <MirroredWaveform height={150} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
+            trim={{ start: edit.trimStart, end: edit.trimEnd }} disabled={load !== "ready" || busy}
+            onTrim={(edge, t) => { const e = editRef.current; const v = snapTrim(edge, t, beatSec, length, edge === "start" ? e.trimEnd : e.trimStart); if (v !== e[edge === "start" ? "trimStart" : "trimEnd"]) setEdit(edge === "start" ? { trimStart: v } : { trimEnd: v }); }}
+            onSeek={seek} />}
           <div className="mt-5 grid grid-cols-3 items-center">
-            <span className="text-sm tabular-nums text-muted-foreground">{elapsedLabel(pos)}</span>
+            <span className="text-sm tabular-nums text-muted-foreground">{elapsedLabel(pos - edit.trimStart)}</span>
             <div className="flex justify-center"><Button size="icon" aria-label={playing ? "Pause" : "Play"} disabled={load !== "ready"} onClick={() => void toggle()} className="h-20 w-20 rounded-full bg-foreground text-background hover:bg-foreground/90">{load === "loading" ? <Loader2 className="h-7 w-7 animate-spin" /> : playing ? <Pause className="h-8 w-8" fill="currentColor" /> : <Play className="ml-1 h-8 w-8" fill="currentColor" />}</Button></div>
-            <span className="text-right text-sm tabular-nums text-muted-foreground">{elapsedLabel(length)}</span>
+            <span className="text-right text-sm tabular-nums text-muted-foreground">{elapsedLabel(edit.trimEnd - edit.trimStart)}</span>
           </div>
-          <div className="mt-6 space-y-5 rounded-2xl border border-border bg-surface p-4">
-            <div><div className="mb-3 flex justify-between text-sm"><span className="font-semibold">Trim</span><span className="tabular-nums text-muted-foreground">{elapsedLabel(edit.trimStart)} – {elapsedLabel(edit.trimEnd)} · {durationLabel(edit.trimEnd - edit.trimStart)}</span></div>
-              <Slider aria-label="Trim" min={0} max={Math.max(.01, length)} step={.05} minStepsBetweenThumbs={1} value={[edit.trimStart, edit.trimEnd]} disabled={load !== "ready" || busy} onValueChange={([a, b]) => setEdit({ trimStart: a ?? 0, trimEnd: Math.max((a ?? 0) + .5, b ?? length) })} /></div>
-            <div><div className="mb-3 flex justify-between text-sm"><span className="font-semibold">Voice timing</span><span className="tabular-nums text-muted-foreground">{fmtMs(edit.timingMs)}</span></div>
-              <Slider aria-label="Voice timing" min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} step={5} value={[edit.timingMs]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ timingMs: v ?? 0 })} />
-              <p className="mt-2 text-xs text-muted-foreground">Positive values delay your voice, negative values move it earlier.</p></div>
-            {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-3 flex justify-between text-sm"><span className="font-semibold">{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
-              <Slider aria-label={`${k === "voice" ? "Voice" : "Beat"} volume`} min={0} max={1.5} step={.05} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
+          <div className="mt-6 rounded-2xl border border-border bg-surface p-4">
+            <p className="text-sm font-semibold">Voice timing</p>
+            <p className="mt-1 text-xs text-muted-foreground">Nudge it if you land ahead of or behind the beat</p>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <Button variant="secondary" size="icon" aria-label="Move voice earlier" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs <= -TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs - TIMING_STEP_MS })}><Minus className="h-4 w-4" /></Button>
+              <span aria-live="polite" className="font-display text-xl font-bold tabular-nums">{fmtMs(edit.timingMs)}</span>
+              <Button variant="secondary" size="icon" aria-label="Delay voice" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
+            </div>
+          </div>
+          <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
+            <p className="text-sm font-semibold">Mix</p>
+            {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-2 flex justify-between text-sm"><span className={k === "voice" ? "text-primary" : "text-muted-foreground"}>{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
+              <Slider aria-label={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
           </div>
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
