@@ -59,7 +59,7 @@ export function buildSoloTake(input: {
       alignmentOffsetMs: { value: null, kind: "unknown", method: "not measured; input latency unavailable" },
       calibrationMs: session.calibrationMs, calibrationApplied: false, stoppedAt,
     },
-    gains: input.gains, voicePeaks: input.voicePeaks ?? null, beatPeaks: session.peaks.length ? session.peaks : null,
+    gains: input.gains, headphones: input.headphones ?? true, voicePeaks: input.voicePeaks ?? null, beatPeaks: session.peaks.length ? session.peaks : null,
   };
 }
 

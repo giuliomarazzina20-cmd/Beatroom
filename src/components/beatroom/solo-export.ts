@@ -15,8 +15,10 @@ export function createMixLimiter(c: BaseAudioContext) {
   return l;
 }
 
-export function defaultEdit(length: number): SoloEdit {
-  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: DEFAULT_MIX.voice, beat: DEFAULT_MIX.beat };
+export function defaultEdit(length: number, headphones = true): SoloEdit {
+  // Without headphones the mic already captured the beat from the speakers: play the take as-is
+  // (beat layer off) and let the single Volume control drive the whole recording.
+  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: headphones ? DEFAULT_MIX.voice : 1, beat: headphones ? DEFAULT_MIX.beat : 0 };
 }
 export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
   const trimEnd = Math.max(0, Math.min(length, edit.trimEnd));
