@@ -2,8 +2,8 @@ import { reviewSchedule } from "./solo-take";
 
 /** Review edits. Timeline t = 0 is the first beat sample; trim is in that timeline. */
 export type SoloEdit = { trimStart: number; trimEnd: number; timingMs: number; voice: number; beat: number };
-export const TIMING_LIMIT_MS = 200;
-export const TIMING_STEP_MS = 5;
+export const TIMING_LIMIT_MS = 500;
+export const TIMING_STEP_MS = 2;
 /** Fixed headroom applied to both sources before the shared limiter (Review playback and export alike). */
 export const MIX_HEADROOM = .9;
 /** Initial Review mix for a take without edits. */
