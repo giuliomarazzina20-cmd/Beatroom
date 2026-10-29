@@ -318,6 +318,7 @@ export function SoloReviewScreen() {
     });
   };
   const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
+  const leaveHome = () => { engine.discardReview(); origin.current = null; setTake(null); s.goTab("home"); };
   const askLeave = () => { if (busy) return; ready && !savedCurrent ? setConfirm(true) : leave(); };
   const status = savedCurrent ? (saved!.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   const fmtMs = (v: number) => `${v > 0 ? "+" : ""}${v} ms`;
@@ -352,11 +353,15 @@ export function SoloReviewScreen() {
               <Button variant="secondary" size="icon" aria-label="Delay voice" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
             </div>
           </div>
-          <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
+          {hp ? <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Mix</p>
             {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-2 flex justify-between text-sm"><span className={k === "voice" ? "text-primary" : "text-muted-foreground"}>{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
               <Slider aria-label={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
-          </div>
+          </div> : <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
+            <div className="mb-2 flex justify-between text-sm"><span className="font-semibold">Volume</span><span className="tabular-nums text-muted-foreground">{Math.round(edit.voice * 100)}%</span></div>
+            <Slider aria-label="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Recorded without headphones: your voice and the beat are already together in one track.</p>
+          </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
