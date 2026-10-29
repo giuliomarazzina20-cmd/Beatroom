@@ -53,6 +53,20 @@ describe("Solo export version", () => {
   });
 });
 
+describe("Headphones vs speaker takes", () => {
+  it("keeps the separate voice/beat mix for headphone takes", () => {
+    const e = defaultEdit(16, true);
+    expect(e.voice).toBe(DEFAULT_MIX.voice);
+    expect(e.beat).toBe(DEFAULT_MIX.beat);
+  });
+  it("plays a no-headphones take as one track: beat layer off, single volume at full", () => {
+    const e = defaultEdit(16, false);
+    expect(e.voice).toBe(1);
+    expect(e.beat).toBe(0);
+    expect(reviewGains(e).beat).toBe(0);
+  });
+});
+
 import { voiceBoostFor } from "./solo-export";
 describe("Automatic voice level", () => {
   it("boosts a quiet voice towards the target, never lowers a loud one, and ignores silence", () => {
