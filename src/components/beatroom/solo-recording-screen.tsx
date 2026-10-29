@@ -363,6 +363,7 @@ export function SoloReviewScreen() {
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Recorded without headphones: your voice and the beat are already together in one track.</p>
           </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
+          {savedCurrent && <Button variant="outline" className="mt-4 h-13 w-full rounded-full border-border py-3.5 font-display text-sm font-bold" onClick={leaveHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
       </div>
