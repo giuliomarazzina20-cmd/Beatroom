@@ -36,20 +36,7 @@ export async function prepareRecordingExport(path: string, mime: string | null |
     const audio = await context.decodeAudioData(await source.arrayBuffer());
     signal.throwIfAborted();
     // Decode only the original final mix (also for video), never re-mix or capture playback.
-    const worker = new Worker(new URL("./recording-export.worker.ts", import.meta.url), { type: "module" });
-    return await new Promise<Blob>((resolve, reject) => {
-      const finish = () => { worker.terminate(); signal.removeEventListener("abort", abort); };
-      const abort = () => { finish(); reject(new DOMException("Cancelled", "AbortError")); };
-      signal.addEventListener("abort", abort, { once: true });
-      worker.onerror = () => { finish(); reject(new Error("encode")); };
-      worker.onmessage = (event: MessageEvent<{ bytes?: ArrayBuffer[]; error?: string }>) => {
-        finish();
-        if (!event.data.bytes?.length) reject(new Error("encode"));
-        else resolve(new Blob(event.data.bytes, { type: "audio/mpeg" }));
-      };
-      const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i).slice());
-      worker.postMessage({ channels, sampleRate: audio.sampleRate }, channels.map((channel) => channel.buffer));
-    });
+    return await encodeMp3(audio, signal);
   } finally { await context.close(); }
 }
 
@@ -64,4 +51,21 @@ export async function deliverRecording(blob: Blob, filename: string) {
   link.href = url; link.download = filename;
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+/** Real MP3 encoding (lamejs in a worker, loaded only when needed). */
+export function encodeMp3(audio: AudioBuffer, signal?: AbortSignal): Promise<Blob> {
+  const worker = new Worker(new URL("./recording-export.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<Blob>((resolve, reject) => {
+    const finish = () => { worker.terminate(); signal?.removeEventListener("abort", abort); };
+    const abort = () => { finish(); reject(new DOMException("Cancelled", "AbortError")); };
+    signal?.addEventListener("abort", abort, { once: true });
+    worker.onerror = () => { finish(); reject(new Error("encode")); };
+    worker.onmessage = (event: MessageEvent<{ bytes?: ArrayBuffer[]; error?: string }>) => {
+      finish();
+      if (!event.data.bytes?.length) reject(new Error("encode"));
+      else resolve(new Blob(event.data.bytes, { type: "audio/mpeg" }));
+    };
+    const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i).slice());
+    worker.postMessage({ channels, sampleRate: audio.sampleRate }, channels.map((channel) => channel.buffer));
+  });
 }

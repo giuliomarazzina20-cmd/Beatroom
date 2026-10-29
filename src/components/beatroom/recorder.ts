@@ -54,7 +54,7 @@ export function recMime(video = false): string {
   return (video ? VIDEO_TYPES : AUDIO_TYPES).find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
 }
 export const isVideoMime = (m?: string | null) => !!m && m.startsWith("video/");
-export const extFor = (mime: string) => (mime.includes("mp4") || mime.includes("aac") ? (isVideoMime(mime) ? "mp4" : "m4a") : "webm");
+export const extFor = (mime: string) => mime.includes("mpeg") ? "mp3" : (mime.includes("mp4") || mime.includes("aac") ? (isVideoMime(mime) ? "mp4" : "m4a") : "webm");
 
 export type Tile = { stream: MediaStream | null; name: string; mirror?: boolean };
 export type RecResult = { blob: Blob; mime: string; secs: number };
