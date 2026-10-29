@@ -116,3 +116,7 @@
 ## Solo Record Prompt 03
 - [x] Real voice-only capture, single finalization, Review status
 - [ ] Real voice/headphones and iPhone check (needs user device)
+
+## Solo Record Prompt 04
+- [x] Real Review: voice+beat on one clock, play/pause/seek/end, Retake/Discard, mic released
+- [ ] Real voice/headphones and iPhone Safari check (needs user device)

@@ -34,3 +34,22 @@ describe("Solo take capture", () => {
     expect(t.timing.preroll).toMatchObject({ value: 2.5, kind: "estimated" });
   });
 });
+
+import { reviewPreroll, reviewSchedule } from "./solo-take";
+describe("Solo review alignment", () => {
+  it("skips voice preroll once so voice and beat share t=0", () => {
+    expect(reviewSchedule({ from: 0, length: 16, preroll: 2.5, beatLength: 30 })).toMatchObject({ voiceOffset: 2.5, voiceDelay: 0, beatOffset: 0, remaining: 16 });
+    expect(reviewSchedule({ from: 10, length: 16, preroll: 2.5, beatLength: 30 })).toMatchObject({ voiceOffset: 12.5, beatOffset: 10, remaining: 6 });
+  });
+  it("delays voice when the file starts after the beat", () => {
+    expect(reviewSchedule({ from: 0, length: 16, preroll: -0.2, beatLength: 30 })).toMatchObject({ voiceDelay: 0.2, voiceOffset: 0 });
+  });
+  it("wraps the looping beat and clamps seeks to the take", () => {
+    expect(reviewSchedule({ from: 35, length: 40, preroll: 0, beatLength: 30 }).beatOffset).toBeCloseTo(5);
+    expect(reviewSchedule({ from: 99, length: 16, preroll: 0, beatLength: 30 })).toMatchObject({ from: 16, remaining: 0 });
+  });
+  it("falls back to file-end alignment when capture start is unknown", () => {
+    const t = buildSoloTake({ ...base, capture: { blob: new Blob(["x"]), stoppedAt: 20, fileDuration: 12.5 }, error: null });
+    expect(reviewPreroll(t)).toEqual({ value: 2.5, kind: "fallback" });
+  });
+});

@@ -188,7 +188,7 @@ export class SoloAudioEngine {
       throw error;
     }
   }
-  stopTake() { this.stopPlayback(); this.stopClicks(); this.cancelCapture(); this.session = null; }
+  stopTake() { this.stopReview(); this.stopPlayback(); this.stopClicks(); this.cancelCapture(); this.session = null; }
   get capturing() { return !!this.capture; }
   private startCapture() {
     if (typeof MediaRecorder === "undefined") throw new Error("Recording isn't supported in this browser. Try Safari or Chrome.");
@@ -232,6 +232,44 @@ export class SoloAudioEngine {
     } catch { throw Object.assign(new Error("The recorded audio couldn't be decoded. Try again."), { result }); }
     return result;
   }
+  private review: { takeId: string; voice: AudioBuffer } | null = null;
+  private reviewNodes: { sources: AudioBufferSourceNode[]; gain: GainNode } | null = null;
+  /** Decodes the take's voice once per take; the beat buffer is reused from recording. */
+  async prepareReview(takeId: string, blob: Blob, beat: Beat) {
+    if (!this.context || this.context.state === "closed") await this.resume();
+    const c = this.context!; const gen = this.generation;
+    await this.loadBeat(beat);
+    if (this.review?.takeId !== takeId) {
+      const voice = await bounded(c.decodeAudioData(await blob.arrayBuffer()), "The take couldn't be loaded. Try again.", 15000);
+      if (gen !== this.generation) throw new Error("Recording flow closed.");
+      this.review = { takeId, voice };
+    }
+    return { voiceDuration: this.review.voice.duration, beatDuration: this.buffer!.duration };
+  }
+  /** One clock for both sources: schedules voice and beat on the same AudioContext start time. Returns timeline origin. */
+  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }) {
+    const c = this.context; const r = this.review;
+    if (!c || !r || r.takeId !== takeId || !this.buffer || !this.beatGain) throw new Error("The take isn't ready yet.");
+    this.stopReview(); this.stopPlayback(); this.stopClicks();
+    if (this.beatMonitorGain) { this.beatMonitorGain.gain.cancelScheduledValues(c.currentTime); this.beatMonitorGain.gain.value = 1; }
+    const when = c.currentTime + .06, end = when + plan.remaining;
+    const gain = c.createGain(); gain.gain.value = .9; gain.connect(c.destination);
+    const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(this.beatGain);
+    beat.start(when, plan.beatOffset); beat.stop(end);
+    const sources = [beat];
+    const voiceAt = when + plan.voiceDelay;
+    if (voiceAt < end && plan.voiceOffset < r.voice.duration) {
+      const voice = c.createBufferSource(); voice.buffer = r.voice; voice.connect(gain);
+      voice.start(voiceAt, plan.voiceOffset, end - voiceAt); sources.push(voice);
+    }
+    this.reviewNodes = { sources, gain };
+    return when - plan.from;
+  }
+  stopReview() {
+    const n = this.reviewNodes; this.reviewNodes = null; if (!n) return;
+    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.gain.disconnect();
+  }
+  discardReview() { this.stopReview(); this.review = null; }
   /** Releases only the microphone; AudioContext and decoded beat stay for future Review playback. */
   releaseMic() { this.clearMic(); }
   setMix(mix: { beat: number; voice: number; mic: number }, headphones: boolean) {
@@ -267,7 +305,7 @@ export class SoloAudioEngine {
     this.micSource = null; this.micGain = null; this.micAnalyser = null; this.monitorGain = null;
   }
   dispose() {
-    this.generation++; this.cancelCapture(); this.stopPlayback(); this.stopClicks(); this.clearMic(); this.session = null;
+    this.generation++; this.discardReview(); this.cancelCapture(); this.stopPlayback(); this.stopClicks(); this.clearMic(); this.session = null;
     this.beatGain?.disconnect(); this.beatAnalyser?.disconnect(); this.beatMonitorGain?.disconnect(); this.voiceBus?.disconnect(); this.voiceBus = null;
     const c = this.context; this.context = null; this.buffer = null; this.bufferId = null;
     if (c) { c.onstatechange = null; void c.close().catch(() => {}); }
