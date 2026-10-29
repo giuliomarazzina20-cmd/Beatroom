@@ -59,3 +59,26 @@ export function buildSoloTake(input: {
     gains: input.gains, voicePeaks: null, beatPeaks: session.peaks.length ? session.peaks : null,
   };
 }
+
+/**
+ * Review timeline: t = 0 is the first beat sample. Sign convention: preroll > 0 means the
+ * voice file starts BEFORE the beat, so voice file position = t + preroll. Applied exactly once here.
+ * Unknown capture start falls back to "file ends at stoppedAt" (estimated, never presented as measured).
+ */
+export function reviewPreroll(take: Pick<SoloTake, "timing" | "audio">): { value: number; kind: "estimated" | "fallback" } {
+  const p = take.timing.preroll;
+  if (p.kind !== "unknown" && Number.isFinite(p.value)) return { value: p.value, kind: "estimated" };
+  const file = take.audio?.fileDuration ?? 0;
+  return { value: file - (take.timing.stoppedAt - take.timing.beatStartAt), kind: "fallback" };
+}
+export function reviewSchedule(input: { from: number; length: number; preroll: number; beatLength: number }) {
+  const from = Math.max(0, Math.min(input.length, input.from));
+  const voicePos = from + input.preroll;
+  return {
+    from, remaining: Math.max(0, input.length - from),
+    /** Seconds to wait before the voice starts (voice file begins after this point of the timeline). */
+    voiceDelay: voicePos < 0 ? -voicePos : 0,
+    voiceOffset: Math.max(0, voicePos),
+    beatOffset: input.beatLength > 0 ? from % input.beatLength : 0,
+  };
+}
