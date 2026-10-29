@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Check, ChevronLeft, Home, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -52,7 +52,7 @@ export function SoloRecordingScreen() {
     catch (e) { failure = e instanceof Error ? e.message : "Recording failed."; capture = (e as { result?: SoloCaptureResult }).result ?? null; }
     engine.releaseMic();
     if (!mounted.current) return;
-    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
+    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
     s.replace({ k: "solo-review" });
   };
   const finishRef = useRef(finish); finishRef.current = finish;
@@ -163,7 +163,8 @@ export function SoloReviewScreen() {
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [confirm, setConfirm] = useState(false);
-  const [edit, setEditState] = useState<SoloEdit>(() => defaultEdit(length));
+  const hp = take?.headphones !== false;
+  const [edit, setEditState] = useState<SoloEdit>(() => defaultEdit(length, hp));
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
   const [opDetail, setOpDetail] = useState<string | null>(null);
@@ -181,7 +182,7 @@ export function SoloReviewScreen() {
   const savedCurrent = !!saved && saved.key === key;
   const defaultTitle = take ? `${take.beat.title} freestyle` : "Freestyle";
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
-  useEffect(() => { setEditState(defaultEdit(length)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setEditState(defaultEdit(length, take?.headphones !== false)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
@@ -317,6 +318,7 @@ export function SoloReviewScreen() {
     });
   };
   const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
+  const leaveHome = () => { engine.discardReview(); origin.current = null; setTake(null); s.goTab("home"); };
   const askLeave = () => { if (busy) return; ready && !savedCurrent ? setConfirm(true) : leave(); };
   const status = savedCurrent ? (saved!.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   const fmtMs = (v: number) => `${v > 0 ? "+" : ""}${v} ms`;
@@ -351,12 +353,17 @@ export function SoloReviewScreen() {
               <Button variant="secondary" size="icon" aria-label="Delay voice" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
             </div>
           </div>
-          <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
+          {hp ? <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Mix</p>
             {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-2 flex justify-between text-sm"><span className={k === "voice" ? "text-primary" : "text-muted-foreground"}>{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
               <Slider aria-label={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
-          </div>
+          </div> : <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
+            <div className="mb-2 flex justify-between text-sm"><span className="font-semibold">Volume</span><span className="tabular-nums text-muted-foreground">{Math.round(edit.voice * 100)}%</span></div>
+            <Slider aria-label="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Recorded without headphones: your voice and the beat are already together in one track.</p>
+          </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
+          {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={leaveHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
       </div>

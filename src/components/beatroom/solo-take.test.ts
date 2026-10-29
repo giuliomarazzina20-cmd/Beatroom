@@ -33,6 +33,11 @@ describe("Solo take capture", () => {
     const t = buildSoloTake({ ...base, capture: { blob: new Blob(["x"]), captureStartedAt: 7.5, stoppedAt: 26 }, error: null });
     expect(t.timing.preroll).toMatchObject({ value: 2.5, kind: "estimated" });
   });
+  it("remembers whether the take was recorded with headphones", () => {
+    const capture = { blob: new Blob(["x"]), stoppedAt: 26 };
+    expect(buildSoloTake({ ...base, capture, error: null, headphones: false }).headphones).toBe(false);
+    expect(buildSoloTake({ ...base, capture, error: null }).headphones).toBe(true);
+  });
 });
 
 import { reviewPreroll, reviewSchedule } from "./solo-take";
