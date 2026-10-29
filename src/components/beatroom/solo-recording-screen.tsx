@@ -348,10 +348,18 @@ export function SoloReviewScreen() {
             <p className="text-sm font-semibold">Voice timing</p>
             <p className="mt-1 text-xs text-muted-foreground">Nudge it if you land ahead of or behind the beat</p>
             <div className="mt-3 flex items-center justify-between gap-3">
-              <Button variant="secondary" size="icon" aria-label="Move voice earlier" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs <= -TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs - TIMING_STEP_MS })}><Minus className="h-4 w-4" /></Button>
-              <span aria-live="polite" className="font-display text-xl font-bold tabular-nums">{fmtMs(edit.timingMs)}</span>
-              <Button variant="secondary" size="icon" aria-label="Delay voice" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
+              <Button variant="secondary" size="icon" aria-label="Move voice earlier by 2 ms" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs <= -TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs - TIMING_STEP_MS })}><Minus className="h-4 w-4" /></Button>
+              <label className="flex items-baseline gap-1">
+                <span className="sr-only">Voice timing in milliseconds</span>
+                <input key={edit.timingMs} type="number" inputMode="numeric" step={1} min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} defaultValue={edit.timingMs} disabled={load !== "ready" || busy}
+                  onBlur={(ev) => { const v = Number(ev.currentTarget.value); if (Number.isFinite(v) && Math.round(v) !== editRef.current.timingMs) setEdit({ timingMs: v }); else ev.currentTarget.value = String(editRef.current.timingMs); }}
+                  onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }}
+                  className="w-20 rounded-lg bg-transparent text-center font-display text-xl font-bold tabular-nums outline-none focus:bg-surface-2" />
+                <span className="text-sm text-muted-foreground">ms</span>
+              </label>
+              <Button variant="secondary" size="icon" aria-label="Delay voice by 2 ms" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
             </div>
+            <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground"><span>{edit.timingMs === 0 ? "Original position" : edit.timingMs > 0 ? `Voice ${edit.timingMs} ms later` : `Voice ${-edit.timingMs} ms earlier`}</span>{edit.timingMs !== 0 && <button type="button" className="underline" disabled={busy} onClick={() => setEdit({ timingMs: 0 })}>Reset</button>}</div>
           </div>
           {hp ? <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Mix</p>
