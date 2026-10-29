@@ -246,7 +246,7 @@ export function SoloReviewScreen() {
   const describe = (e: unknown) => {
     const m = e instanceof Error ? e.message : String(e);
     if (m.startsWith("render:")) return m.slice(7);
-    if (m === "encode") return "The audio file couldn't be created on this device.";
+    if (m === "encode") return "The audio file couldn’t be created. Check your connection and try again.";
     if (m.startsWith("record:")) return "The file was uploaded but your library couldn't be updated.";
     if (m === "network:offline") return "You're offline.";
     if (/exported file/.test(m)) return m;
