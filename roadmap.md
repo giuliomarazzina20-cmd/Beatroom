@@ -1,7 +1,7 @@
 # Solo camera and full beat
 - [x] Optional real camera capture, synchronized Review and edited video Save/Post using existing library.
 - [x] Full decoded beat duration, default Full beat, retained shorter choices and early Stop.
-- [ ] Automated and authenticated browser verification.
+- [x] 110 tests and build pass; authenticated mobile Chromium captured full 126-second beat with camera, auto-finalized, saved mixed video, reloaded Profile → Saved and replayed 126.1-second video; short early-stop save/replay also passed. Synthetic camera/mic only; MP4 path, Post and physical listening not verified. Test recordings removed.
 - [ ] Physical iPhone/Android recording — requires real devices.
 
 # Beat Room roadmap
