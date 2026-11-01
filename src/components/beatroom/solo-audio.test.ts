@@ -132,3 +132,12 @@ it("records the entire decoded beat including a partial final bar", () => {
   expect(session.bars).toBe(92);
   expect(session.endAt - session.startAt).toBeCloseTo(183.25);
 });
+
+it("releases camera tracks together with microphone after solo capture", () => {
+  const engine = new SoloAudioEngine();
+  const stop = vi.fn();
+  engine.camera = { getTracks: () => [{ stop }] } as unknown as MediaStream;
+  engine.releaseMic();
+  expect(stop).toHaveBeenCalledOnce();
+  expect(engine.camera).toBeNull();
+});

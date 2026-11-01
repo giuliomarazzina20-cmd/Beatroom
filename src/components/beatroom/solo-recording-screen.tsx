@@ -24,7 +24,7 @@ export function SoloRecordingScreen() {
   const s = useStore();
   const { engine, settings, setTake, error, setError, lifecycle } = useSoloRecord();
   const beat = BEATS.find((b) => b.id === settings.beatId);
-  const bars = engine.session?.bars ?? (typeof settings.bars === "number" ? settings.bars : 1);
+  const [bars] = useState(() => engine.session?.bars ?? (typeof settings.bars === "number" ? settings.bars : 1));
   const [words, setWords] = useState(() => takeWords(bars));
   const cameraPreview = useRef<HTMLVideoElement | null>(null);
   useEffect(() => { const v = cameraPreview.current; if (v && engine.camera) { v.srcObject = engine.camera; void v.play().catch(() => {}); } return () => { if (v) v.srcObject = null; }; }, [engine]);
