@@ -267,7 +267,7 @@ export function SoloReviewScreen() {
     const g = reviewGains(snapshot, meta.current.voiceBoost);
     const check = await verifyEncoded(audioBlob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
     const blob = take?.video ? await renderSoloVideo(take.video.blob, mixed, snapshot, meta.current.preroll) : audioBlob;
-    const result = { key: k, blob, duration: check.duration, mime: take?.video ? "video/mp4" : "audio/mpeg" };
+    const result = { key: k, blob, duration: check.duration, mime: blob.type || "audio/mpeg" };
     file.current = result; if (mounted.current) setFileKey(k);
     return result;
   };

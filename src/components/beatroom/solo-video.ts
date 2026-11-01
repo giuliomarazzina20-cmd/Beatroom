@@ -6,20 +6,21 @@ export function videoTrim(edit: SoloEdit, preroll: number) {
 
 /** Compose edited camera footage with the exact offline Review mix, not the raw microphone. */
 export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: SoloEdit, preroll: number) {
-  const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, Mp4OutputFormat, AudioBufferSource, Conversion } = await import("mediabunny");
+  const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, Mp4OutputFormat, WebMOutputFormat, AudioBufferSource, Conversion, canEncodeVideo, canEncodeAudio } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   const target = new BufferTarget();
-  const output = new Output({ format: new Mp4OutputFormat(), target });
+  const mp4 = await canEncodeVideo("avc") && await canEncodeAudio("aac");
+  const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
   try {
-    const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: "avc", bitrate: 2_000_000 }, trim: videoTrim(edit, preroll), copy: false });
+    const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: mp4 ? "avc" : "vp8", bitrate: 2_000_000 }, trim: videoTrim(edit, preroll), copy: false });
     if (!conversion.utilizedTracks.some((t) => t.type === "video")) throw new Error("Video export is unavailable on this browser. Your take is still here.");
-    const audio = new AudioBufferSource({ codec: "aac", bitrate: 160_000 });
+    const audio = new AudioBufferSource({ codec: mp4 ? "aac" : "opus", bitrate: 160_000 });
     output.addAudioTrack(audio);
     await output.start();
     await Promise.all([conversion.execute(), audio.add(mixed).then(() => audio.close())]);
     await output.finalize();
     if (!target.buffer?.byteLength) throw new Error("The video file is empty.");
-    const result = new Blob([target.buffer], { type: "video/mp4" });
+    const result = new Blob([target.buffer], { type: mp4 ? "video/mp4" : "video/webm" });
     const check = new Input({ source: new BlobSource(result), formats: ALL_FORMATS });
     try {
       if (!await check.getPrimaryVideoTrack() || !await check.getPrimaryAudioTrack() || Math.abs(await check.computeDuration() - mixed.duration) > .15) throw new Error("The video export is incomplete. Try again.");
