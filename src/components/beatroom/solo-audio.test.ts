@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { computeBeatPeaks, durationLabel, micConstraints, recordingDuration, signalLevel, SOLO_DEFAULTS, SoloAudioEngine, timingAdjustment } from "./solo-audio";
+import { computeBeatPeaks, durationLabel, micConstraints, recordingDuration, signalLevel, SOLO_DEFAULTS, SoloAudioEngine, readSoloSettings, timingAdjustment } from "./solo-audio";
 
 describe("Solo Ready rules", () => {
   it("defaults to audio, full beat, count-in and prompts, no headphone assumption", () => {
-    expect(SOLO_DEFAULTS).toEqual({ beatId: null, bars: "full", countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null });
+    expect(SOLO_DEFAULTS).toEqual({ beatId: null, countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null });
   });
   it.each([[8, "00:21"], [16, "00:43"], [32, "01:25"]])("calculates %i bars at 90 BPM", (bars, display) => {
     expect(recordingDuration(bars, 90)).toBeCloseTo(bars * 4 * 60 / 90);
@@ -20,9 +20,9 @@ describe("Solo Ready rules", () => {
     expect(signalLevel(new Float32Array([.9])).clipping).toBe(false);
     expect(signalLevel(new Float32Array([2])).db).toBe(0);
   });
-  it("computes per-beat peaks in 60/BPM intervals, following the beat loop, and caches it", () => {
+  it("computes per-beat peaks in 60/BPM intervals, ending at the real file boundary, and caches it", () => {
     const buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array([.5, -.5, .5, -.5, 1, -1, 1, -1]) } as unknown as AudioBuffer;
-    expect(computeBeatPeaks(buffer, 60, 3)).toEqual([.5, 1, .5]);
+    expect(computeBeatPeaks(buffer, 60, 3)).toEqual([.5, 1, 0]);
     expect(computeBeatPeaks(buffer, 60, 3)).toBe(computeBeatPeaks(buffer, 60, 3));
   });
   it("averages eight manual taps independently of hardware latency", () => {
@@ -52,10 +52,10 @@ describe("Solo Ready rules", () => {
   it("anchors take playback after all four scheduled count-in clicks", () => {
     const engine = new SoloAudioEngine();
     engine.context = { currentTime: 10, state: "running" } as AudioContext;
-    engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
+    engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, duration: 16, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
     const metronome = vi.spyOn(engine, "metronome").mockReturnValue([10.15, 10.65, 11.15, 11.65]);
     const play = vi.spyOn(engine, "playAt").mockImplementation(() => {});
-    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8 });
+    const session = engine.beginTake(120, { ...SOLO_DEFAULTS });
     expect(metronome).toHaveBeenCalledWith(120, 4, 10.15);
     expect(session).toMatchObject({ startAt: 12.15, bpm: 120, bars: 8, duration: 16, endAt: 28.15, countInAt: 10.15, captureStartedAt: null, calibrationMs: null });
     expect(play).toHaveBeenCalledWith(12.15, 16);
@@ -72,14 +72,14 @@ function scheduledEngine() {
     createBufferSource: () => { const node = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }; sources.push(node); return node; },
   };
   engine.context = context as unknown as AudioContext;
-  engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
+  engine.buffer = { sampleRate: 4, numberOfChannels: 1, length: 8, duration: 16, getChannelData: () => new Float32Array(8) } as unknown as AudioBuffer;
   engine.beatGain = {} as GainNode;
   return { engine, context, oscillators, sources };
 }
 describe("Solo scheduled audio timeline", () => {
   it("schedules exactly four clicks, higher first tone and beat on the following downbeat", () => {
     const { engine, oscillators, sources } = scheduledEngine();
-    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8 });
+    const session = engine.beginTake(120, { ...SOLO_DEFAULTS });
     expect(oscillators).toHaveLength(4);
     expect(oscillators.map((o) => o.frequency.value)).toEqual([1200, 850, 850, 850]);
     expect(oscillators.map((o) => o.start.mock.calls[0]?.[0])).toEqual([10.15, 10.65, 11.15, 11.65]);
@@ -89,7 +89,7 @@ describe("Solo scheduled audio timeline", () => {
   });
   it("skips clicks entirely when disabled and retains separate unknown capture timing", () => {
     const { engine, oscillators, sources } = scheduledEngine();
-    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 8, countIn: false, calibrationMs: 80 });
+    const session = engine.beginTake(120, { ...SOLO_DEFAULTS, countIn: false, calibrationMs: 80 });
     expect(oscillators).toHaveLength(0);
     expect(session).toMatchObject({ startAt: 10.15, endAt: 26.15, duration: 16, countInAt: null, captureStartedAt: null, calibrationMs: 80 });
     expect(sources[0]?.start).toHaveBeenCalledWith(10.15, 0);
@@ -97,14 +97,14 @@ describe("Solo scheduled audio timeline", () => {
   it("rejects a suspended context without scheduling or retaining a take", () => {
     const { engine, context, oscillators, sources } = scheduledEngine();
     context.state = "suspended";
-    expect(() => engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 16 })).toThrow("Audio is paused");
+    expect(() => engine.beginTake(120, { ...SOLO_DEFAULTS })).toThrow("Audio is paused");
     expect(engine.session).toBeNull(); expect(oscillators).toHaveLength(0); expect(sources).toHaveLength(0);
   });
   it("cancels all pending click and beat starts before a new take, then clears on stop", () => {
     const { engine, context, oscillators, sources } = scheduledEngine();
-    const first = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 16 });
+    const first = engine.beginTake(120, { ...SOLO_DEFAULTS });
     context.currentTime = 10.2;
-    const second = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 16 });
+    const second = engine.beginTake(120, { ...SOLO_DEFAULTS });
     expect(second.startAt).toBeGreaterThan(first.startAt);
     for (const click of oscillators.slice(0, 4)) expect(click.stop).toHaveBeenLastCalledWith();
     expect(sources[0]?.stop).toHaveBeenLastCalledWith();
@@ -116,7 +116,7 @@ describe("Solo scheduled audio timeline", () => {
   it("rolls back clicks and session if beat scheduling fails", () => {
     const { engine, oscillators } = scheduledEngine();
     vi.spyOn(engine, "playAt").mockImplementation(() => { throw new Error("failed"); });
-    expect(() => engine.beginTake(120, { ...SOLO_DEFAULTS, bars: 16 })).toThrow("failed");
+    expect(() => engine.beginTake(120, { ...SOLO_DEFAULTS })).toThrow("failed");
     expect(engine.session).toBeNull();
     for (const click of oscillators) expect(click.stop).toHaveBeenLastCalledWith();
   });
@@ -127,7 +127,7 @@ it("records the entire decoded beat including a partial final bar", () => {
   engine.buffer = { duration: 183.25, sampleRate: 4, numberOfChannels: 1, length: 733, getChannelData: () => new Float32Array(733) } as unknown as AudioBuffer;
   vi.spyOn(engine, "playAt").mockImplementation(() => {});
   vi.spyOn(engine, "metronome").mockReturnValue([]);
-  const session = engine.beginTake(120, { ...SOLO_DEFAULTS, bars: "full" });
+  const session = engine.beginTake(120, { ...SOLO_DEFAULTS });
   expect(session.duration).toBe(183.25);
   expect(session.bars).toBe(92);
   expect(session.endAt - session.startAt).toBeCloseTo(183.25);
@@ -140,4 +140,24 @@ it("releases camera tracks together with microphone after solo capture", () => {
   engine.releaseMic();
   expect(stop).toHaveBeenCalledOnce();
   expect(engine.camera).toBeNull();
+});
+
+it.each([8, 16, 32])("ignores legacy %i-bar settings for a 126-second beat", (bars) => {
+  vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ bars, calibrationMs: 80, headphones: true }) });
+  const settings = readSoloSettings("test");
+  expect(settings).not.toHaveProperty("bars");
+  expect(settings.calibrationMs).toBe(80);
+  const { engine } = scheduledEngine();
+  engine.buffer = { duration: 126, sampleRate: 4, numberOfChannels: 1, length: 504, getChannelData: () => new Float32Array(504) } as unknown as AudioBuffer;
+  const session = engine.beginTake(90, { ...settings, bars } as typeof settings);
+  expect(session.duration).toBe(126);
+  expect(session.bars).toBe(48);
+  expect(session.endAt - session.startAt).toBeCloseTo(126);
+  vi.unstubAllGlobals();
+});
+it.each([0, NaN, Infinity])("rejects invalid decoded duration %s instead of a fallback", (duration) => {
+  const { engine } = scheduledEngine();
+  engine.buffer = { duration } as AudioBuffer;
+  expect(() => engine.beginTake(90, SOLO_DEFAULTS)).toThrow();
+  expect(engine.session).toBeNull();
 });

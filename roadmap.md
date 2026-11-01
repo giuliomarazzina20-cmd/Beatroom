@@ -1,3 +1,8 @@
+# Prompt 10 — full duration and Ready
+- [x] Remove length preference from new capture; exact decoded duration and waveform span, simplified Yes/No, start hint.
+- [x] Hide ineffective tap calibration without deleting stored estimates; leave old takes unchanged.
+- [ ] Automated and authenticated media verification.
+
 # Solo camera and full beat
 - [x] Optional real camera capture, synchronized Review and edited video Save/Post using existing library.
 - [x] Full decoded beat duration, default Full beat, retained shorter choices and early Stop.

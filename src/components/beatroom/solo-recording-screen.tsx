@@ -24,7 +24,7 @@ export function SoloRecordingScreen() {
   const s = useStore();
   const { engine, settings, setTake, error, setError, lifecycle } = useSoloRecord();
   const beat = BEATS.find((b) => b.id === settings.beatId);
-  const [bars] = useState(() => engine.session?.bars ?? (typeof settings.bars === "number" ? settings.bars : 1));
+  const [bars] = useState(() => engine.session?.bars ?? 1);
   const [words, setWords] = useState(() => takeWords(bars));
   const cameraPreview = useRef<HTMLVideoElement | null>(null);
   useEffect(() => { const v = cameraPreview.current; if (v && engine.camera) { v.srcObject = engine.camera; void v.play().catch(() => {}); } return () => { if (v) v.srcObject = null; }; }, [engine]);
@@ -136,7 +136,7 @@ export function SoloRecordingScreen() {
       </div>
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
-      {beat && <MirroredWaveform height={100} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
+      {beat && <MirroredWaveform height={100} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
       <SoloInputMeter engine={engine} />
       {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}
       <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
@@ -348,7 +348,7 @@ export function SoloReviewScreen() {
       <div className="flex flex-1 flex-col justify-center py-6">
         {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
           {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" className="mb-4 aspect-video max-h-64 w-full rounded-lg bg-surface object-contain" />}
-          {take && <MirroredWaveform height={150} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
+          {take && <MirroredWaveform height={150} duration={take.musicalDuration} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
             trim={{ start: edit.trimStart, end: edit.trimEnd }} disabled={load !== "ready" || busy}
             onTrim={(edge, t) => { const e = editRef.current; const v = snapTrim(edge, t, beatSec, length, edge === "start" ? e.trimEnd : e.trimStart); if (v !== e[edge === "start" ? "trimStart" : "trimEnd"]) setEdit(edge === "start" ? { trimStart: v } : { trimEnd: v }); }}
             onSeek={seek} />}

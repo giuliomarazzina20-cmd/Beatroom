@@ -3,8 +3,8 @@ import { audioUrl } from "./audio";
 import type { Beat } from "./data";
 import { createMixLimiter } from "./solo-export";
 
-export type SoloSettings = { beatId: string | null; bars: 8 | 16 | 32 | "full"; countIn: boolean; words: boolean; headphones: boolean; mode: "audio" | "video"; calibrationMs: number | null };
-export const SOLO_DEFAULTS: SoloSettings = { beatId: null, bars: "full", countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null };
+export type SoloSettings = { beatId: string | null; countIn: boolean; words: boolean; headphones: boolean; mode: "audio" | "video"; calibrationMs: number | null };
+export const SOLO_DEFAULTS: SoloSettings = { beatId: null, countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null };
 export const validTempo = (bpm: number) => Number.isFinite(bpm) && bpm > 0;
 export function recordingDuration(bars: number, bpm: number) { return validTempo(bpm) ? bars * 4 * 60 / bpm : null; }
 export function durationLabel(seconds: number | null) {
@@ -27,9 +27,9 @@ export function computeBeatPeaks(buffer: AudioBuffer, bpm: number, totalBeats: n
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
   const result = Array.from({ length: Math.floor(totalBeats) }, (_, beat) => {
     const from = Math.floor(beat * interval), to = Math.floor((beat + 1) * interval);
-    // The player loops the beat, so beats past the file end read from its start again.
+    // The partial final interval ends at the real file boundary; never wrap peaks.
     let peak = 0;
-    for (const data of channels) for (let i = from; i < to; i++) { const v = Math.abs(data[i % buffer.length] ?? 0); if (v > peak) peak = v; }
+    for (const data of channels) for (let i = from; i < Math.min(to, buffer.length); i++) { const v = Math.abs(data[i] ?? 0); if (v > peak) peak = v; }
     return peak;
   });
   const cache = peakCache.get(buffer) ?? new Map<string, number[]>(); cache.set(key, result); peakCache.set(buffer, cache);
@@ -52,7 +52,7 @@ export function readSoloSettings(uid: string): SoloSettings {
   try {
     const v = JSON.parse(localStorage.getItem(`br_solo:${uid}`) ?? "null");
     if (!v) return { ...SOLO_DEFAULTS };
-    return { ...SOLO_DEFAULTS, beatId: typeof v.beatId === "string" ? v.beatId : null, bars: [8, 16, 32].includes(v.bars) ? v.bars : "full", mode: v.mode === "video" ? "video" : "audio", countIn: v.countIn !== false, words: v.words !== false, headphones: v.headphones === true, calibrationMs: Number.isFinite(v.calibrationMs) ? v.calibrationMs : null };
+    return { ...SOLO_DEFAULTS, beatId: typeof v.beatId === "string" ? v.beatId : null, mode: v.mode === "video" ? "video" : "audio", countIn: v.countIn !== false, words: v.words !== false, headphones: v.headphones === true, calibrationMs: Number.isFinite(v.calibrationMs) ? v.calibrationMs : null };
   } catch { return { ...SOLO_DEFAULTS }; }
 }
 function bounded<T>(promise: Promise<T>, message: string, ms = 15000): Promise<T> {
@@ -178,6 +178,7 @@ export class SoloAudioEngine {
       if (!response.ok) throw new Error("Couldn't download the beat. Try again.");
       const buffer = await bounded(c.decodeAudioData(await response.arrayBuffer()), "Beat decoding timed out. Choose another beat.", 20000);
       if (gen !== this.generation) throw new Error("Recording flow closed.");
+      if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) throw new Error("The full beat audio is invalid. Choose another beat.");
       this.buffer = buffer; this.bufferId = beat.id; return buffer;
     } catch (e) {
       if (e instanceof DOMException && e.name === "EncodingError") throw new Error("This beat couldn't be decoded. Choose another beat.");
@@ -198,11 +199,11 @@ export class SoloAudioEngine {
     let peak = 0; for (const v of samples) { const a = Math.abs(v); if (a > peak) peak = a; } return peak;
   }
   prepare(bpm: number, settings: SoloSettings) {
-    const duration = settings.bars === "full" ? this.buffer?.duration ?? null : recordingDuration(settings.bars, bpm);
-    const bars = settings.bars === "full" && duration !== null ? Math.ceil(duration * bpm / 240) : Number(settings.bars);
-    if (!this.context || !this.buffer || duration === null || !Number.isFinite(duration) || duration <= 0) throw new Error("Choose a beat with a valid BPM.");
+    const duration = this.buffer?.duration ?? null;
+    const bars = duration !== null && validTempo(bpm) ? Math.ceil(duration * bpm / 240) : 0;
+    if (!validTempo(bpm) || !this.context || !this.buffer || duration === null || !Number.isFinite(duration) || duration <= 0) throw new Error("Choose a beat with a valid BPM.");
     if (this.context.state !== "running") throw new Error("Audio is paused. Tap Try again to resume.");
-    // Prepare expensive work before choosing a scheduling origin. Capture is not implemented yet.
+    // Prepare peaks before choosing the scheduling origin. Bars are display metadata only.
     const peaks = computeBeatPeaks(this.buffer, bpm, bars * 4);
     const origin = this.now + .15;
     const startAt = origin + (settings.countIn ? 4 * 60 / bpm : 0);
@@ -329,7 +330,7 @@ export class SoloAudioEngine {
   }
   playAt(startAt: number, duration: number, offset = 0) {
     const c = this.context; if (!c || !this.buffer || !this.beatGain) throw new Error("Beat audio isn't ready.");
-    this.stopPlayback(); const source = c.createBufferSource(); source.buffer = this.buffer; source.loop = true; source.connect(this.beatGain);
+    this.stopPlayback(); const source = c.createBufferSource(); source.buffer = this.buffer; source.loop = false; source.connect(this.beatGain);
     source.start(Math.max(c.currentTime, startAt), offset); source.stop(Math.max(c.currentTime, startAt) + duration); this.source = source;
     source.onended = () => { source.disconnect(); if (this.source === source) this.source = null; };
   }

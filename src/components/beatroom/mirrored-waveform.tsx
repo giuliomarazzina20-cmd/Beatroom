@@ -6,6 +6,8 @@ type Props = {
   voicePeaks: (number | null)[];
   bars: number;
   beatSec: number;
+  /** Actual media timeline, including a partial final bar. */
+  duration?: number;
   /** Playhead position on the take timeline (seconds). */
   position: number;
   height?: number;
@@ -24,7 +26,7 @@ type Props = {
 export const MirroredWaveform = memo(function MirroredWaveform(p: Props) {
   const height = p.height ?? 100;
   const total = Math.max(1, p.bars * 4);
-  const span = total * p.beatSec;
+  const span = Math.max(.001, p.duration ?? total * p.beatSec);
   const half = height / 2 - 8;
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<"start" | "end" | "seek" | null>(null);
@@ -36,7 +38,7 @@ export const MirroredWaveform = memo(function MirroredWaveform(p: Props) {
   const down = (kind: "start" | "end" | "seek") => (e: PointerEvent) => {
     if (p.disabled || (kind === "seek" ? !p.onSeek : !p.onTrim)) return;
     e.stopPropagation(); drag.current = kind; (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    if (kind === "seek") p.onSeek!(at(e.clientX));
+    if (kind === "seek") p.onSeek?.(at(e.clientX));
   };
   const move = (e: PointerEvent) => {
     const k = drag.current; if (!k) return;
@@ -68,8 +70,8 @@ export const MirroredWaveform = memo(function MirroredWaveform(p: Props) {
       {p.trim && <>
         <div className="pointer-events-none absolute inset-y-0 left-0 bg-background/70" style={{ width: pct(p.trim.start) }} />
         <div className="pointer-events-none absolute inset-y-0 right-0 bg-background/70" style={{ left: pct(p.trim.end) }} />
-        {(["start", "end"] as const).map((edge) => <div key={edge} role="slider" tabIndex={p.disabled ? -1 : 0} aria-label={edge === "start" ? "Trim start" : "Trim end"} aria-valuemin={0} aria-valuemax={Math.round(span * 10) / 10} aria-valuenow={Math.round(p.trim![edge] * 10) / 10}
-          className="absolute inset-y-0 z-10 flex w-11 -translate-x-1/2 cursor-ew-resize justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ left: pct(p.trim![edge]) }}
+        {(["start", "end"] as const).map((edge) => <div key={edge} role="slider" tabIndex={p.disabled ? -1 : 0} aria-label={edge === "start" ? "Trim start" : "Trim end"} aria-valuemin={0} aria-valuemax={Math.round(span * 10) / 10} aria-valuenow={Math.round(p.trim?.[edge] ?? 0 * 10) / 10}
+          className="absolute inset-y-0 z-10 flex w-11 -translate-x-1/2 cursor-ew-resize justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ left: pct(p.trim?.[edge] ?? 0) }}
           onPointerDown={down(edge)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(edge)}>
           <span className="h-full w-1 rounded-full bg-foreground" /><span className="absolute top-1/2 h-6 w-2.5 -translate-y-1/2 rounded-full bg-foreground" />
         </div>)}

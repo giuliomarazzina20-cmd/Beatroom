@@ -32,4 +32,5 @@
 - Solo Record asks "Are you using headphones?" before starting; the take stores the answer (SoloTake.headphones). Headphone takes keep the Voice/Beat mixer and a high-pass+leveler vocal chain; no-headphone takes review/export as one track (beat layer off, single Volume slider) — why: the mic already captured the beat, so separate balancing is meaningless.
 
 - Solo camera capture shares the voice recorder stream and estimated preroll; muted Review video follows the solo audio clock, and Mediabunny composes trimmed footage with the exact Review mix (H.264/AAC MP4 when encodable, VP8/Opus WebM otherwise) for existing Save/Post — why: preserve edits without raw-voice or duplicate-audio exports across browser codecs.
-- Full-beat solo takes use decoded AudioBuffer.duration and ceil-derived display bars, passing exact duration to the musical clock — why: never truncate or extend a partial final bar.
+- All new solo takes use decoded AudioBuffer.duration regardless of legacy length preferences; bars are derived display metadata, and waveform/clock receive exact duration — why: never truncate or extend a partial final bar.
+- Ready omits tap calibration while calibrationApplied is false; retained estimates stay in settings/takes — why: do not present unused compensation as successful synchronization.
