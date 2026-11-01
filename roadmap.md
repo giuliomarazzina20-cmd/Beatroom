@@ -1,6 +1,12 @@
+# Prompt 10 — full duration and Ready
+- [x] Remove length preference from new capture; exact decoded duration and waveform span, simplified Yes/No, start hint.
+- [x] Hide ineffective tap calibration without deleting stored estimates; leave old takes unchanged.
+- [x] 117 automated tests and preview build pass; authenticated mobile Chromium with synthetic mic/camera captures the actual 126.084-second beat in audio and video, auto-finalizes once, releases devices, seeks/plays at 103 seconds, and exports 126.119-second MP3 / 126.093-second WebM with non-silent final audio. Early Stop without count-in yields a valid 7.4-second take and single Volume control. Legacy 16-bar setting neutralized after reload; start clear of bottom nav at 390×844. No test uploads or user data changes.
+- [ ] Physical iPhone/Android, enlarged-text/smallest-display checks, voice listening and simultaneous end/Stop stress — need device/remaining QA; this turn did not repeat Save/Post upload tests.
+
 # Solo camera and full beat
 - [x] Optional real camera capture, synchronized Review and edited video Save/Post using existing library.
-- [x] Full decoded beat duration, default Full beat, retained shorter choices and early Stop.
+- [x] Full decoded beat duration and early Stop; Prompt 10 subsequently removed shorter length choices for all new takes.
 - [x] 110 tests and build pass; authenticated mobile Chromium captured full 126-second beat with camera, auto-finalized, saved mixed video, reloaded Profile → Saved and replayed 126.1-second video; short early-stop save/replay also passed. Synthetic camera/mic only; MP4 path, Post and physical listening not verified. Test recordings removed.
 - [ ] Physical iPhone/Android recording — requires real devices.
 
