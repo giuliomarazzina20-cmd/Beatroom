@@ -5,6 +5,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { REC_BUCKET, uploadErrorMessage, uploadRecording } from "./recorder";
+import { renderSoloVideo } from "./solo-video";
 import { encodeMp3 } from "./recording-export";
 import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, voiceBoostFor, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { takeWords } from "@/data/freestyleWords";
@@ -23,10 +24,13 @@ export function SoloRecordingScreen() {
   const s = useStore();
   const { engine, settings, setTake, error, setError, lifecycle } = useSoloRecord();
   const beat = BEATS.find((b) => b.id === settings.beatId);
-  const [words, setWords] = useState(() => takeWords(settings.bars));
+  const bars = engine.session?.bars ?? (typeof settings.bars === "number" ? settings.bars : 1);
+  const [words, setWords] = useState(() => takeWords(bars));
+  const cameraPreview = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => { const v = cameraPreview.current; if (v && engine.camera) { v.srcObject = engine.camera; void v.play().catch(() => {}); } return () => { if (v) v.srcObject = null; }; }, [engine]);
   const readPosition = () => {
     const session = engine.session;
-    return session ? musicalPosition(engine.now, session.startAt, session.bpm, session.bars, session.countInAt) : null;
+    return session ? musicalPosition(engine.now, session.startAt, session.bpm, session.bars, session.countInAt, session.duration) : null;
   };
   const [position, setPosition] = useState(readPosition);
   const [confirm, setConfirm] = useState<"discard" | "retake" | null>(null);
@@ -39,8 +43,8 @@ export function SoloRecordingScreen() {
   const [preparing, setPreparing] = useState(false);
   // Live voice peaks per beat, indexed by the shared AudioContext timeline (not by frame count).
   const peaks = useRef<(number | null)[]>([]), live = useRef({ index: -1, value: 0, at: 0 });
-  const resetPeaks = () => { peaks.current = Array.from({ length: settings.bars * 4 }, () => null); live.current = { index: -1, value: 0, at: 0 }; };
-  if (peaks.current.length !== settings.bars * 4) resetPeaks();
+  const resetPeaks = () => { peaks.current = Array.from({ length: bars * 4 }, () => null); live.current = { index: -1, value: 0, at: 0 }; };
+  if (peaks.current.length !== bars * 4) resetPeaks();
   // Manual Stop and automatic end share this one-shot path.
   const finish = async () => {
     if (finished.current || starting.current || !beat || !engine.session) return;
@@ -77,7 +81,7 @@ export function SoloRecordingScreen() {
     const tick = () => {
       const session = engine.session;
       if (session && !finished.current) {
-        const next = musicalPosition(engine.now, session.startAt, session.bpm, session.bars, session.countInAt);
+        const next = musicalPosition(engine.now, session.startAt, session.bpm, session.bars, session.countInAt, session.duration);
         const now = engine.now;
         if (!next.countingIn && now >= session.startAt) {
           const index = Math.min(session.bars * 4 - 1, Math.floor((now - session.startAt) * session.bpm / 60));
@@ -96,7 +100,7 @@ export function SoloRecordingScreen() {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [engine, beat, settings.bars]);
+  }, [engine, beat, bars]);
   const restart = async () => {
     if (starting.current || !beat || finished.current) return;
     starting.current = true; setConfirm(null); setError(null);
@@ -104,7 +108,7 @@ export function SoloRecordingScreen() {
     try {
       await engine.resume();
       if (!mounted.current) return;
-      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(settings.bars)); setTake(null); finished.current = false;
+      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(bars)); setTake(null); finished.current = false;
     } catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't restart."); }
     finally { starting.current = false; }
   };
@@ -118,20 +122,21 @@ export function SoloRecordingScreen() {
         <Button variant="secondary" size="icon" className="h-11 w-11 rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
         {settings.headphones && <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Headphones className="h-3.5 w-3.5" />Headphones on</span>}
       </header>
+      {settings.mode === "video" && <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="mt-4 aspect-video max-h-60 w-full rounded-lg bg-surface object-contain" />}
       <div className="mt-6 text-center">
         <h1 className="break-words font-display text-2xl font-bold uppercase leading-tight">{beat?.title ?? "Beat unavailable"}</h1>
         {beat && <div className="mt-3 flex min-w-0 items-center justify-center gap-2"><Avatar name={beat.producer} size={24} photo={producer?.avatar_url ?? null} /><span className="break-all text-sm text-muted-foreground">@{beat.producer.replace(/^@/, "")}</span></div>}
-        <div className="mt-3 flex flex-wrap justify-center gap-2"><Chip>{beat?.bpm} BPM</Chip><Chip>{settings.bars} bars</Chip>{beat?.key && <Chip>{beat.key}</Chip>}</div>
+        <div className="mt-3 flex flex-wrap justify-center gap-2"><Chip>{beat?.bpm} BPM</Chip><Chip>{bars} bars</Chip>{beat?.key && <Chip>{beat.key}</Chip>}</div>
       </div>
       <div className="mt-6 flex justify-center"><span role="status" className="flex h-9 items-center gap-2 rounded-full bg-primary/15 px-4 text-xs font-bold text-primary tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{!position ? "Audio not started" : position.countingIn ? "GET READY" : lifecycle !== "running" ? "Audio paused" : `REC ${elapsedLabel(position.elapsed)} / ${durationLabel(position.duration)}`}</span></div>
       <div className="flex flex-1 flex-col items-center justify-center py-6">
-        <div aria-label="Current bar" className="flex min-h-24 items-baseline justify-center gap-3 tabular-nums"><span className="font-display text-7xl font-bold md:text-8xl">{!position ? "—" : position.countingIn ? position.beat < 0 ? "—" : position.beat + 1 : position.bar}</span>{position && !position.countingIn && <span className="text-lg text-muted-foreground">/ {settings.bars} bars</span>}</div>
+        <div aria-label="Current bar" className="flex min-h-24 items-baseline justify-center gap-3 tabular-nums"><span className="font-display text-7xl font-bold md:text-8xl">{!position ? "—" : position.countingIn ? position.beat < 0 ? "—" : position.beat + 1 : position.bar}</span>{position && !position.countingIn && <span className="text-lg text-muted-foreground">/ {bars} bars</span>}</div>
         <div aria-label="Musical beats" className="mt-4 flex h-6 items-center gap-3">{[0, 1, 2, 3].map((i) => <span key={i} aria-label={`Beat ${i + 1}${i === position?.beat ? ", current" : ""}`} className={`${i === 0 ? "h-4 w-4" : "h-3 w-3"} rounded-full border ${i === position?.beat ? "border-primary bg-primary" : i < (position?.beat ?? -1) ? "border-foreground bg-foreground" : "border-muted-foreground/50"}`} />)}</div>
-        {settings.words && position && <div className="mt-8 min-h-20 text-center"><p className="text-xs text-muted-foreground">{position.countingIn ? "Word for bars 1–4" : `Word for bars ${position.wordGroup * 4 + 1}–${Math.min(settings.bars, position.wordGroup * 4 + 4)}`}</p><p key={words[position.wordGroup]} className="mt-2 break-words font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position.wordGroup]}</p></div>}
+        {settings.words && position && <div className="mt-8 min-h-20 text-center"><p className="text-xs text-muted-foreground">{position.countingIn ? "Word for bars 1–4" : `Word for bars ${position.wordGroup * 4 + 1}–${Math.min(bars, position.wordGroup * 4 + 4)}`}</p><p key={words[position.wordGroup]} className="mt-2 break-words font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position.wordGroup]}</p></div>}
       </div>
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
-      {beat && <MirroredWaveform height={100} bars={settings.bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
+      {beat && <MirroredWaveform height={100} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
       <SoloInputMeter engine={engine} />
       {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}
       <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
@@ -146,7 +151,7 @@ export function SoloRecordingScreen() {
   </section>;
 }
 
-type SoloFile = { key: string; blob: Blob; duration: number };
+type SoloFile = { key: string; blob: Blob; duration: number; mime: string };
 type SoloSaved = { key: string; visibility: "public" | "private"; path: string };
 export const SAVE_ERROR = "Couldn't save your take. Try again.";
 
@@ -171,12 +176,15 @@ export function SoloReviewScreen() {
   const [fileKey, setFileKey] = useState<string | null>(null);
   const [saved, setSaved] = useState<SoloSaved | null>(null);
   const [postTitle, setPostTitle] = useState<string | null>(null);
+  const videoPreview = useRef<HTMLVideoElement | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: 0, beatLength: 0, voiceBoost: 1 });
   const editRef = useRef(edit); editRef.current = edit;
   const opLock = useRef(false), file = useRef<SoloFile | null>(null), uploaded = useRef<{ key: string; path: string } | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const takeId = take?.id ?? null;
+  useEffect(() => { if (!take?.video) { setVideoUrl(null); return; } const url = URL.createObjectURL(take.video.blob); setVideoUrl(url); return () => URL.revokeObjectURL(url); }, [take?.video?.blob]);
   const key = take ? exportKey(take.id, take.beat.id, edit) : "";
   const busy = op !== "idle";
   const savedCurrent = !!saved && saved.key === key;
@@ -199,7 +207,7 @@ export function SoloReviewScreen() {
     }).catch((e: unknown) => { if (live) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "The take couldn't be loaded."); } });
     return () => { live = false; };
   }, [takeId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => engine.stopReview(), [engine]);
+  useEffect(() => () => { engine.stopReview(); videoPreview.current?.pause(); }, [engine]);
   useEffect(() => {
     if (!playing) return;
     let frame = 0;
@@ -208,19 +216,21 @@ export function SoloReviewScreen() {
       const end = editRef.current.trimEnd;
       const t = Math.min(end, Math.max(0, engine.now - origin.current));
       posRef.current = t; setPos(t);
-      if (t >= end) { engine.stopReview(); origin.current = null; setPlaying(false); return; }
+      const video = videoPreview.current; if (video && Math.abs(video.currentTime - (t + meta.current.preroll)) > .12) video.currentTime = Math.max(0, t + meta.current.preroll);
+      if (t >= end) { videoPreview.current?.pause(); engine.stopReview(); origin.current = null; setPlaying(false); return; }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing, engine]);
-  const stop = () => { engine.stopReview(); origin.current = null; setPlaying(false); };
+  const stop = () => { videoPreview.current?.pause(); engine.stopReview(); origin.current = null; setPlaying(false); };
   const startAt = (from: number) => {
     if (!takeId) return;
     const e = editRef.current;
     const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from);
     if (plan.remaining <= 0) return;
     origin.current = engine.playReview(takeId, plan, reviewGains(e, meta.current.voiceBoost)); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
+    const v = videoPreview.current; if (v) { v.currentTime = Math.max(0, plan.from + meta.current.preroll); void v.play().catch(() => {}); }
   };
   const toggle = async () => {
     if (lock.current || load !== "ready") return; lock.current = true;
@@ -235,6 +245,7 @@ export function SoloReviewScreen() {
   const seek = (value: number) => {
     const e = editRef.current;
     const t = Math.max(e.trimStart, Math.min(e.trimEnd, value)); posRef.current = t; setPos(t);
+    if (videoPreview.current) videoPreview.current.currentTime = Math.max(0, t + meta.current.preroll);
     if (playing && !lock.current) { try { startAt(t); } catch { stop(); } }
   };
   const setEdit = (patch: Partial<SoloEdit>) => {
@@ -252,10 +263,11 @@ export function SoloReviewScreen() {
     const src = take ? engine.reviewSources(take.id) : null;
     if (!src) throw new Error("render:The take isn't loaded yet.");
     const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll, voiceBoost: meta.current.voiceBoost });
-    const blob = await encodeMp3(mixed);
+    const audioBlob = await encodeMp3(mixed);
     const g = reviewGains(snapshot, meta.current.voiceBoost);
-    const check = await verifyEncoded(blob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
-    const result = { key: k, blob, duration: check.duration };
+    const check = await verifyEncoded(audioBlob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
+    const blob = take?.video ? await renderSoloVideo(take.video.blob, mixed, snapshot, meta.current.preroll) : audioBlob;
+    const result = { key: k, blob, duration: check.duration, mime: take?.video ? "video/mp4" : "audio/mpeg" };
     file.current = result; if (mounted.current) setFileKey(k);
     return result;
   };
@@ -266,9 +278,9 @@ export function SoloReviewScreen() {
     const uid = s.uid; if (!uid) throw new Error("not signed in");
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new Error("not signed in");
-    if (uploaded.current?.key !== f.key) uploaded.current = { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, "audio/mpeg") };
+    if (uploaded.current?.key !== f.key) uploaded.current = { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, f.mime) };
     const path = uploaded.current.path;
-    const ok = await s.addSession({ id: take.id, title: title.trim() || defaultTitle, participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(f.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: "audio/mpeg", participantIds: [uid] });
+    const ok = await s.addSession({ id: take.id, title: title.trim() || defaultTitle, participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(f.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: f.mime, participantIds: [uid] });
     if (!ok) throw new Error("record:save failed");
     const previous = saved?.path;
     if (previous && previous !== path && previous.startsWith(`${uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
@@ -335,6 +347,7 @@ export function SoloReviewScreen() {
       </div>
       <div className="flex flex-1 flex-col justify-center py-6">
         {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
+          {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" className="mb-4 aspect-video max-h-64 w-full rounded-lg bg-surface object-contain" />}
           {take && <MirroredWaveform height={150} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
             trim={{ start: edit.trimStart, end: edit.trimEnd }} disabled={load !== "ready" || busy}
             onTrim={(edge, t) => { const e = editRef.current; const v = snapTrim(edge, t, beatSec, length, edge === "start" ? e.trimEnd : e.trimStart); if (v !== e[edge === "start" ? "trimStart" : "trimEnd"]) setEdit(edge === "start" ? { trimStart: v } : { trimEnd: v }); }}
