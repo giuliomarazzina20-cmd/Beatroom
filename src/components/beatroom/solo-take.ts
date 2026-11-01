@@ -20,6 +20,7 @@ export type SoloTake = {
   status: "ready" | "failed";
   error: string | null;
   audio: { blob: Blob; mime: string; fileDuration: number | null; decodable: boolean } | null;
+  video?: { blob: Blob; mime: string } | null;
   beat: { id: string; title: string; audioPath: string | null };
   bpm: number; bars: number; words: string[];
   /** Real musical time played (stops early when Stop is pressed); not derived from bars. */
@@ -50,7 +51,7 @@ export function buildSoloTake(input: {
     status: ok ? "ready" : "failed",
     error: ok ? null : error ?? "No audio was captured.",
     audio: capture?.blob?.size ? { blob: capture.blob, mime: capture.mime ?? capture.blob.type, fileDuration: capture.fileDuration || null, decodable: ok } : null,
-    beat: input.beat, bpm: session.bpm, bars: session.bars, words: input.words,
+    video: capture?.video ?? null, beat: input.beat, bpm: session.bpm, bars: session.bars, words: input.words,
     musicalDuration: musicalDurationAt(session, stoppedAt),
     timing: {
       beatStartAt: session.startAt, countInAt: session.countInAt,

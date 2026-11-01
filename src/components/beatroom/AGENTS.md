@@ -30,3 +30,6 @@
 - Solo Review plays voice and beat as two AudioBufferSources started at one AudioContext time; preroll offset applied once in reviewSchedule (solo-take.ts) — why: two independent players drift.
 - Solo Review export renders through solo-export.ts (same plan/gains as Review playback, OfflineAudioContext → lamejs MP3 worker); one freestyles row per take id, storage path per edit version — why: preview equals export and retries never duplicate.
 - Solo Record asks "Are you using headphones?" before starting; the take stores the answer (SoloTake.headphones). Headphone takes keep the Voice/Beat mixer and a high-pass+leveler vocal chain; no-headphone takes review/export as one track (beat layer off, single Volume slider) — why: the mic already captured the beat, so separate balancing is meaningless.
+
+- Solo camera capture shares the voice recorder stream and estimated preroll; muted Review video follows the solo audio clock, and Mediabunny composes trimmed footage with the exact Review mix (H.264/AAC MP4 when encodable, VP8/Opus WebM otherwise) for existing Save/Post — why: preserve edits without raw-voice or duplicate-audio exports across browser codecs.
+- Full-beat solo takes use decoded AudioBuffer.duration and ceil-derived display bars, passing exact duration to the musical clock — why: never truncate or extend a partial final bar.

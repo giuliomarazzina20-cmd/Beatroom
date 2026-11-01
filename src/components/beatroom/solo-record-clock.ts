@@ -1,6 +1,6 @@
-export function musicalPosition(now: number, startAt: number, bpm: number, bars: number, countInAt: number | null = startAt - 4 * 60 / bpm) {
+export function musicalPosition(now: number, startAt: number, bpm: number, bars: number, countInAt: number | null = startAt - 4 * 60 / bpm, fileDuration?: number) {
   const beatSeconds = 60 / bpm;
-  const duration = bars * 4 * beatSeconds;
+  const duration = fileDuration ?? bars * 4 * beatSeconds;
   const elapsed = Math.max(0, Math.min(duration, now - startAt));
   const countingIn = now < startAt;
   const beatIndex = Math.max(0, Math.min(bars * 4 - 1, Math.floor(elapsed / beatSeconds)));

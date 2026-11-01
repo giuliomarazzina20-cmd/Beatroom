@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Circle, Headphones, Loader2, Mic, Search, Timer, X } from "lucide-react";
+import { Check, Circle, Headphones, Loader2, Mic, Search, Timer, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BEATS, type Beat } from "./data";
 import { useStore } from "./store";
@@ -108,12 +108,12 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     try {
       // Resume before any asynchronous fetch or permission prompt (Safari user activation).
       previewJob.current++; engine.stopPlayback(); engine.stopClicks();
-      await engine.resume(); await engine.enableMic(settings.headphones); await engine.loadBeat(beat);
+      await engine.resume(); await engine.enableMic(settings.headphones); await engine.loadBeat(beat); await engine.enableCamera(settings.mode === "video");
       if (!mounted.current || !activeRef.current) return;
       await engine.resume();
       if (!mounted.current || !activeRef.current) return;
       engine.beginTake(beat.bpm, settings, true); s.push({ k: "solo-recording" });
-    } catch (e) { engine.stopTake(); if (activeRef.current) setError(errorText(e)); }
+    } catch (e) { engine.stopTake(); engine.releaseCamera(); if (activeRef.current) setError(errorText(e)); }
     finally { starting.current = false; if (mounted.current) setBusy(false); }
   };
   const selectBeat = (b: Beat) => { engine.stopPlayback(); update({ beatId: b.id }); setError(null); setPicker(false); };
@@ -130,9 +130,10 @@ export function RecScreen({ active = true }: { active?: boolean }) {
       <div className="min-w-0 flex-1"><p className="break-words font-display text-base font-bold uppercase leading-tight">{beat?.title ?? "Choose a beat"}</p>{beat && <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">{beat.producer.startsWith("@") ? beat.producer : `@${beat.producer}`}</span><span className="tabular-nums"><Chip>{validTempo(beat.bpm) ? `${beat.bpm} BPM` : "BPM unavailable"}</Chip></span></div>}</div>
       <Button variant="ghost" className="h-11 shrink-0 px-2 text-primary" onClick={() => setPicker(true)}>{beat ? "Change" : "Choose"}</Button>
     </div>
+    <div role="group" aria-label="Recording mode" className="mt-5 grid grid-cols-2 gap-2">{(["audio", "video"] as const).map((mode) => <Button key={mode} variant={settings.mode === mode ? "default" : "secondary"} aria-pressed={settings.mode === mode} disabled={busy} className="h-12 rounded-xl" onClick={() => update({ mode })}>{mode === "video" ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{mode === "video" ? "With camera" : "Audio only"}</Button>)}</div>
     <section className="mt-6"><h2 className="mb-2 font-sans text-sm font-medium text-muted-foreground">Length</h2>
-      <div role="group" aria-label="Recording length" className="grid grid-cols-3 rounded-2xl border border-border bg-surface p-1.5">
-        {([8, 16, 32] as const).map((bars) => <Button key={bars} variant="ghost" aria-pressed={settings.bars === bars} onClick={() => update({ bars })} className={`h-16 flex-col gap-1 rounded-xl px-1 ${settings.bars === bars ? "bg-foreground text-background hover:bg-foreground" : "text-foreground"}`}><span className="font-semibold tabular-nums">{bars} bars</span><span className={`text-xs tabular-nums ${settings.bars === bars ? "text-background/65" : "text-muted-foreground"}`}>{durationLabel(beat ? recordingDuration(bars, beat.bpm) : null)}</span></Button>)}
+      <div role="group" aria-label="Recording length" className="grid grid-cols-4 rounded-2xl border border-border bg-surface p-1.5">
+        {(["full", 8, 16, 32] as const).map((bars) => <Button key={bars} variant="ghost" aria-pressed={settings.bars === bars} onClick={() => update({ bars })} className={`h-16 flex-col gap-1 rounded-xl px-1 ${settings.bars === bars ? "bg-foreground text-background hover:bg-foreground" : "text-foreground"}`}><span className="font-semibold tabular-nums">{bars === "full" ? "Full beat" : `${bars} bars`}</span><span className={`text-xs tabular-nums ${settings.bars === bars ? "text-background/65" : "text-muted-foreground"}`}>{durationLabel(beat ? bars === "full" ? engine.bufferId === beat.id ? engine.buffer?.duration ?? null : beat.duration.split(":").reduce((n, part) => n * 60 + Number(part), 0) : recordingDuration(bars, beat.bpm) : null)}</span></Button>)}
       </div>
     </section>
     <div className="mt-5 divide-y divide-border rounded-2xl border border-border bg-surface">

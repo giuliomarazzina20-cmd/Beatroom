@@ -43,3 +43,7 @@ describe("Solo Recording musical rules", () => {
     expect(elapsedLabel(.99)).toBe("00:00"); expect(elapsedLabel(15.99)).toBe("00:15"); expect(elapsedLabel(16)).toBe("00:16");
   });
 });
+it("ends full-beat takes on the actual file boundary rather than a rounded bar", () => {
+  expect(musicalPosition(183.24, 0, 120, 92, null, 183.25).ended).toBe(false);
+  expect(musicalPosition(183.25, 0, 120, 92, null, 183.25)).toMatchObject({ ended: true, duration: 183.25, elapsed: 183.25 });
+});
