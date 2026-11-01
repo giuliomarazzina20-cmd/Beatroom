@@ -7,7 +7,7 @@ type Props = {
   bars: number;
   beatSec: number;
   /** Actual media timeline, including a partial final bar. */
-  duration?: number;
+  duration?: number | undefined;
   /** Playhead position on the take timeline (seconds). */
   position: number;
   height?: number;
@@ -25,8 +25,10 @@ type Props = {
 /** One column per beat: beat upward (top half), voice downward (bottom half), white playhead. */
 export const MirroredWaveform = memo(function MirroredWaveform(p: Props) {
   const height = p.height ?? 100;
-  const total = Math.max(1, p.bars * 4);
-  const span = Math.max(.001, p.duration ?? total * p.beatSec);
+  const span = Math.max(.001, p.duration ?? p.bars * 4 * p.beatSec);
+  const total = Math.max(1, Math.ceil(span / p.beatSec));
+  const lastFraction = Math.max(.001, span / p.beatSec - (total - 1));
+  const columns = total > 1 ? `repeat(${total - 1}, 1fr) ${lastFraction}fr` : `${lastFraction}fr`;
   const half = height / 2 - 8;
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<"start" | "end" | "seek" | null>(null);
@@ -58,19 +60,19 @@ export const MirroredWaveform = memo(function MirroredWaveform(p: Props) {
       className="relative overflow-hidden rounded-xl border border-border bg-surface touch-none" style={{ height }}
       onPointerDown={down("seek")} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
-      <div className="absolute inset-x-1 top-2 grid items-end" style={{ height: half, gridTemplateColumns: `repeat(${total}, 1fr)` }}>
+      <div className="absolute inset-x-1 top-2 grid items-end" style={{ height: half, gridTemplateColumns: columns }}>
         {Array.from({ length: total }, (_, i) => <div key={i} className="flex h-full items-end justify-center"><span className={`block rounded-full ${i < playedBeats ? "bg-foreground/70" : "bg-muted-foreground/30"}`} style={{ width: "min(3px, 70%)", height: bar(peakFraction(p.beatPeaks[i] ?? null)) }} /></div>)}
       </div>
       <div className="absolute inset-x-1 bottom-2" style={{ height: half }}>
-        <div className="grid h-full items-start" style={{ gridTemplateColumns: `repeat(${total}, 1fr)`, transform: p.voiceShift ? `translateX(${(p.voiceShift / span) * 100}%)` : undefined }}>
+        <div className="grid h-full items-start" style={{ gridTemplateColumns: columns, transform: p.voiceShift ? `translateX(${(p.voiceShift / span) * 100}%)` : undefined }}>
           {Array.from({ length: total }, (_, i) => { const v = i === p.liveIndex && p.liveValue !== undefined ? Math.max(p.liveValue, 0) : p.voicePeaks[i] ?? null; const h = bar(peakFraction(v)); return <div key={i} className="flex h-full items-start justify-center">{h > 0 && <span className="block rounded-full bg-primary" style={{ width: "min(3px, 70%)", height: h }} />}</div>; })}
         </div>
       </div>
-      {barMarkers(p.bars).map((b) => <span key={b} className="pointer-events-none absolute top-0.5 text-[9px] tabular-nums text-muted-foreground/70" style={{ left: `calc(${pct((b - 1) * 4 * p.beatSec)} + 4px)` }}>{b}</span>)}
+      {barMarkers(p.bars).filter((b) => (b - 1) * 4 * p.beatSec < span).map((b) => <span key={b} className="pointer-events-none absolute top-0.5 text-[9px] tabular-nums text-muted-foreground/70" style={{ left: `calc(${pct((b - 1) * 4 * p.beatSec)} + 4px)` }}>{b}</span>)}
       {p.trim && <>
         <div className="pointer-events-none absolute inset-y-0 left-0 bg-background/70" style={{ width: pct(p.trim.start) }} />
         <div className="pointer-events-none absolute inset-y-0 right-0 bg-background/70" style={{ left: pct(p.trim.end) }} />
-        {(["start", "end"] as const).map((edge) => <div key={edge} role="slider" tabIndex={p.disabled ? -1 : 0} aria-label={edge === "start" ? "Trim start" : "Trim end"} aria-valuemin={0} aria-valuemax={Math.round(span * 10) / 10} aria-valuenow={Math.round(p.trim?.[edge] ?? 0 * 10) / 10}
+        {(["start", "end"] as const).map((edge) => <div key={edge} role="slider" tabIndex={p.disabled ? -1 : 0} aria-label={edge === "start" ? "Trim start" : "Trim end"} aria-valuemin={0} aria-valuemax={Math.round(span * 10) / 10} aria-valuenow={Math.round((p.trim?.[edge] ?? 0) * 10) / 10}
           className="absolute inset-y-0 z-10 flex w-11 -translate-x-1/2 cursor-ew-resize justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ left: pct(p.trim?.[edge] ?? 0) }}
           onPointerDown={down(edge)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(edge)}>
           <span className="h-full w-1 rounded-full bg-foreground" /><span className="absolute top-1/2 h-6 w-2.5 -translate-y-1/2 rounded-full bg-foreground" />
