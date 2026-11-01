@@ -161,3 +161,14 @@ it.each([0, NaN, Infinity])("rejects invalid decoded duration %s instead of a fa
   expect(() => engine.beginTake(90, SOLO_DEFAULTS)).toThrow();
   expect(engine.session).toBeNull();
 });
+it("replans from the next beat's duration, never the previous session", () => {
+  const { engine } = scheduledEngine();
+  const buffer = (duration: number) => ({ duration, sampleRate: 4, numberOfChannels: 1, length: Math.ceil(duration * 4), getChannelData: () => new Float32Array(Math.ceil(duration * 4)) }) as unknown as AudioBuffer;
+  engine.buffer = buffer(126);
+  expect(engine.beginTake(90, SOLO_DEFAULTS).duration).toBe(126);
+  engine.buffer = buffer(183.25);
+  const next = engine.beginTake(120, SOLO_DEFAULTS);
+  expect(next.duration).toBe(183.25);
+  expect(next.bars).toBe(92);
+  expect(next.peaks).toHaveLength(368);
+});
