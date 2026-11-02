@@ -387,10 +387,10 @@ export function SoloReviewScreen() {
           {hp ? <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Mix</p>
             {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-2 flex justify-between text-sm"><span className={k === "voice" ? "text-primary" : "text-muted-foreground"}>{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
-              <Slider aria-label={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
+              <Slider thumbLabel={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
           </div> : <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
             <div className="mb-2 flex justify-between text-sm"><span className="font-semibold">Volume</span><span className="tabular-nums text-muted-foreground">{Math.round(edit.voice * 100)}%</span></div>
-            <Slider aria-label="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
+            <Slider thumbLabel="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
