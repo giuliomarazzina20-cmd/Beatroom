@@ -43,9 +43,12 @@ export function timingAdjustment(taps: number[], clicks: number[]) {
 }
 export function micConstraints(headphones: boolean, supported: MediaTrackSupportedConstraints) {
   const audio: MediaTrackConstraints = {};
-  if (supported.echoCancellation) audio.echoCancellation = !headphones;
-  if (supported.noiseSuppression) audio.noiseSuppression = !headphones;
-  if (supported.autoGainControl) audio.autoGainControl = !headphones;
+  // No-headphone takes rely on acoustic speaker pickup. AEC/noise suppression can remove
+  // that beat; direct monitoring is disabled instead. These remain best-effort requests.
+  if (supported.echoCancellation) audio.echoCancellation = false;
+  if (supported.noiseSuppression) audio.noiseSuppression = false;
+  if (supported.autoGainControl) audio.autoGainControl = false;
+  void headphones;
   return audio;
 }
 export function readSoloSettings(uid: string): SoloSettings {
@@ -134,14 +137,12 @@ export class SoloAudioEngine {
         this.micSource = c.createMediaStreamSource(stream); this.micGain = c.createGain();
         this.micAnalyser = this.analyser(c); this.monitorGain = c.createGain(); this.monitorGain.gain.value = 0;
         this.micSource.connect(this.micGain);
-        // With headphones the beat never leaks into the mic, so the voice can be polished:
-        // high-pass against rumble/handling noise, then gentle compression for an even vocal level.
+        // A mild rumble filter only. Never normalize/compress capture to invent vocal quality.
         let tap: AudioNode = this.micGain;
         if (headphones) {
           const highpass = c.createBiquadFilter(); highpass.type = "highpass"; highpass.frequency.value = 80; highpass.Q.value = .7;
-          const leveler = c.createDynamicsCompressor(); leveler.threshold.value = -18; leveler.knee.value = 12; leveler.ratio.value = 3; leveler.attack.value = .005; leveler.release.value = .15;
-          this.micGain.connect(highpass); highpass.connect(leveler); tap = leveler;
-          this.vocalChain = [highpass, leveler];
+          this.micGain.connect(highpass); tap = highpass;
+          this.vocalChain = [highpass];
         }
         tap.connect(this.micAnalyser);
         tap.connect(this.monitorGain); this.monitorGain.connect(c.destination);
@@ -272,7 +273,7 @@ export class SoloAudioEngine {
     return result;
   }
   private review: { takeId: string; voice: AudioBuffer } | null = null;
-  private reviewNodes: { sources: AudioBufferSourceNode[]; gain: GainNode; beatGain: GainNode; limiter: DynamicsCompressorNode } | null = null;
+  private reviewNodes: { sources: AudioBufferSourceNode[]; voice: { source: AudioBufferSourceNode; envelope: GainNode } | null; gain: GainNode; beatGain: GainNode; limiter: DynamicsCompressorNode; end: number } | null = null;
   /** Decodes the take's voice once per take; the beat buffer is reused from recording. */
   async prepareReview(takeId: string, blob: Blob, beat: Beat) {
     if (!this.context || this.context.state === "closed") await this.resume();
@@ -295,16 +296,42 @@ export class SoloAudioEngine {
     const limiter = createMixLimiter(c); limiter.connect(c.destination);
     const gain = c.createGain(); gain.gain.value = gains.voice; gain.connect(limiter);
     const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
-    const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(beatGain);
-    beat.start(when, plan.beatOffset); beat.stop(end);
-    const sources = [beat];
-    const voiceAt = when + plan.voiceDelay;
-    if (voiceAt < end && plan.voiceOffset < r.voice.duration) {
-      const voice = c.createBufferSource(); voice.buffer = r.voice; voice.connect(gain);
-      voice.start(voiceAt, plan.voiceOffset, end - voiceAt); sources.push(voice);
+    const sources: AudioBufferSourceNode[] = [];
+    if (gains.beat > 0) {
+      const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(beatGain);
+      beat.start(when, plan.beatOffset); beat.stop(end); sources.push(beat);
     }
-    this.reviewNodes = { sources, gain, beatGain, limiter };
+    this.reviewNodes = { sources, voice: null, gain, beatGain, limiter, end };
+    this.scheduleReviewVoice(when, plan);
     return when - plan.from;
+  }
+  private scheduleReviewVoice(when: number, plan: { remaining: number; voiceDelay: number; voiceOffset: number }, fade = false) {
+    const c = this.context, r = this.review, n = this.reviewNodes;
+    if (!c || !r || !n) return;
+    const voiceAt = when + plan.voiceDelay;
+    const end = Math.min(n.end, when + plan.remaining);
+    if (voiceAt < end && plan.voiceOffset >= 0 && plan.voiceOffset < r.voice.duration) {
+      const envelope = c.createGain(); envelope.gain.setValueAtTime(fade ? 0 : 1, voiceAt);
+      if (fade) envelope.gain.linearRampToValueAtTime(1, voiceAt + .005);
+      envelope.connect(n.gain);
+      const voice = c.createBufferSource(); voice.buffer = r.voice; voice.connect(envelope);
+      voice.start(voiceAt, plan.voiceOffset, Math.min(end - voiceAt, r.voice.duration - plan.voiceOffset));
+      n.sources.push(voice); n.voice = { source: voice, envelope };
+      voice.onended = () => { voice.disconnect(); envelope.disconnect(); const i = n.sources.indexOf(voice); if (i >= 0) n.sources.splice(i, 1); if (n.voice?.source === voice) n.voice = null; };
+    }
+  }
+  /** Replace only the voice at the current musical position; beat and common origin stay untouched. */
+  updateReviewTiming(takeId: string, plan: { remaining: number; voiceDelay: number; voiceOffset: number }) {
+    const c = this.context, n = this.reviewNodes;
+    if (!c || !n || this.review?.takeId !== takeId) return;
+    const old = n.voice; n.voice = null;
+    if (old) {
+      old.envelope.gain.cancelScheduledValues(c.currentTime);
+      old.envelope.gain.setValueAtTime(1, c.currentTime);
+      old.envelope.gain.linearRampToValueAtTime(0, c.currentTime + .005);
+      try { old.source.stop(c.currentTime + .005); } catch { /* already finished */ }
+    }
+    this.scheduleReviewVoice(c.currentTime, plan, true);
   }
   /** Live volume change during Review playback. */
   setReviewGains(gains: { voice: number; beat: number }) {
@@ -316,7 +343,7 @@ export class SoloAudioEngine {
   decode(data: ArrayBuffer) { if (!this.context) throw new Error("Audio is not ready."); return this.context.decodeAudioData(data); }
   stopReview() {
     const n = this.reviewNodes; this.reviewNodes = null; if (!n) return;
-    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.gain.disconnect(); n.beatGain.disconnect(); n.limiter.disconnect();
+    n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.voice?.envelope.disconnect(); n.gain.disconnect(); n.beatGain.disconnect(); n.limiter.disconnect();
   }
   discardReview() { this.stopReview(); this.review = null; }
   /** Releases only the microphone; AudioContext and decoded beat stay for future Review playback. */

@@ -64,14 +64,15 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     if (!beat) { setError("Choose a beat before starting."); setPicker(true); return; }
     if (!validTempo(beat.bpm)) { setError("This beat needs a valid BPM. Choose another beat."); return; }
     starting.current = true; setBusy(true); setError(null);
+    const snapshot = { ...settings };
     try {
       // Resume before any asynchronous fetch or permission prompt (Safari user activation).
       previewJob.current++; engine.stopPlayback(); engine.stopClicks();
-      await engine.resume(); await engine.enableMic(settings.headphones); await engine.loadBeat(beat); await engine.enableCamera(settings.mode === "video");
+      await engine.resume(); await engine.enableMic(snapshot.headphones); await engine.loadBeat(beat); await engine.enableCamera(snapshot.mode === "video");
       if (!mounted.current || !activeRef.current) return;
       await engine.resume();
       if (!mounted.current || !activeRef.current) return;
-      engine.beginTake(beat.bpm, settings, true); s.push({ k: "solo-recording" });
+      engine.beginTake(beat.bpm, snapshot, true); s.push({ k: "solo-recording" });
     } catch (e) { engine.stopTake(); engine.releaseCamera(); if (activeRef.current) setError(errorText(e)); }
     finally { starting.current = false; if (mounted.current) setBusy(false); }
   };
@@ -97,9 +98,9 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     <section aria-label="Audio checks" className="mt-5 divide-y divide-border rounded-2xl border border-border bg-surface">
       <div className="px-4 py-4"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2"><Headphones className="h-5 w-5" /></span><span className="min-w-0 flex-1 text-sm font-semibold">Are you using headphones?</span></div>
         <div role="group" aria-label="Are you using headphones?" className="mt-3 grid grid-cols-2 gap-2">
-          {([{ v: true, label: "Yes" }, { v: false, label: "No" }] as const).map((o) => <Button key={String(o.v)} variant="ghost" aria-pressed={settings.headphones === o.v} onClick={() => { if (settings.headphones !== o.v) { update({ headphones: o.v }); if (engine.mic) void testMic(o.v); } }} className={`h-12 whitespace-normal rounded-xl border px-2 text-xs font-semibold leading-tight ${settings.headphones === o.v ? "border-foreground bg-foreground text-background hover:bg-foreground" : "border-border bg-surface-2 text-foreground"}`}>{o.label}</Button>)}
+          {([{ v: true, label: "Yes" }, { v: false, label: "No" }] as const).map((o) => <Button key={String(o.v)} variant="ghost" disabled={busy || micBusy} aria-pressed={settings.headphones === o.v} onClick={() => { if (settings.headphones !== o.v) { update({ headphones: o.v }); if (engine.mic) void testMic(o.v); } }} className={`h-12 whitespace-normal rounded-xl border px-2 text-xs font-semibold leading-tight ${settings.headphones === o.v ? "border-foreground bg-foreground text-background hover:bg-foreground" : "border-border bg-surface-2 text-foreground"}`}>{o.label}</Button>)}
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{settings.headphones ? "Clean voice capture: you can balance voice and beat separately after recording." : "The mic also captures the beat from your speakers: after recording you get one simple volume control."}</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{settings.headphones ? "Microphone and beat are recorded separately. Device processing may vary." : "This records your microphone, including sound picked up from your speakers. Speaker volume and placement affect the beat level."}</p>
       </div>
       <div className="flex items-start gap-3 px-4 py-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2"><Mic className="h-5 w-5" /></span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">Say something to test your mic</p><MicMeter active={active} />{(!engine.mic || lifecycle !== "running") && <Button variant="ghost" disabled={micBusy || busy} className="mt-2 h-11 px-0 text-primary" onClick={() => void testMic()}>{micBusy ? <><Loader2 className="animate-spin" /> Connecting…</> : "Test microphone"}</Button>}</div></div>
 
