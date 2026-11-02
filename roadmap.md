@@ -1,3 +1,8 @@
+# Prompt 11 — Recording presentation
+- [x] Remove Recording bar counters/badges and four dots, enlarge dedicated front-mirrored preview, place title then BPM/@producer once, retain count-in/word cadence/waveform/meter and sticky Stop/Retake/Mix. Capture engine, Review and exports unchanged; Ready has no existing camera preview/rear switch to modify.
+- [x] 117 tests and preview build pass. Signed-in Chromium with fake mic/camera at 320×640 and 1280×1800: count-in, disabled words/count-in, 25% enlarged text and extreme title/username wrapping, Stop reachability, front preview scale -1 with unmirrored title, Mix/resize retaining identical stream and one capture start, 46s REC beyond old limit, manual video Stop → playable Review, full 126.084s audio auto-end → 126.100s playable take, released mic/camera, discard cleanup; no page errors. Latest spacing adjustment rechecked with short captures; no uploads created. Initial transform-property diagnostic was inconclusive; CSS scale assertion passed.
+- [ ] Physical iPhone/Android, rear-camera device, real voice listening/sync, exported-file orientation and fresh Save/Post — not executed; requires devices/additional media QA. No final failed checks or new recording blockers observed.
+
 # Prompt 10 — full duration and Ready
 - [x] Remove length preference from new capture; exact decoded duration and waveform span, simplified Yes/No, start hint.
 - [x] Hide ineffective tap calibration without deleting stored estimates; leave old takes unchanged.
