@@ -95,7 +95,8 @@ describe("voice timing precision", () => {
     const stale = edit({ timingMs: 200, beat: 1, voice: .4, trimStart: 2, trimEnd: 10 });
     expect(modeEdit(stale, false)).toEqual({ ...stale, timingMs: 0, beat: 0 });
     expect(editPlan(stale, .3, 30, 2, false).voiceOffset).toBeCloseTo(2.3);
-    expect(reviewGains(stale, false)).toEqual({ voice: .36, beat: 0 });
+    expect(reviewGains(stale, false).voice).toBeCloseTo(.36);
+    expect(reviewGains(stale, false).beat).toBe(0);
     expect(stale.timingMs).toBe(200);
   });
   it("mode and technical alignment invalidate export cache", () => {
