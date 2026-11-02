@@ -287,7 +287,7 @@ export class SoloAudioEngine {
     return { voiceDuration: this.review.voice.duration, beatDuration: this.buffer?.duration ?? 0 };
   }
   /** One clock for both sources: schedules voice and beat on the same AudioContext start time. Returns timeline origin. */
-  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }, gains: { voice: number; beat: number } = { voice: .9, beat: .7 }) {
+  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }, gains: { voice: number; beat: number } = { voice: .9, beat: .7 }, headphones = true) {
     const c = this.context; const r = this.review;
     if (!c || !r || r.takeId !== takeId || !this.buffer) throw new Error("The take isn't ready yet.");
     this.stopReview(); this.stopPlayback(); this.stopClicks();
@@ -297,7 +297,7 @@ export class SoloAudioEngine {
     const gain = c.createGain(); gain.gain.value = gains.voice; gain.connect(limiter);
     const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
     const sources: AudioBufferSourceNode[] = [];
-    if (gains.beat > 0) {
+    if (headphones) {
       const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(beatGain);
       beat.start(when, plan.beatOffset); beat.stop(end); sources.push(beat);
     }

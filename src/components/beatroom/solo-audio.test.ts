@@ -30,10 +30,10 @@ describe("Solo Ready rules", () => {
     expect(timingAdjustment(clicks.map((v) => v + .08), clicks)).toBe(80);
     expect(() => timingAdjustment([1.08, 2.08], clicks)).toThrow();
   });
-  it("prefers supported raw capture with headphones and safer speaker capture otherwise", () => {
+  it("requests unprocessed acoustic capture so speaker beat is not cancelled", () => {
     const supported = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     expect(micConstraints(true, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
-    expect(micConstraints(false, supported)).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+    expect(micConstraints(false, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
     expect(micConstraints(true, {})).toEqual({});
   });
   it("changes listening gains without changing the recorded beat level and prevents speaker monitoring", () => {

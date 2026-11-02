@@ -137,7 +137,7 @@ export function SoloRecordingScreen() {
       {settings.words && <div className="mt-4 min-h-20 text-center"><p className="text-xs text-muted-foreground">Word prompt</p><p key={words[position?.wordGroup ?? 0]} className="mt-2 break-words [overflow-wrap:anywhere] font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position?.wordGroup ?? 0]}</p></div>}
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
-      {beat && <div className="mt-4"><MirroredWaveform height={100} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
+      {beat && <div className="mt-4"><MirroredWaveform height={100} combined={!settings.headphones} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
       <SoloInputMeter engine={engine} />
       {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}
       <footer className="sticky bottom-0 -mx-6 mt-6 grid shrink-0 grid-cols-3 items-center gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:-mx-10 md:px-10">
@@ -171,6 +171,7 @@ export function SoloReviewScreen() {
   const [confirm, setConfirm] = useState(false);
   const hp = take?.headphones !== false;
   const [edit, setEditState] = useState<SoloEdit>(() => modeEdit(take?.edit ?? defaultEdit(length, hp), hp));
+  const [timingInput, setTimingInput] = useState(() => String(edit.timingMs));
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
   const [opDetail, setOpDetail] = useState<string | null>(null);
@@ -252,6 +253,7 @@ export function SoloReviewScreen() {
     if (busy) return;
     const next = modeEdit(clampEdit({ ...editRef.current, ...patch }, length), hp);
     editRef.current = next; setEditState(next); setOpError(null);
+    if ("timingMs" in patch) setTimingInput(String(next.timingMs));
     if (take) setTake({ ...take, edit: next });
     if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, hp));
     if ("timingMs" in patch && hp && playing && takeId && origin.current !== null) {
@@ -371,9 +373,9 @@ export function SoloReviewScreen() {
               <Button variant="secondary" size="icon" aria-label="Move voice earlier by 2 ms" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs <= -TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs - TIMING_STEP_MS })}><Minus className="h-4 w-4" /></Button>
               <label className="flex items-baseline gap-1">
                 <span className="sr-only">Voice timing in milliseconds</span>
-                <input type="number" inputMode="numeric" step={1} min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} value={undefined} defaultValue={edit.timingMs} disabled={load !== "ready" || busy}
-                  onChange={(ev) => { const v = parseTimingInput(ev.currentTarget.value); if (v !== null) setEdit({ timingMs: v }); }}
-                  onBlur={(ev) => { const v = parseTimingInput(ev.currentTarget.value); if (v !== null) setEdit({ timingMs: v }); else ev.currentTarget.value = String(editRef.current.timingMs); }}
+                <input type="number" inputMode="numeric" step={1} min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} value={timingInput} disabled={load !== "ready" || busy}
+                  onChange={(ev) => { const text = ev.currentTarget.value; setTimingInput(text); const v = parseTimingInput(text); if (v !== null) { setEdit({ timingMs: v }); setTimingInput(text); } }}
+                  onBlur={(ev) => { const v = parseTimingInput(ev.currentTarget.value); if (v !== null) setEdit({ timingMs: v }); else setTimingInput(String(editRef.current.timingMs)); }}
                   onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }}
                   className="w-20 rounded-lg bg-transparent text-center font-display text-xl font-bold tabular-nums outline-none focus:bg-surface-2" />
                 <span className="text-sm text-muted-foreground">ms</span>
