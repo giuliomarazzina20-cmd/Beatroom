@@ -10,7 +10,7 @@ import { encodeMp3 } from "./recording-export";
 import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, voiceBoostFor, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
-import { durationLabel, type SoloCaptureResult } from "./solo-audio";
+import { durationLabel, validTempo, type SoloCaptureResult } from "./solo-audio";
 import { buildSoloTake, reviewPreroll } from "./solo-take";
 import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
@@ -18,7 +18,7 @@ import { MirroredWaveform } from "./mirrored-waveform";
 import { snapTrim, voicePeaksFrom } from "./solo-waveform";
 import { SoloInputMeter } from "./solo-input-meter";
 import { useStore } from "./store";
-import { Avatar, Chip, Modal, Sheet } from "./ui";
+import { Chip, Modal, Sheet } from "./ui";
 
 export function SoloRecordingScreen() {
   const s = useStore();
@@ -115,31 +115,31 @@ export function SoloRecordingScreen() {
   const changeMix = (key: keyof typeof mix, value: number) => {
     const next = { ...mix, [key]: value }; setMix(next); engine.setMix(next, settings.headphones);
   };
-  const producer = beat ? s.real(beat.producer.replace(/^@/, ""))?.profile : null;
-  return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top safe-bottom">
+  // The existing capture requests the front camera; an explicitly rear-facing track is never mirrored.
+  const mirrorPreview = engine.camera?.getVideoTracks()[0]?.getSettings().facingMode !== "environment";
+  const producerUsername = beat?.producer.replace(/^@+/, "").trim();
+  return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
       <header className="flex min-h-12 items-center justify-between gap-3">
         <Button variant="secondary" size="icon" className="h-11 w-11 rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
         {settings.headphones && <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Headphones className="h-3.5 w-3.5" />Headphones on</span>}
       </header>
-      {settings.mode === "video" && <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="mt-4 aspect-video max-h-60 w-full rounded-lg bg-surface object-contain" />}
-      <div className="mt-6 text-center">
-        <h1 className="break-words font-display text-2xl font-bold uppercase leading-tight">{beat?.title ?? "Beat unavailable"}</h1>
-        {beat && <div className="mt-3 flex min-w-0 items-center justify-center gap-2"><Avatar name={beat.producer} size={24} photo={producer?.avatar_url ?? null} /><span className="break-all text-sm text-muted-foreground">@{beat.producer.replace(/^@/, "")}</span></div>}
-        <div className="mt-3 flex flex-wrap justify-center gap-2"><Chip>{beat?.bpm} BPM</Chip><Chip>{bars} bars</Chip>{beat?.key && <Chip>{beat.key}</Chip>}</div>
+      {settings.mode === "video" && <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className={`mt-4 h-[min(38svh,30rem)] w-full shrink-0 rounded-lg bg-surface object-contain md:h-[min(42svh,30rem)] ${mirrorPreview ? "-scale-x-100" : ""}`} />}
+      <div className="mt-5 min-w-0">
+        <h1 className="break-words [overflow-wrap:anywhere] font-display text-2xl font-bold uppercase leading-tight">{beat?.title ?? "Beat unavailable"}</h1>
+        <div className="mt-3 flex min-w-0 items-start gap-3">
+          {beat && validTempo(beat.bpm) && <span className="shrink-0 tabular-nums"><Chip>{beat.bpm} BPM</Chip></span>}
+          {producerUsername && <span className="min-w-0 break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">@{producerUsername}</span>}
+        </div>
       </div>
-      <div className="mt-6 flex justify-center"><span role="status" className="flex h-9 items-center gap-2 rounded-full bg-primary/15 px-4 text-xs font-bold text-primary tabular-nums"><span className="h-2 w-2 rounded-full bg-primary" />{!position ? "Audio not started" : position.countingIn ? "GET READY" : lifecycle !== "running" ? "Audio paused" : `REC ${elapsedLabel(position.elapsed)} / ${durationLabel(position.duration)}`}</span></div>
-      <div className="flex flex-1 flex-col items-center justify-center py-6">
-        <div aria-label="Current bar" className="flex min-h-24 items-baseline justify-center gap-3 tabular-nums"><span className="font-display text-7xl font-bold md:text-8xl">{!position ? "—" : position.countingIn ? position.beat < 0 ? "—" : position.beat + 1 : position.bar}</span>{position && !position.countingIn && <span className="text-lg text-muted-foreground">/ {bars} bars</span>}</div>
-        <div aria-label="Musical beats" className="mt-4 flex h-6 items-center gap-3">{[0, 1, 2, 3].map((i) => <span key={i} aria-label={`Beat ${i + 1}${i === position?.beat ? ", current" : ""}`} className={`${i === 0 ? "h-4 w-4" : "h-3 w-3"} rounded-full border ${i === position?.beat ? "border-primary bg-primary" : i < (position?.beat ?? -1) ? "border-foreground bg-foreground" : "border-muted-foreground/50"}`} />)}</div>
-        {settings.words && position && <div className="mt-8 min-h-20 text-center"><p className="text-xs text-muted-foreground">{position.countingIn ? "Word for bars 1–4" : `Word for bars ${position.wordGroup * 4 + 1}–${Math.min(bars, position.wordGroup * 4 + 4)}`}</p><p key={words[position.wordGroup]} className="mt-2 break-words font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position.wordGroup]}</p></div>}
-      </div>
+      <div className="mt-4 flex justify-center"><span role="status" className="flex min-h-9 items-center gap-2 rounded-full bg-primary/15 px-4 py-2 text-xs font-bold text-primary tabular-nums"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{!position ? "Audio not started" : position.countingIn ? `COUNT-IN${position.beat >= 0 ? ` ${position.beat + 1} / 4` : ""}` : lifecycle !== "running" ? "Audio paused" : `REC ${elapsedLabel(position.elapsed)} / ${durationLabel(position.duration)}`}</span></div>
+      {settings.words && <div className="mt-4 min-h-20 text-center"><p className="text-xs text-muted-foreground">Word prompt</p><p key={words[position?.wordGroup ?? 0]} className="mt-2 break-words [overflow-wrap:anywhere] font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position?.wordGroup ?? 0]}</p></div>}
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
       {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
-      {beat && <MirroredWaveform height={100} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} />}
+      {beat && <div className="mt-4"><MirroredWaveform height={100} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
       <SoloInputMeter engine={engine} />
       {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}
-      <footer className="mt-6 grid grid-cols-3 items-center gap-4 pb-2">
+      <footer className="sticky bottom-0 -mx-6 mt-auto grid shrink-0 grid-cols-3 items-center gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:-mx-10 md:px-10">
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
         <div className="flex flex-col items-center gap-2"><Button size="icon" aria-label="Stop take" className="h-20 w-20 rounded-full text-primary-foreground" disabled={preparing} onClick={() => void finish()}><Square className="h-7 w-7" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Headphone Mix" className="h-14 w-14 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
