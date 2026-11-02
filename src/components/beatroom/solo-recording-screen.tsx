@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { REC_BUCKET, uploadErrorMessage, uploadRecording } from "./recorder";
 import { renderSoloVideo } from "./solo-video";
 import { encodeMp3 } from "./recording-export";
-import { clampEdit, defaultEdit, editPlan, exportKey, renderSoloMix, reviewGains, voiceBoostFor, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { clampEdit, defaultEdit, editPlan, exportKey, modeEdit, parseTimingInput, renderSoloMix, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, validTempo, type SoloCaptureResult } from "./solo-audio";
@@ -22,7 +22,8 @@ import { Chip, Modal, Sheet } from "./ui";
 
 export function SoloRecordingScreen() {
   const s = useStore();
-  const { engine, settings, setTake, error, setError, lifecycle } = useSoloRecord();
+  const { engine, settings: readySettings, setTake, error, setError, lifecycle } = useSoloRecord();
+  const [settings] = useState(() => ({ ...readySettings }));
   const beat = BEATS.find((b) => b.id === settings.beatId);
   const [bars] = useState(() => engine.session?.bars ?? 1);
   const [words, setWords] = useState(() => takeWords(bars));
@@ -169,7 +170,7 @@ export function SoloReviewScreen() {
   const [pos, setPos] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const hp = take?.headphones !== false;
-  const [edit, setEditState] = useState<SoloEdit>(() => defaultEdit(length, hp));
+  const [edit, setEditState] = useState<SoloEdit>(() => modeEdit(take?.edit ?? defaultEdit(length, hp), hp));
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
   const [opDetail, setOpDetail] = useState<string | null>(null);
@@ -178,29 +179,28 @@ export function SoloReviewScreen() {
   const [postTitle, setPostTitle] = useState<string | null>(null);
   const videoPreview = useRef<HTMLVideoElement | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: 0, beatLength: 0, voiceBoost: 1 });
+  const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: take ? reviewPreroll(take).value : 0, beatLength: 0 });
   const editRef = useRef(edit); editRef.current = edit;
   const opLock = useRef(false), file = useRef<SoloFile | null>(null), uploaded = useRef<{ key: string; path: string } | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const takeId = take?.id ?? null;
   useEffect(() => { if (!take?.video) { setVideoUrl(null); return; } const url = URL.createObjectURL(take.video.blob); setVideoUrl(url); return () => URL.revokeObjectURL(url); }, [take?.video?.blob]);
-  const key = take ? exportKey(take.id, take.beat.id, edit) : "";
+  const key = take ? exportKey(take.id, take.beat.id, edit, hp, meta.current.preroll) : "";
   const busy = op !== "idle";
   const savedCurrent = !!saved && saved.key === key;
   const defaultTitle = take ? `${take.beat.title} freestyle` : "Freestyle";
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
-  useEffect(() => { setEditState(defaultEdit(length, take?.headphones !== false)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setEditState(modeEdit(take?.edit ?? defaultEdit(length, hp), hp)); file.current = null; uploaded.current = null; setSaved(null); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!take || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
+    if (!take || !take.audio || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
-    engine.prepareReview(take.id, take.audio!.blob, beat).then((r) => {
-      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration, voiceBoost: 1 };
+    engine.prepareReview(take.id, take.audio.blob, beat).then((r) => {
+      if (!live) return; meta.current = { preroll: reviewPreroll(take).value, beatLength: r.beatDuration };
       // Rebuild the voice peaks from the decoded take so the picture matches the captured audio exactly.
       const src = engine.reviewSources(take.id);
       if (src) {
         const ch = Array.from({ length: src.voice.numberOfChannels }, (_, i) => src.voice.getChannelData(i));
-        meta.current.voiceBoost = voiceBoostFor(ch, src.voice.sampleRate);
         setTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
       }
       setLoad("ready");
@@ -227,9 +227,9 @@ export function SoloReviewScreen() {
   const startAt = (from: number) => {
     if (!takeId) return;
     const e = editRef.current;
-    const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from);
+    const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from, hp);
     if (plan.remaining <= 0) return;
-    origin.current = engine.playReview(takeId, plan, reviewGains(e, meta.current.voiceBoost)); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
+    origin.current = engine.playReview(takeId, plan, reviewGains(e, hp), hp); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
     const v = videoPreview.current; if (v) { v.currentTime = Math.max(0, plan.from + meta.current.preroll); void v.play().catch(() => {}); }
   };
   const toggle = async () => {
@@ -250,11 +250,16 @@ export function SoloReviewScreen() {
   };
   const setEdit = (patch: Partial<SoloEdit>) => {
     if (busy) return;
-    const next = clampEdit({ ...editRef.current, ...patch }, length);
+    const next = modeEdit(clampEdit({ ...editRef.current, ...patch }, length), hp);
     editRef.current = next; setEditState(next); setOpError(null);
-    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, meta.current.voiceBoost));
-    // Trim/timing changes during playback restart the same single instance at the same musical position.
-    if (("trimStart" in patch || "trimEnd" in patch || "timingMs" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
+    if (take) setTake({ ...take, edit: next });
+    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, hp));
+    if ("timingMs" in patch && hp && playing && takeId && origin.current !== null) {
+      const t = Math.max(next.trimStart, Math.min(next.trimEnd, engine.now - origin.current));
+      engine.updateReviewTiming(takeId, editPlan(next, meta.current.preroll, meta.current.beatLength, t, hp));
+    }
+    // Trim changes rebuild playback; timing alone never restarts beat or camera.
+    if (("trimStart" in patch || "trimEnd" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
     else if (posRef.current < next.trimStart || posRef.current > next.trimEnd) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); }
   };
   /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save and Post. */
@@ -262,9 +267,9 @@ export function SoloReviewScreen() {
     if (file.current?.key === k) return file.current;
     const src = take ? engine.reviewSources(take.id) : null;
     if (!src) throw new Error("render:The take isn't loaded yet.");
-    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll, voiceBoost: meta.current.voiceBoost });
+    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll, headphones: hp });
     const audioBlob = await encodeMp3(mixed);
-    const g = reviewGains(snapshot, meta.current.voiceBoost);
+    const g = reviewGains(snapshot, hp);
     const check = await verifyEncoded(audioBlob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
     const blob = take?.video ? await renderSoloVideo(take.video.blob, mixed, snapshot, meta.current.preroll) : audioBlob;
     const result = { key: k, blob, duration: check.duration, mime: blob.type || "audio/mpeg" };
@@ -308,21 +313,24 @@ export function SoloReviewScreen() {
     finally { opLock.current = false; if (mounted.current) setOp("idle"); }
   };
   const onSave = () => void run("saving", async () => {
-    const snap = { ...editRef.current }, k = exportKey(take!.id, take!.beat.id, snap);
+    if (!take) throw new Error("render:No take.");
+    const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
     const f = await prepareFile(snap, k);
     // Save never widens visibility: a new take stays private; an already posted take stays posted.
     await persist(f, saved?.visibility === "public" ? "public" : "private", defaultTitle);
     s.toast(saved?.visibility === "public" ? "Post updated" : "Saved to your library");
   });
   const onPost = () => void run("posting", async () => {
-    const snap = { ...editRef.current }, k = exportKey(take!.id, take!.beat.id, snap);
+    if (!take) throw new Error("render:No take.");
+    const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
     await prepareFile(snap, k);
     if (mounted.current) setPostTitle(defaultTitle);
   });
   const confirmPost = () => {
     const title = postTitle ?? defaultTitle;
     void run("publishing", async () => {
-      const snap = { ...editRef.current }, k = exportKey(take!.id, take!.beat.id, snap);
+      if (!take) throw new Error("render:No take.");
+      const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
       const f = await prepareFile(snap, k);
       await persist(f, "public", title);
       if (mounted.current) setPostTitle(null);
@@ -332,8 +340,7 @@ export function SoloReviewScreen() {
   const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
   const leaveHome = () => { engine.discardReview(); origin.current = null; setTake(null); s.goTab("home"); };
   const askLeave = () => { if (busy) return; ready && !savedCurrent ? setConfirm(true) : leave(); };
-  const status = savedCurrent ? (saved!.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
-  const fmtMs = (v: number) => `${v > 0 ? "+" : ""}${v} ms`;
+  const status = savedCurrent ? (saved?.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
       <header className="relative flex min-h-12 items-center justify-center">
@@ -348,7 +355,7 @@ export function SoloReviewScreen() {
       <div className="flex flex-1 flex-col justify-center py-6">
         {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
           {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" className="mb-4 aspect-video max-h-64 w-full rounded-lg bg-surface object-contain" />}
-          {take && <MirroredWaveform height={150} duration={take.musicalDuration} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
+          {take && <MirroredWaveform height={150} combined={!hp} duration={take.musicalDuration} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={hp ? edit.timingMs / 1000 : 0}
             trim={{ start: edit.trimStart, end: edit.trimEnd }} disabled={load !== "ready" || busy}
             onTrim={(edge, t) => { const e = editRef.current; const v = snapTrim(edge, t, beatSec, length, edge === "start" ? e.trimEnd : e.trimStart); if (v !== e[edge === "start" ? "trimStart" : "trimEnd"]) setEdit(edge === "start" ? { trimStart: v } : { trimEnd: v }); }}
             onSeek={seek} />}
@@ -357,23 +364,24 @@ export function SoloReviewScreen() {
             <div className="flex justify-center"><Button size="icon" aria-label={playing ? "Pause" : "Play"} disabled={load !== "ready"} onClick={() => void toggle()} className="h-20 w-20 rounded-full bg-foreground text-background hover:bg-foreground/90">{load === "loading" ? <Loader2 className="h-7 w-7 animate-spin" /> : playing ? <Pause className="h-8 w-8" fill="currentColor" /> : <Play className="ml-1 h-8 w-8" fill="currentColor" />}</Button></div>
             <span className="text-right text-sm tabular-nums text-muted-foreground">{elapsedLabel(edit.trimEnd - edit.trimStart)}</span>
           </div>
-          <div className="mt-6 rounded-2xl border border-border bg-surface p-4">
+          {hp && <div className="mt-6 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Voice timing</p>
             <p className="mt-1 text-xs text-muted-foreground">Nudge it if you land ahead of or behind the beat</p>
             <div className="mt-3 flex items-center justify-between gap-3">
               <Button variant="secondary" size="icon" aria-label="Move voice earlier by 2 ms" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs <= -TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs - TIMING_STEP_MS })}><Minus className="h-4 w-4" /></Button>
               <label className="flex items-baseline gap-1">
                 <span className="sr-only">Voice timing in milliseconds</span>
-                <input key={edit.timingMs} type="number" inputMode="numeric" step={1} min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} defaultValue={edit.timingMs} disabled={load !== "ready" || busy}
-                  onBlur={(ev) => { const v = Number(ev.currentTarget.value); if (Number.isFinite(v) && Math.round(v) !== editRef.current.timingMs) setEdit({ timingMs: v }); else ev.currentTarget.value = String(editRef.current.timingMs); }}
+                <input type="number" inputMode="numeric" step={1} min={-TIMING_LIMIT_MS} max={TIMING_LIMIT_MS} value={undefined} defaultValue={edit.timingMs} disabled={load !== "ready" || busy}
+                  onChange={(ev) => { const v = parseTimingInput(ev.currentTarget.value); if (v !== null) setEdit({ timingMs: v }); }}
+                  onBlur={(ev) => { const v = parseTimingInput(ev.currentTarget.value); if (v !== null) setEdit({ timingMs: v }); else ev.currentTarget.value = String(editRef.current.timingMs); }}
                   onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }}
                   className="w-20 rounded-lg bg-transparent text-center font-display text-xl font-bold tabular-nums outline-none focus:bg-surface-2" />
                 <span className="text-sm text-muted-foreground">ms</span>
               </label>
               <Button variant="secondary" size="icon" aria-label="Delay voice by 2 ms" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
             </div>
-            <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground"><span>{edit.timingMs === 0 ? "Original position" : edit.timingMs > 0 ? `Voice ${edit.timingMs} ms later` : `Voice ${-edit.timingMs} ms earlier`}</span>{edit.timingMs !== 0 && <button type="button" className="underline" disabled={busy} onClick={() => setEdit({ timingMs: 0 })}>Reset</button>}</div>
-          </div>
+            <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground"><span>{edit.timingMs === 0 ? "Original position" : edit.timingMs > 0 ? `Voice ${edit.timingMs} ms later` : `Voice ${-edit.timingMs} ms earlier`}</span>{edit.timingMs !== 0 && <Button variant="ghost" className="h-11 px-2 text-xs underline" disabled={busy} onClick={() => setEdit({ timingMs: 0 })}>Reset</Button>}</div>
+          </div>}
           {hp ? <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Mix</p>
             {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-2 flex justify-between text-sm"><span className={k === "voice" ? "text-primary" : "text-muted-foreground"}>{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
@@ -381,7 +389,7 @@ export function SoloReviewScreen() {
           </div> : <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
             <div className="mb-2 flex justify-between text-sm"><span className="font-semibold">Volume</span><span className="tabular-nums text-muted-foreground">{Math.round(edit.voice * 100)}%</span></div>
             <Slider aria-label="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Recorded without headphones: your voice and the beat are already together in one track.</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
           {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={leaveHome}><Home className="h-4 w-4" /> Back to Home</Button>}
