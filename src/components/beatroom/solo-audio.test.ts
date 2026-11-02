@@ -30,10 +30,10 @@ describe("Solo Ready rules", () => {
     expect(timingAdjustment(clicks.map((v) => v + .08), clicks)).toBe(80);
     expect(() => timingAdjustment([1.08, 2.08], clicks)).toThrow();
   });
-  it("prefers supported raw capture with headphones and safer speaker capture otherwise", () => {
+  it("requests unprocessed acoustic capture so speaker beat is not cancelled", () => {
     const supported = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     expect(micConstraints(true, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
-    expect(micConstraints(false, supported)).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+    expect(micConstraints(false, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
     expect(micConstraints(true, {})).toEqual({});
   });
   it("changes listening gains without changing the recorded beat level and prevents speaker monitoring", () => {
@@ -171,4 +171,45 @@ it("replans from the next beat's duration, never the previous session", () => {
   expect(next.duration).toBe(183.25);
   expect(next.bars).toBe(92);
   expect(next.peaks).toHaveLength(368);
+});
+
+describe("Review live voice replacement", () => {
+  const setup = () => {
+    const sources: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn> }[] = [];
+    const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() });
+    const ctx = { currentTime: 10, destination: {},
+      createGain: () => ({ gain: param(), connect: vi.fn(), disconnect: vi.fn() }),
+      createDynamicsCompressor: () => ({ threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect: vi.fn(), disconnect: vi.fn() }),
+      createBufferSource: () => { const s = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }; sources.push(s); return s; },
+      decodeAudioData: async () => ({ duration: 30 }), state: "running",
+    };
+    const engine = new SoloAudioEngine(); engine.context = ctx as unknown as AudioContext;
+    engine.buffer = { duration: 30 } as AudioBuffer;
+    vi.spyOn(engine, "loadBeat").mockResolvedValue(engine.buffer);
+    return { engine, sources, ctx };
+  };
+  it("keeps beat scheduled once through rapid timing updates, seek and stop", async () => {
+    const { engine, sources, ctx } = setup();
+    await engine.prepareReview("t", new Blob(["test"]), {} as import("./data").Beat);
+    engine.playReview("t", { from: 0, remaining: 10, voiceDelay: 0, voiceOffset: .3, beatOffset: 0 });
+    const beat = sources[0]; const voice = sources[1];
+    ctx.currentTime = 12;
+    for (const offset of [2.1, 2.5, 2.295, 2.303]) engine.updateReviewTiming("t", { remaining: 8.06, voiceDelay: 0, voiceOffset: offset });
+    expect(beat?.start).toHaveBeenCalledOnce(); expect(beat?.stop).toHaveBeenCalledTimes(1);
+    expect(voice?.stop).toHaveBeenCalledWith(12.005);
+    expect(sources.at(-1)?.start.mock.calls[0]?.slice(0, 2)).toEqual([12, 2.303]);
+    expect(sources.at(-1)?.start.mock.calls[0]?.[2]).toBeCloseTo(8.06);
+    engine.stopReview(); expect(beat?.stop).toHaveBeenCalledTimes(2);
+    engine.playReview("t", { from: 5, remaining: 5, voiceDelay: 0, voiceOffset: 5.3, beatOffset: 5 });
+    expect(sources.at(-1)?.start.mock.calls[0]?.slice(0, 2)).toEqual([12.06, 5.3]);
+    expect(sources.at(-1)?.start.mock.calls[0]?.[2]).toBeCloseTo(5);
+  });
+  it("speaker playback never creates a digital beat source even with stale gains", async () => {
+    const { engine, sources } = setup();
+    await engine.prepareReview("t", new Blob(["test"]), {} as import("./data").Beat);
+    engine.playReview("t", { from: 0, remaining: 10, voiceDelay: 0, voiceOffset: .3, beatOffset: 0 }, { voice: .9, beat: 0 }, false);
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.start.mock.calls[0]?.slice(0, 2)).toEqual([10.06, .3]);
+    expect(sources[0]?.start.mock.calls[0]?.[2]).toBeCloseTo(10);
+  });
 });

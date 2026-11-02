@@ -1,4 +1,5 @@
 import type { SoloCaptureResult, SoloTimeline } from "./solo-audio";
+import type { SoloEdit } from "./solo-export";
 
 type Known<T> = { value: T; kind: "measured" | "estimated"; method: string } | { value: null; kind: "unknown"; method: string };
 export type SoloTakeTiming = {
@@ -29,6 +30,8 @@ export type SoloTake = {
   gains: { mic: number; voiceMonitor: number; beatMonitor: number };
   /** Recorded with headphones: separate voice/beat mixing makes sense. Without, the mic already captured the beat. */
   headphones: boolean;
+  /** Non-destructive Review edits belong to this take, not the next Ready preference. */
+  edit?: SoloEdit;
   /** Peak per beat; null = not recorded (distinct from captured silence). Original values, never shifted. */
   voicePeaks: (number | null)[] | null;
   beatPeaks: number[] | null;

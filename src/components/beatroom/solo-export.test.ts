@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampEdit, DEFAULT_MIX, defaultEdit, editPlan, effectivePreroll, exportKey, reviewGains, versionTag } from "./solo-export";
+import { clampEdit, DEFAULT_MIX, defaultEdit, editPlan, effectivePreroll, exportKey, modeEdit, parseTimingInput, reviewGains, versionTag } from "./solo-export";
 import { TIMING_STEP_MS } from "./solo-export";
 import { extFor } from "./recorder";
 
@@ -35,7 +35,7 @@ describe("Solo export plan", () => {
   });
   it("clamps trim and timing to valid ranges", () => {
     const c = clampEdit(edit({ trimStart: 12, trimEnd: 40, timingMs: 999 }), 16);
-    expect(c.trimEnd).toBe(16); expect(c.trimStart).toBe(12); expect(c.timingMs).toBe(500);
+    expect(c.trimEnd).toBe(16); expect(c.trimStart).toBe(12); expect(c.timingMs).toBe(200);
   });
 });
 
@@ -68,14 +68,8 @@ describe("Headphones vs speaker takes", () => {
   });
 });
 
-import { voiceBoostFor } from "./solo-export";
-describe("Automatic voice level", () => {
-  it("boosts a quiet voice towards the target, never lowers a loud one, and ignores silence", () => {
-    const quiet = new Float32Array(48000).map((_, i) => (i % 2 ? .02 : -.02));
-    expect(voiceBoostFor([quiet], 48000)).toBeCloseTo(10 ** (-14 / 20) / .02, 1);
-    expect(voiceBoostFor([new Float32Array(48000).fill(.5)], 48000)).toBe(1);
-    expect(voiceBoostFor([new Float32Array(48000)], 48000)).toBe(1);
-  });
+it("never boosts or normalizes captured audio in Review", () => {
+  expect(reviewGains({ voice: .85, beat: .7 })).toEqual({ voice: .765, beat: .63 });
 });
 
 describe("voice timing precision", () => {
@@ -88,5 +82,33 @@ describe("voice timing precision", () => {
   it("uses 2 ms steps and keeps manual integer values", () => {
     expect(TIMING_STEP_MS).toBe(2);
     expect(clampEdit(edit({ timingMs: -3 }), 16).timingMs).toBe(-3);
+  });
+  it("accepts odd manual integers and rejects invalid/empty/out-of-range fields", () => {
+    expect(parseTimingInput("+5")).toBe(5);
+    expect(parseTimingInput("-3")).toBe(-3);
+    expect(clampEdit(edit({ timingMs: 5 + TIMING_STEP_MS }), 16).timingMs).toBe(7);
+    for (const text of ["", " ", "-", "2.5", "201", "-201", "abc"]) expect(parseTimingInput(text)).toBeNull();
+    expect(parseTimingInput("200")).toBe(200); expect(parseTimingInput("-200")).toBe(-200);
+    expect(clampEdit(edit({ timingMs: -202 }), 16).timingMs).toBe(-200);
+  });
+  it("speaker takes ignore residual timing and digital beat but keep volume/trim", () => {
+    const stale = edit({ timingMs: 200, beat: 1, voice: .4, trimStart: 2, trimEnd: 10 });
+    expect(modeEdit(stale, false)).toEqual({ ...stale, timingMs: 0, beat: 0 });
+    expect(editPlan(stale, .3, 30, 2, false).voiceOffset).toBeCloseTo(2.3);
+    expect(reviewGains(stale, false).voice).toBeCloseTo(.36);
+    expect(reviewGains(stale, false).beat).toBe(0);
+    expect(stale.timingMs).toBe(200);
+  });
+  it("mode and technical alignment invalidate export cache", () => {
+    const a = exportKey("t", "b", edit(), true, .3);
+    expect(exportKey("t", "b", edit(), false, .3)).not.toBe(a);
+    expect(exportKey("t", "b", edit(), true, .301)).not.toBe(a);
+  });
+  it.each([200, -200, 2, 5, -3, 0])("timing %i leaves beat, trim, selection duration unchanged", (timingMs) => {
+    const e = edit({ timingMs, trimStart: 2, trimEnd: 10 });
+    const p = editPlan(e, .3, 30, 4);
+    expect(p.beatOffset).toBe(4); expect(p.remaining).toBe(6);
+    expect(p.voiceOffset).toBeCloseTo(4.3 - timingMs / 1000);
+    expect(e.trimStart).toBe(2); expect(e.trimEnd).toBe(10);
   });
 });

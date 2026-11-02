@@ -2,7 +2,7 @@ import { reviewSchedule } from "./solo-take";
 
 /** Review edits. Timeline t = 0 is the first beat sample; trim is in that timeline. */
 export type SoloEdit = { trimStart: number; trimEnd: number; timingMs: number; voice: number; beat: number };
-export const TIMING_LIMIT_MS = 500;
+export const TIMING_LIMIT_MS = 200;
 export const TIMING_STEP_MS = 2;
 /** Fixed headroom applied to both sources before the shared limiter (Review playback and export alike). */
 export const MIX_HEADROOM = .9;
@@ -24,33 +24,20 @@ export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
   const trimEnd = Math.max(0, Math.min(length, edit.trimEnd));
   const trimStart = Math.max(0, Math.min(trimEnd, edit.trimStart));
   const clamp = (v: number) => Math.max(0, Math.min(1, v));
-  return { trimStart, trimEnd, timingMs: Math.max(-TIMING_LIMIT_MS, Math.min(TIMING_LIMIT_MS, Math.round(edit.timingMs))), voice: clamp(edit.voice), beat: clamp(edit.beat) };
+  return { trimStart, trimEnd, timingMs: Number.isFinite(edit.timingMs) ? Math.max(-TIMING_LIMIT_MS, Math.min(TIMING_LIMIT_MS, Math.round(edit.timingMs))) : 0, voice: clamp(edit.voice), beat: clamp(edit.beat) };
 }
-export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">, voiceBoost = 1) {
-  return { voice: MIX_HEADROOM * edit.voice * voiceBoost, beat: MIX_HEADROOM * edit.beat };
+/** Speaker takes contain acoustic microphone audio only: never add a second digital beat. */
+export function modeEdit(edit: SoloEdit, headphones: boolean): SoloEdit {
+  return headphones ? { ...edit } : { ...edit, timingMs: 0, beat: 0 };
 }
-/** Target loudness of the sung/rapped parts (RMS of non-silent blocks) so the voice sits on top of the beat. */
-export const VOICE_TARGET_DB = -14;
-export const VOICE_MAX_BOOST = 12;
-/**
- * Automatic voice level for a take: measured once from the original recording (never modified),
- * used identically by Review playback and export. Only boosts quiet voices; the limiter catches peaks.
- */
-export function voiceBoostFor(channels: Float32Array[], sampleRate: number) {
-  const block = Math.max(1, Math.round(sampleRate * .05));
-  const len = channels[0]?.length ?? 0;
-  const energies: number[] = [];
-  for (let i = 0; i < len; i += block) {
-    let sum = 0, n = 0;
-    for (const d of channels) for (let s = i; s < Math.min(len, i + block); s += 4) { const v = d[s] ?? 0; sum += v * v; n++; }
-    if (n) energies.push(Math.sqrt(sum / n));
-  }
-  const active = energies.filter((e) => e > 10 ** (-50 / 20));
-  if (!active.length) return 1;
-  active.sort((a, b) => a - b);
-  const loud = active.slice(Math.floor(active.length * .5)); // louder half = actual voice, not room noise
-  const rms = Math.sqrt(loud.reduce((a, e) => a + e * e, 0) / loud.length);
-  return Math.max(1, Math.min(VOICE_MAX_BOOST, 10 ** (VOICE_TARGET_DB / 20) / rms));
+export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">, headphones = true) {
+  return { voice: MIX_HEADROOM * edit.voice, beat: headphones ? MIX_HEADROOM * edit.beat : 0 };
+}
+/** A temporary empty/invalid field never silently resets the current correction. */
+export function parseTimingInput(value: string): number | null {
+  if (!/^[+-]?\d+$/.test(value.trim())) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && Math.abs(n) <= TIMING_LIMIT_MS ? n : null;
 }
 /**
  * Single place where the automatic preroll and manual Voice timing combine.
@@ -60,13 +47,13 @@ export function effectivePreroll(preroll: number, timingMs: number) {
   return preroll - timingMs / 1000;
 }
 /** Plan for playing (Review) or rendering (export) the edited take from `from` up to trimEnd. */
-export function editPlan(edit: SoloEdit, preroll: number, beatLength: number, from = edit.trimStart) {
-  return reviewSchedule({ from: Math.max(edit.trimStart, from), length: edit.trimEnd, preroll: effectivePreroll(preroll, edit.timingMs), beatLength });
+export function editPlan(edit: SoloEdit, preroll: number, beatLength: number, from = edit.trimStart, headphones = true) {
+  return reviewSchedule({ from: Math.max(edit.trimStart, from), length: edit.trimEnd, preroll: effectivePreroll(preroll, headphones ? edit.timingMs : 0), beatLength });
 }
 /** Identifies one exported version: changing take, beat, trim, timing or mix invalidates it. */
-export function exportKey(takeId: string, beatId: string, edit: SoloEdit) {
-  const r = (v: number) => Math.round(v * 1000);
-  return [takeId, beatId, r(edit.trimStart), r(edit.trimEnd), Math.round(edit.timingMs), r(edit.voice), r(edit.beat)].join(":");
+export function exportKey(takeId: string, beatId: string, edit: SoloEdit, headphones = true, preroll = 0) {
+  const e = modeEdit(edit, headphones);
+  return ["mix-v2", takeId, beatId, headphones ? "headphones" : "speakers", preroll, e.trimStart, e.trimEnd, e.timingMs, e.voice, e.beat].join(":");
 }
 export function versionTag(key: string) {
   let h = 2166136261;
@@ -75,21 +62,24 @@ export function versionTag(key: string) {
 }
 
 /** Offline render of exactly what Review plays: same plan, same gains, same looping beat. */
-export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number; voiceBoost?: number }): Promise<AudioBuffer> {
+export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number; headphones?: boolean }): Promise<AudioBuffer> {
   const { voice, beat } = input;
-  const edit = { ...input.edit }; // snapshot
+  const headphones = input.headphones !== false;
+  const edit = modeEdit(input.edit, headphones); // snapshot
   const sampleRate = beat.sampleRate;
-  const plan = editPlan(edit, input.preroll, beat.duration);
+  const plan = editPlan(edit, input.preroll, beat.duration, edit.trimStart, headphones);
   const frames = Math.round(plan.remaining * sampleRate);
   if (frames <= 0) throw new Error("The selected section is empty.");
   const Ctor = window.OfflineAudioContext ?? (window as typeof window & { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
   if (!Ctor) throw new Error("This browser can't export audio.");
   const c = new Ctor(2, frames, sampleRate);
-  const gains = reviewGains(edit, input.voiceBoost ?? 1);
+  const gains = reviewGains(edit, headphones);
   const limiter = createMixLimiter(c); limiter.connect(c.destination);
   const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
   const voiceGain = c.createGain(); voiceGain.gain.value = gains.voice; voiceGain.connect(limiter);
-  const b = c.createBufferSource(); b.buffer = beat; b.loop = true; b.connect(beatGain); b.start(0, plan.beatOffset);
+  if (gains.beat > 0) {
+    const b = c.createBufferSource(); b.buffer = beat; b.loop = true; b.connect(beatGain); b.start(0, plan.beatOffset);
+  }
   if (plan.voiceDelay < plan.remaining && plan.voiceOffset < voice.duration) {
     const v = c.createBufferSource(); v.buffer = voice; v.connect(voiceGain);
     v.start(plan.voiceDelay, plan.voiceOffset, plan.remaining - plan.voiceDelay);
@@ -101,7 +91,7 @@ export function bufferRms(buffer: AudioBuffer) {
   let sum = 0, n = 0;
   for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
     const d = buffer.getChannelData(ch);
-    for (let i = 0; i < d.length; i += 16) { sum += d[i]! * d[i]!; n++; }
+    for (let i = 0; i < d.length; i += 16) { const sample = d[i] ?? 0; sum += sample * sample; n++; }
   }
   return n ? Math.sqrt(sum / n) : 0;
 }
