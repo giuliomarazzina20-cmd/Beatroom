@@ -1,3 +1,7 @@
+# Prompt 11 — Recording presentation
+- [ ] Remove visual bars/dots, enlarge front-mirrored preview, consolidate beat metadata and keep Stop reachable.
+- [ ] Verify narrow/desktop layouts and synthetic capture through Review without extra streams; physical devices unavailable.
+
 # Prompt 10 — full duration and Ready
 - [x] Remove length preference from new capture; exact decoded duration and waveform span, simplified Yes/No, start hint.
 - [x] Hide ineffective tap calibration without deleting stored estimates; leave old takes unchanged.
