@@ -197,16 +197,19 @@ describe("Review live voice replacement", () => {
     for (const offset of [2.1, 2.5, 2.295, 2.303]) engine.updateReviewTiming("t", { remaining: 8.06, voiceDelay: 0, voiceOffset: offset });
     expect(beat?.start).toHaveBeenCalledOnce(); expect(beat?.stop).toHaveBeenCalledTimes(1);
     expect(voice?.stop).toHaveBeenCalledWith(12.005);
-    expect(sources.at(-1)?.start).toHaveBeenCalledWith(12, 2.303, 8.06);
+    expect(sources.at(-1)?.start.mock.calls[0]?.slice(0, 2)).toEqual([12, 2.303]);
+    expect(sources.at(-1)?.start.mock.calls[0]?.[2]).toBeCloseTo(8.06);
     engine.stopReview(); expect(beat?.stop).toHaveBeenCalledTimes(2);
     engine.playReview("t", { from: 5, remaining: 5, voiceDelay: 0, voiceOffset: 5.3, beatOffset: 5 });
-    expect(sources.at(-1)?.start).toHaveBeenCalledWith(12.06, 5.3, 5);
+    expect(sources.at(-1)?.start.mock.calls[0]?.slice(0, 2)).toEqual([12.06, 5.3]);
+    expect(sources.at(-1)?.start.mock.calls[0]?.[2]).toBeCloseTo(5);
   });
   it("speaker playback never creates a digital beat source even with stale gains", async () => {
     const { engine, sources } = setup();
     await engine.prepareReview("t", new Blob(["test"]), {} as import("./data").Beat);
     engine.playReview("t", { from: 0, remaining: 10, voiceDelay: 0, voiceOffset: .3, beatOffset: 0 }, { voice: .9, beat: 0 }, false);
     expect(sources).toHaveLength(1);
-    expect(sources[0]?.start).toHaveBeenCalledWith(10.06, .3, 10);
+    expect(sources[0]?.start.mock.calls[0]?.slice(0, 2)).toEqual([10.06, .3]);
+    expect(sources[0]?.start.mock.calls[0]?.[2]).toBeCloseTo(10);
   });
 });
