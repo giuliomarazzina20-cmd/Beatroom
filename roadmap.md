@@ -1,8 +1,8 @@
 # Prompt 12 — audio modes and voice timing
 ## Prompt 14 — Review session
-- [ ] Extend the existing session hub with shared per-ID names, selection, real trim duration and explicit local discard.
-- [ ] Reuse single-take Review/Save/Post with name validation and truthful persisted metadata.
-- [ ] Run regression tests and authenticated three-take browser checks; report real-device and refresh limits.
+- [x] Existing keyboard-safe Review session: per-ID names, selection, real trim duration, individual and whole-session confirmed local-only discard.
+- [x] Shared name validation for existing Review/Save/Post; persisted title/key/visibility restored; metadata-only rename reuses saved storage path, no repeated upload. Selected named edit snapshots prepared without simulated Save all.
+- [x] 141 tests / 18 files and latest build pass. Authenticated Chromium synthetic mic: three takes, stable names/IDs after middle removal, selection, isolated timing, cancel/discard, last removal to Home; mobile 390/320 and desktop 1280 screenshots. Real private Save/reopen/rename resave and local discard preserving library; title readback after reload passed; four QA rows/files removed. Portal-over-hidden-stack bug and duplicate-upload rename failure corrected and repeated. Library playback attempt timed out (not verified), no confirmed public Post, mixed video, physical iPhone/Android/keyboard or listening test. Unsaved takes remain memory-only.
 
 - [x] Freeze headphone mode and edits per take; remove speaker Voice timing/isolated labels, force digital beat/manual timing off in playback/render, request acoustic capture without AEC/noise suppression/AGC, disable speaker monitoring; remove arbitrary automatic voice normalization and capture leveling, retain mild headphone high-pass and shared mix headroom/limiter.
 - [x] Integer ±200 ms with 2 ms buttons, odd manual entry and invalid-field retention; voice-only crossfaded updates preserve beat/video/common origin. Mode/preroll-aware export cache and non-destructive take edits; scoped accessible slider names.
