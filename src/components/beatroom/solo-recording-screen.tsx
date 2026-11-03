@@ -22,7 +22,7 @@ import { Chip, Modal, Sheet } from "./ui";
 
 export function SoloRecordingScreen() {
   const s = useStore();
-  const { engine, settings: readySettings, setTake, error, setError, lifecycle } = useSoloRecord();
+  const { engine, settings: readySettings, addTake, retakeId, setRetakeId, error, setError, lifecycle } = useSoloRecord();
   const [settings] = useState(() => ({ ...readySettings }));
   const beat = BEATS.find((b) => b.id === settings.beatId);
   const [bars] = useState(() => engine.session?.bars ?? 1);
@@ -57,13 +57,16 @@ export function SoloRecordingScreen() {
     catch (e) { failure = e instanceof Error ? e.message : "Recording failed."; capture = (e as { result?: SoloCaptureResult }).result ?? null; }
     engine.releaseMic();
     if (!mounted.current) return;
-    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
-    s.replace({ k: "solo-review" });
+    const take = buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } });
+    // A failed retake never displaces the previous take; the session keeps what was already valid.
+    addTake(take, retakeId);
+    if (retakeId && take.status !== "ready") setError(failure ?? take.error ?? "Recording failed. Your previous take is still here.");
+    setRetakeId(null);
+    s.replace({ k: "solo-session" });
   };
   const finishRef = useRef(finish); finishRef.current = finish;
   useEffect(() => {
     mounted.current = true;
-    setTake(null);
     engine.setMix(mixRef.current, settings.headphones);
     return () => {
       mounted.current = false;
@@ -109,7 +112,7 @@ export function SoloRecordingScreen() {
     try {
       await engine.resume();
       if (!mounted.current) return;
-      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(bars)); setTake(null); finished.current = false;
+      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(bars)); finished.current = false;
     } catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't restart."); }
     finally { starting.current = false; }
   };
@@ -146,8 +149,8 @@ export function SoloRecordingScreen() {
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Headphone Mix" className="h-14 w-14 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
       </footer>
     </div>
-    {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Preparing take…</p></div>}
-    {confirm && !preparing && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopTake(); setTake(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
+    {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Finishing recording…</p></div>}
+    {confirm && !preparing && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopTake(); setRetakeId(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
     {mixOpen && <Sheet title="Headphone Mix" onClose={() => setMixOpen(false)}><div role="dialog" aria-label="Headphone Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume", max: 1 }, { key: "voice", label: "Hear your voice", max: 1 }, { key: "mic", label: "Mic gain", max: 2 }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider aria-label={row.label} className="h-11" min={0} max={row.max} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}<Button className="h-12 w-full rounded-full" onClick={() => setMixOpen(false)}>Done</Button></div></Sheet>}
   </section>;
 }
