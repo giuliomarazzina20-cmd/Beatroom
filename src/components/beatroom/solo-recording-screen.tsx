@@ -162,7 +162,7 @@ export const SAVE_ERROR = "Couldn't save your take. Try again.";
 /** Review: synced playback, trim/timing/mix edits, then Save (private) or Post (public after confirmation). */
 export function SoloReviewScreen() {
   const s = useStore();
-  const { engine, take, setTake } = useSoloRecord();
+  const { engine, take, takes, updateTake, openReview, setRetakeId, update: updateSettings } = useSoloRecord();
   const beat = take ? BEATS.find((b) => b.id === take.beat.id) : undefined;
   const ready = take?.status === "ready" && !!take.audio;
   const length = take?.musicalDuration ?? 0;
@@ -171,7 +171,7 @@ export function SoloReviewScreen() {
   const [attempt, setAttempt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"retake" | "home" | null>(null);
   const hp = take?.headphones !== false;
   const [edit, setEditState] = useState<SoloEdit>(() => modeEdit(take?.edit ?? defaultEdit(length, hp), hp));
   const [timingInput, setTimingInput] = useState(() => String(edit.timingMs));
@@ -205,7 +205,7 @@ export function SoloReviewScreen() {
       const src = engine.reviewSources(take.id);
       if (src) {
         const ch = Array.from({ length: src.voice.numberOfChannels }, (_, i) => src.voice.getChannelData(i));
-        setTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
+        updateTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
       }
       setLoad("ready");
     }).catch((e: unknown) => { if (live) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "The take couldn't be loaded."); } });
@@ -257,7 +257,7 @@ export function SoloReviewScreen() {
     const next = modeEdit(clampEdit({ ...editRef.current, ...patch }, length), hp);
     editRef.current = next; setEditState(next); setOpError(null);
     if ("timingMs" in patch) setTimingInput(String(next.timingMs));
-    if (take) setTake({ ...take, edit: next });
+    if (take) updateTake({ ...take, edit: next });
     if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, hp));
     if ("timingMs" in patch && hp && playing && takeId && origin.current !== null) {
       const t = Math.max(next.trimStart, Math.min(next.trimEnd, engine.now - origin.current));
@@ -295,6 +295,8 @@ export function SoloReviewScreen() {
     const previous = saved?.path;
     if (previous && previous !== path && previous.startsWith(`${uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
     const next = { key: f.key, visibility, path }; if (mounted.current) setSaved(next);
+    // The save reference belongs to this take only; the rest of the session is untouched.
+    updateTake({ ...take, saved: { path, visibility } });
     return next;
   };
   const describe = (e: unknown) => {
@@ -342,9 +344,19 @@ export function SoloReviewScreen() {
       s.toast("Posted to your profile");
     });
   };
-  const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
-  const leaveHome = () => { engine.discardReview(); origin.current = null; setTake(null); s.goTab("home"); };
-  const askLeave = () => { if (busy) return; ready && !savedCurrent ? setConfirm(true) : leave(); };
+  // Back to session always keeps the take and its edits; discarding is a separate explicit action.
+  const leave = () => { stop(); engine.discardReview(); origin.current = null; openReview(null); s.pop(); };
+  const leaveHome = () => { engine.discardReview(); origin.current = null; openReview(null); s.goTab("home"); };
+  const unsavedOthers = takes.filter((t) => t.id !== take?.id && t.status === "ready" && !t.saved);
+  const askHome = () => { if (busy) return; unsavedOthers.length ? setConfirm("home") : leaveHome(); };
+  /** Retake is scoped to this take: its beat and settings are snapshotted, the session keeps the rest. */
+  const startRetake = () => {
+    if (!take) return;
+    updateSettings({ beatId: take.beat.id, headphones: take.headphones, mode: take.video ? "video" : "audio", countIn: take.timing.countInAt !== null, words: take.words.length > 0 });
+    setRetakeId(take.id);
+    stop(); engine.discardReview(); origin.current = null; openReview(null);
+    s.pop(); s.pop();
+  };
   const status = savedCurrent ? (saved?.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
