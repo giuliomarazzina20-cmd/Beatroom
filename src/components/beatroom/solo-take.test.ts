@@ -66,7 +66,7 @@ describe("Solo session take collection", () => {
     const a = readyTake("a"), b = readyTake("b", "db:2");
     const list = insertTake(insertTake([], a), b);
     expect(list.map((t) => t.id)).toEqual(["a", "b"]);
-    expect(list[1].beat.id).toBe("db:2");
+    expect(list[1]?.beat.id).toBe("db:2");
   });
   it("replaces the retake target in place only when the new take is ready", () => {
     const a = readyTake("a"), b = readyTake("b");
@@ -78,7 +78,7 @@ describe("Solo session take collection", () => {
     const failed = { ...readyTake("a2"), status: "failed" as const, audio: null, error: "No audio was captured." };
     const list = insertTake([a], failed, "a");
     expect(list).toHaveLength(1);
-    expect(list[0].id).toBe("a");
+    expect(list[0]?.id).toBe("a");
   });
   it("appends when the retake target is no longer in the session", () => {
     const list = insertTake([readyTake("a")], readyTake("b"), "missing");
