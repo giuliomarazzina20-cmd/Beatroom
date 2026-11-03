@@ -361,7 +361,7 @@ export function SoloReviewScreen() {
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
       <header className="relative flex min-h-12 items-center justify-center">
-        <Button variant="secondary" size="icon" disabled={busy} className="absolute left-0 h-11 w-11 rounded-full" aria-label="Back" onClick={askLeave}><ChevronLeft /></Button>
+        <Button variant="secondary" size="icon" disabled={busy} className="absolute left-0 h-11 w-11 rounded-full" aria-label="Back to session" onClick={leave}><ChevronLeft /></Button>
         <h1 className="font-display text-xl font-bold">Review</h1>
       </header>
       <div className="mt-6 text-center">
@@ -409,17 +409,18 @@ export function SoloReviewScreen() {
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
-          {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={leaveHome}><Home className="h-4 w-4" /> Back to Home</Button>}
+          {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
       </div>
       <footer className="sticky bottom-0 -mx-6 grid grid-cols-3 gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:-mx-10 md:px-10">
-        <Button variant="secondary" disabled={busy} className="h-14 rounded-full" onClick={askLeave}><RotateCcw className="h-4 w-4" /> Retake</Button>
+        <Button variant="secondary" disabled={busy} className="h-14 rounded-full" onClick={() => setConfirm("retake")}><RotateCcw className="h-4 w-4" /> Retake</Button>
         <Button variant="secondary" disabled={busy || load !== "ready"} className="h-14 rounded-full" onClick={onSave}>{op === "saving" ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : savedCurrent ? <><Check className="h-4 w-4" /> Saved</> : "Save"}</Button>
         <Button disabled={busy || load !== "ready"} className="h-14 rounded-full text-primary-foreground" onClick={onPost}>{op === "posting" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : savedCurrent && saved?.visibility === "public" ? "Posted" : "Post"}</Button>
       </footer>
     </div>
-    {confirm && <Modal onClose={() => setConfirm(false)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">{saved ? "Discard unsaved edits?" : "Discard this take?"}</h2><p className="mt-2 text-sm text-muted-foreground">{saved ? "Your saved version stays in your library." : "This take hasn't been saved."} Your beat and settings are kept.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(false)}>Cancel</Button><Button className="h-12" onClick={leave}>Discard</Button></div></div></Modal>}
+    {confirm === "retake" && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Retake this take?"><h2 className="font-display text-xl font-bold">Retake this take?</h2><p className="mt-2 text-sm text-muted-foreground">The new recording replaces this take only when it finishes successfully. Your other takes stay untouched.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { setConfirm(null); startRetake(); }}>Retake</Button></div></div></Modal>}
+    {confirm === "home" && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Leave without saving?"><h2 className="font-display text-xl font-bold">Leave without saving?</h2><p className="mt-2 text-sm text-muted-foreground">{unsavedOthers.length} more {unsavedOthers.length === 1 ? "take isn't" : "takes aren't"} saved yet. Leaving discards {unsavedOthers.length === 1 ? "it" : "them"}.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={leaveHome}>Discard and leave</Button></div></div></Modal>}
     {postTitle !== null && <Modal onClose={() => { if (op !== "publishing") setPostTitle(null); }}><div role="dialog" aria-modal="true" aria-label="Post freestyle">
       <h2 className="font-display text-xl font-bold">Post freestyle</h2>
       <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(file.current?.duration ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
