@@ -1,19 +1,43 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { readSoloSettings, SOLO_DEFAULTS, SoloAudioEngine, type SoloLifecycle, type SoloSettings } from "./solo-audio";
-
-import type { SoloTake } from "./solo-take";
+import { insertTake, type SoloTake } from "./solo-take";
 export type { SoloTake };
-type SoloState = { engine: SoloAudioEngine; settings: SoloSettings; update: (v: Partial<SoloSettings>) => void; lifecycle: SoloLifecycle; error: string | null; setError: (v: string | null) => void; take: SoloTake | null; setTake: (v: SoloTake | null) => void };
+
+type SoloState = {
+  engine: SoloAudioEngine; settings: SoloSettings; update: (v: Partial<SoloSettings>) => void;
+  lifecycle: SoloLifecycle; error: string | null; setError: (v: string | null) => void;
+  /** One Record session: an ordered collection of finalized takes plus the take open in Review. */
+  sessionId: string;
+  takes: SoloTake[];
+  openTakeId: string | null;
+  /** The take currently open in Review (derived from openTakeId). */
+  take: SoloTake | null;
+  /** Adds a finalized take once; with replaceId a successful retake replaces that take in place. */
+  addTake: (t: SoloTake, replaceId?: string | null) => void;
+  updateTake: (t: SoloTake) => void;
+  removeTake: (id: string) => void;
+  openReview: (id: string | null) => void;
+  /** Take being redone; the previous take stays until the replacement finalizes successfully. */
+  retakeId: string | null;
+  setRetakeId: (id: string | null) => void;
+  resetSession: () => void;
+};
 const Context = createContext<SoloState | null>(null);
+const newSessionId = () => globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}`;
+
 export function SoloRecordProvider({ uid, active, children }: { uid: string | null; active: boolean; children: ReactNode }) {
   const [engine] = useState(() => new SoloAudioEngine());
   const [settings, setSettings] = useState<SoloSettings>({ ...SOLO_DEFAULTS });
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [lifecycle, setLifecycle] = useState<SoloLifecycle>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [take, setTake] = useState<SoloTake | null>(null);
+  const [sessionId, setSessionId] = useState(newSessionId);
+  const [takes, setTakes] = useState<SoloTake[]>([]);
+  const [openTakeId, setOpenTakeId] = useState<string | null>(null);
+  const [retakeId, setRetakeId] = useState<string | null>(null);
   const activeRef = useRef(active); activeRef.current = active;
-  useEffect(() => { setSettings(uid ? readSoloSettings(uid) : { ...SOLO_DEFAULTS }); setLoadedFor(uid); setError(null); setTake(null); engine.dispose(); }, [uid, engine]);
+  const resetSession = useCallback(() => { setSessionId(newSessionId()); setTakes([]); setOpenTakeId(null); setRetakeId(null); }, []);
+  useEffect(() => { setSettings(uid ? readSoloSettings(uid) : { ...SOLO_DEFAULTS }); setLoadedFor(uid); setError(null); resetSession(); engine.dispose(); }, [uid, engine, resetSession]);
   useEffect(() => {
     if (!uid || loadedFor !== uid) return;
     try { localStorage.setItem(`br_solo:${uid}`, JSON.stringify(settings)); } catch { /* device storage unavailable */ }
@@ -21,13 +45,20 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
   useEffect(() => {
     engine.onState = setLifecycle;
     engine.onDisconnect = () => setError("Your microphone disconnected. Reconnect it and tap Try again.");
-    if (!active) { engine.dispose(); setError(null); setTake(null); }
+    if (!active) { engine.dispose(); setError(null); resetSession(); }
     const devices = navigator.mediaDevices;
     const change = () => { if (activeRef.current && engine.mic && !engine.mic.active) engine.onDisconnect(); };
     devices?.addEventListener("devicechange", change);
     return () => devices?.removeEventListener("devicechange", change);
-  }, [engine, active]);
+  }, [engine, active, resetSession]);
   useEffect(() => () => engine.dispose(), [engine]);
-  return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, take, setTake }}>{children}</Context.Provider>;
+  const addTake = useCallback((t: SoloTake, replaceId?: string | null) => {
+    setTakes((list) => insertTake(list, t, replaceId));
+    if (t.status === "ready") setOpenTakeId(t.id);
+  }, []);
+  const updateTake = useCallback((t: SoloTake) => setTakes((list) => list.map((x) => (x.id === t.id ? t : x))), []);
+  const removeTake = useCallback((id: string) => { setTakes((list) => list.filter((x) => x.id !== id)); setOpenTakeId((open) => (open === id ? null : open)); }, []);
+  const take = takes.find((t) => t.id === openTakeId) ?? null;
+  return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, sessionId, takes, openTakeId, take, addTake, updateTake, removeTake, openReview: setOpenTakeId, retakeId, setRetakeId, resetSession }}>{children}</Context.Provider>;
 }
 export function useSoloRecord() { const value = useContext(Context); if (!value) throw new Error("Solo recording provider is missing"); return value; }
