@@ -35,6 +35,7 @@ export type Scr =
   | { k: "session"; s: Session }
   | { k: "solo-recording" }
   | { k: "solo-review" }
+  | { k: "solo-session" }
   | { k: "room" }
   | { k: "buddies" }
   | { k: "preflight"; cfg: SessionCfg }
