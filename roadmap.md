@@ -160,5 +160,5 @@
 - [x] Retake scoped: old take kept until replacement ready; failed/cancelled retake preserves it
 - [x] Exit with unsaved takes → confirm (Ready X, session X, Review Back to Home)
 - [x] insertTake tests (append/replace/failed-retake/missing-target)
-- [ ] Browser end-to-end: 3 takes on 2 beats, retake, finish (next)
+- [x] Browser end-to-end: 2 takes, Review, retake (replace, no duplicate), finish, exit confirm (Chromium, fake mic)
 - [ ] Real iPhone/Android check (needs user device)
