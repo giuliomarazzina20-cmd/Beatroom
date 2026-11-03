@@ -289,7 +289,10 @@ export function SoloReviewScreen() {
     const uid = s.uid; if (!uid) throw new Error("not signed in");
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new Error("not signed in");
-    if (uploaded.current?.key !== f.key) uploaded.current = { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, f.mime) };
+    // Reopened, unchanged audio already has an authorized upload. Renaming only updates metadata.
+    if (uploaded.current?.key !== f.key) uploaded.current = take.saved?.key === f.key
+      ? { key: f.key, path: take.saved.path }
+      : { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, f.mime) };
     const path = uploaded.current.path;
     const ok = await s.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(f.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: f.mime, participantIds: [uid] });
     if (!ok) throw new Error("record:save failed");
