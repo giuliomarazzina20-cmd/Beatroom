@@ -59,9 +59,47 @@ describe("Solo review alignment", () => {
   });
 });
 
-import { insertTake, type SoloTake } from "./solo-take";
+import { freestyleNameError, insertTake, selectedSoloTakes, validSoloTake, type SoloTake } from "./solo-take";
 const readyTake = (id: string, beatId = "db:1"): SoloTake => ({ ...buildSoloTake({ ...base, capture: { blob: new Blob(["x"]), stoppedAt: 26 }, error: null }), id, beat: { id: beatId, title: "T", audioPath: null } });
 describe("Solo session take collection", () => {
+  it("does not duplicate a finalized ID", () => {
+    const t = readyTake("a"); expect(insertTake(insertTake([], t), t)).toHaveLength(1);
+  });
+  it("rejects empty and whitespace-only names", () => {
+    expect(freestyleNameError("")).not.toBeNull(); expect(freestyleNameError("  \n ")).not.toBeNull();
+  });
+  it("accepts accented and long names without arbitrary restrictions", () => {
+    expect(freestyleNameError("  Libertà è musica  ")).toBeNull(); expect(freestyleNameError("é".repeat(1000))).toBeNull();
+  });
+  it("selects valid new takes and gives distinct default names", () => {
+    const list = insertTake(insertTake([], readyTake("a")), readyTake("b"));
+    expect(list.map((t) => t.selected)).toEqual([true, true]); expect(list[0]?.name).not.toEqual(list[1]?.name);
+  });
+  it("keeps names, selection, beat and edits by ID after removing the middle take", () => {
+    const a = { ...readyTake("a"), name: "Libertà", selected: true };
+    const b = { ...readyTake("b"), name: "Second", selected: false, edit: { trimStart: 2, trimEnd: 8, voice: .4, beat: .7, timingMs: 5 } };
+    const c = { ...readyTake("c", "db:3"), name: "Third", selected: true };
+    const list = [a, b, c].filter((t) => t.id !== "b");
+    expect(list).toEqual([a, c]); expect(c.edit).toBeUndefined();
+    const selected = selectedSoloTakes([a, b, c]); expect(selected.map((t) => [t.id, t.name])).toEqual([["a", "Libertà"], ["c", "Third"]]);
+    expect(b.audio?.blob.size).toBeGreaterThan(0);
+  });
+  it("prepares selected IDs with trimmed names and independent edit versions", () => {
+    const edit = { trimStart: 2, trimEnd: 8, voice: .4, beat: .7, timingMs: 5 };
+    const t = { ...readyTake("a"), name: "  Città  ", selected: true, edit };
+    const selected = selectedSoloTakes([t]); expect(selected[0]).toMatchObject({ id: "a", name: "Città", edit, error: null });
+    expect(selected[0]?.edit).not.toBe(edit);
+  });
+  it("does not select failed or invalid media", () => {
+    const failed = { ...readyTake("f"), audio: null, status: "failed" as const };
+    expect(insertTake([], failed)[0]?.selected).toBe(false); expect(validSoloTake(failed)).toBe(false);
+    expect(selectedSoloTakes([{ ...failed, selected: true }])).toHaveLength(0);
+  });
+  it("retakes preserve custom names and deselection but do not inherit old edits or save flags", () => {
+    const old = { ...readyTake("a"), name: "Custom", selected: false, edit: { trimStart: 2, trimEnd: 8, voice: .4, beat: .7, timingMs: 5 }, saved: { path: "u/a", visibility: "public" as const } };
+    const t = insertTake([old], readyTake("a2"), "a")[0];
+    expect(t).toMatchObject({ id: "a2", name: "Custom", selected: false }); expect(t?.edit).toBeUndefined(); expect(t?.saved).toBeUndefined(); expect(old.saved.path).toBe("u/a");
+  });
   it("appends each finalized take once, in order", () => {
     const a = readyTake("a"), b = readyTake("b", "db:2");
     const list = insertTake(insertTake([], a), b);

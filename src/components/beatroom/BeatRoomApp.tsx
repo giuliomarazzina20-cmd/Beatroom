@@ -456,7 +456,7 @@ export default function BeatRoomApp() {
   }, [soloActive]);
   const showNav = !!me && (!top || !FULLSCREEN.includes(top.k));
 
-  const renderScr = (s: Scr) => {
+  const renderScr = (s: Scr, active: boolean) => {
     switch (s.k) {
       case "genre": return <GenreScreen g={s.g} />;
       case "playlist": return <PlaylistScreen id={s.id} />;
@@ -471,7 +471,7 @@ export default function BeatRoomApp() {
       case "session": return <SessionPlayer s={s.s} />;
       case "solo-recording": return <SoloRecordingScreen />;
       case "solo-review": return <SoloReviewScreen />;
-      case "solo-session": return <SoloSessionScreen />;
+      case "solo-session": return <SoloSessionScreen active={active} />;
       case "room": return <RoomChooser />;
       case "buddies": return <BuddiesScreen />;
       case "preflight": return <Preflight cfg={s.cfg} />;
@@ -520,7 +520,7 @@ export default function BeatRoomApp() {
             </div>
           </div>}
 
-          {stack.map((s, i) => <div key={i} className={i === stack.length - 1 ? "" : "hidden"}>{renderScr(s)}</div>)}
+          {stack.map((s, i) => <div key={i} className={i === stack.length - 1 ? "" : "hidden"}>{renderScr(s, i === stack.length - 1)}</div>)}
 
           {showNav && current && !soloActive && (
             <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] z-30 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-2 pr-3 backdrop-blur animate-fade-up md:inset-x-auto md:right-6 md:w-[420px] lg:bottom-6">

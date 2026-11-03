@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { readSoloSettings, SOLO_DEFAULTS, SoloAudioEngine, type SoloLifecycle, type SoloSettings } from "./solo-audio";
-import { insertTake, type SoloTake } from "./solo-take";
+import { insertTake, selectedSoloTakes, type SoloTake } from "./solo-take";
 export type { SoloTake };
 
 type SoloState = {
@@ -15,6 +15,8 @@ type SoloState = {
   /** Adds a finalized take once; with replaceId a successful retake replaces that take in place. */
   addTake: (t: SoloTake, replaceId?: string | null) => void;
   updateTake: (t: SoloTake) => void;
+  patchTake: (id: string, patch: Partial<SoloTake>) => void;
+  selectedTakes: ReturnType<typeof selectedSoloTakes>;
   removeTake: (id: string) => void;
   openReview: (id: string | null) => void;
   /** Take being redone; the previous take stays until the replacement finalizes successfully. */
@@ -57,8 +59,9 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
     if (t.status === "ready") setOpenTakeId(t.id);
   }, []);
   const updateTake = useCallback((t: SoloTake) => setTakes((list) => list.map((x) => (x.id === t.id ? t : x))), []);
+  const patchTake = useCallback((id: string, patch: Partial<SoloTake>) => setTakes((list) => list.map((t) => t.id === id ? { ...t, ...patch, id: t.id } : t)), []);
   const removeTake = useCallback((id: string) => { setTakes((list) => list.filter((x) => x.id !== id)); setOpenTakeId((open) => (open === id ? null : open)); }, []);
   const take = takes.find((t) => t.id === openTakeId) ?? null;
-  return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, sessionId, takes, openTakeId, take, addTake, updateTake, removeTake, openReview: setOpenTakeId, retakeId, setRetakeId, resetSession }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, sessionId, takes, openTakeId, take, addTake, updateTake, patchTake, selectedTakes: selectedSoloTakes(takes), removeTake, openReview: setOpenTakeId, retakeId, setRetakeId, resetSession }}>{children}</Context.Provider>;
 }
 export function useSoloRecord() { const value = useContext(Context); if (!value) throw new Error("Solo recording provider is missing"); return value; }
