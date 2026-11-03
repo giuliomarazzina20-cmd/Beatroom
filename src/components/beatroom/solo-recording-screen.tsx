@@ -437,7 +437,7 @@ export function SoloReviewScreen() {
 }
 
 /** One summary for one or many independent recordings; no bulk save is simulated. */
-export function SoloSessionScreen() {
+export function SoloSessionScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
   const { engine, takes, selectedTakes, patchTake, removeTake, openReview, error, setError, setRetakeId } = useSoloRecord();
   const [finished, setFinished] = useState(false);
@@ -449,6 +449,8 @@ export function SoloSessionScreen() {
   const askExit = () => { if (unsaved.length) setConfirmExit(true); else exit(); };
   const open = (id: string) => { engine.stopReview(); setError(null); openReview(id); s.push({ k: "solo-review" }); };
   const discard = () => { if (!discardId) return; engine.discardReview(); removeTake(discardId); setDiscardId(null); if (takes.length === 1) exit(); };
+  // A body-level keyboard-safe portal cannot inherit the stack wrapper's hidden class.
+  if (!active) return null;
   return <Screen keyboardSafe title="Review session" onBack={askExit}>
     <div data-solo-session className="mx-auto flex min-h-full w-full max-w-xl flex-col px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-8">
       <p className="mt-2 text-sm text-muted-foreground">{takes.length} {takes.length === 1 ? "freestyle" : "freestyles"} · {selectedTakes.length} selected</p>
