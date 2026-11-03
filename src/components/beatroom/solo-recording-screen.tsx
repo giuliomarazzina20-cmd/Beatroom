@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Home, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Check, ChevronLeft, Circle, Home, Mic, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
