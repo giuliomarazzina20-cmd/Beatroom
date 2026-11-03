@@ -3,7 +3,7 @@ import { ArrowDown, Circle, Headphones, Loader2, Mic, Search, Video, X } from "l
 import { Button } from "@/components/ui/button";
 import { BEATS, type Beat } from "./data";
 import { useStore } from "./store";
-import { BeatRow, Chip, Cover, Sheet, beatIdx } from "./ui";
+import { BeatRow, Chip, Cover, Modal, Sheet, beatIdx } from "./ui";
 import { validTempo } from "./solo-audio";
 import { useSoloRecord } from "./solo-record-state";
 
@@ -38,8 +38,10 @@ function MicMeter({ active }: { active: boolean }) {
 
 export function RecScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
-  const { engine, settings, update, lifecycle, error, setError } = useSoloRecord();
+  const { engine, settings, update, lifecycle, error, setError, takes, retakeId, setRetakeId } = useSoloRecord();
   const [picker, setPicker] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const unsavedTakes = takes.filter((t) => t.status === "ready" && !t.saved);
   const [source, setSource] = useState<"saved" | "explore">("saved");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false), [micBusy, setMicBusy] = useState(false);
@@ -76,7 +78,11 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     } catch (e) { engine.stopTake(); engine.releaseCamera(); if (activeRef.current) setError(errorText(e)); }
     finally { starting.current = false; if (mounted.current) setBusy(false); }
   };
-  const selectBeat = (b: Beat) => { engine.stopPlayback(); update({ beatId: b.id }); setError(null); setPicker(false); };
+  const selectBeat = (b: Beat) => {
+    engine.stopPlayback(); update({ beatId: b.id }); setError(null); setPicker(false);
+    // Choosing a different beat cancels a pending retake: the new take is a new recording.
+    if (retakeId && takes.find((t) => t.id === retakeId)?.beat.id !== b.id) setRetakeId(null);
+  };
   const preview = async (b: Beat) => {
     const job = ++previewJob.current;
     try { await engine.resume(); await engine.loadBeat(b); if (activeRef.current && pickerRef.current && job === previewJob.current) engine.playAt(engine.now + .05, 20); }
@@ -84,7 +90,8 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   };
   const list = BEATS.filter((b) => (source === "explore" || s.saved.has(b.id)) && `${b.title} ${b.producer} ${b.genre}`.toLowerCase().includes(query.toLowerCase()));
   return <div data-solo-ready className="mx-auto max-w-xl px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] animate-fade-up md:px-8 lg:pt-4">
-    <header className="flex items-center justify-between py-2"><h1 className="font-display text-3xl font-bold tracking-normal">Record</h1><Button variant="secondary" size="icon" className="h-11 w-11 rounded-full bg-surface" aria-label="Close recording flow" onClick={() => s.goTab("home")}><X /></Button></header>
+    <header className="flex items-center justify-between py-2"><h1 className="font-display text-3xl font-bold tracking-normal">Record</h1><Button variant="secondary" size="icon" className="h-11 w-11 rounded-full bg-surface" aria-label="Close recording flow" onClick={() => { if (unsavedTakes.length) setConfirmExit(true); else s.goTab("home"); }}><X /></Button></header>
+    {takes.length > 0 && <button type="button" onClick={() => s.push({ k: "solo-session" })} className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-left"><span className="text-sm font-semibold">{takes.length} {takes.length === 1 ? "take" : "takes"} in this session</span><span className="text-xs font-semibold text-primary">View takes</span></button>}
     <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface p-4">
       {beat ? <Cover index={beatIdx(beat)} title={beat.title} src={beat.cover ?? null} size={56} /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-surface-2"><Mic className="h-6 w-6 text-muted-foreground" /></span>}
       <div className="min-w-0 flex-1"><p className="break-words font-display text-base font-bold uppercase leading-tight">{beat?.title ?? "Choose a beat"}</p>{beat && <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">{beat.producer.startsWith("@") ? beat.producer : `@${beat.producer}`}</span><span className="tabular-nums"><Chip>{validTempo(beat.bpm) ? `${beat.bpm} BPM` : "BPM unavailable"}</Chip></span></div>}</div>
