@@ -8,7 +8,7 @@ import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { RecScreen } from "./screens-rec";
-import { SoloRecordingScreen, SoloReviewScreen } from "./solo-recording-screen";
+import { SoloRecordingScreen, SoloReviewScreen, SoloSessionScreen } from "./solo-recording-screen";
 import { SoloRecordProvider } from "./solo-record-state";
 import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
 import { FullPlayer } from "./screens-player";
@@ -27,7 +27,7 @@ import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./med
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 import { replaceSessionRating } from "./session-recordings";
 
-const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review"];
+const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review", "solo-session"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
@@ -448,7 +448,7 @@ export default function BeatRoomApp() {
   }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, aTime, aDur, aErr, aLoading, aVol, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, lobby, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
-  const soloActive = !!me && !P && tab === "rec" && (!top || top.k === "solo-recording" || top.k === "solo-review");
+  const soloActive = !!me && !P && tab === "rec" && (!top || top.k === "solo-recording" || top.k === "solo-review" || top.k === "solo-session");
   soloOwnsAudio.current = soloActive;
   useEffect(() => {
     if (!soloActive) return;
@@ -471,6 +471,7 @@ export default function BeatRoomApp() {
       case "session": return <SessionPlayer s={s.s} />;
       case "solo-recording": return <SoloRecordingScreen />;
       case "solo-review": return <SoloReviewScreen />;
+      case "solo-session": return <SoloSessionScreen />;
       case "room": return <RoomChooser />;
       case "buddies": return <BuddiesScreen />;
       case "preflight": return <Preflight cfg={s.cfg} />;
