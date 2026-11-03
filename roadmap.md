@@ -150,3 +150,15 @@
 - [x] Save (private library row) / Post (confirm sheet, public) with version reuse, retry, no duplicates
 - [ ] Waveform in Review (never built in earlier steps)
 - [ ] Real iPhone/Android check (needs user device)
+
+## Prompt 13 — Multi-take solo session (done)
+- [x] Session state: sessionId, ordered takes, openTakeId, retakeId in solo-record-state.tsx
+- [x] Stop/beat-end → one take added once → solo-session hub (Take ready / N takes / Review take / Record another / Finish session)
+- [x] Record another → Ready in same session, beat kept, picker cancel safe, settings re-snapshotted per take
+- [x] Review take by id; Back to session keeps takes+edits; edits scoped per take
+- [x] Finish session → list (Take N, beat, real duration, audio/video, saved state); no auto-save
+- [x] Retake scoped: old take kept until replacement ready; failed/cancelled retake preserves it
+- [x] Exit with unsaved takes → confirm (Ready X, session X, Review Back to Home)
+- [x] insertTake tests (append/replace/failed-retake/missing-target)
+- [x] Browser end-to-end: 2 takes, Review, retake (replace, no duplicate), finish, exit confirm (Chromium, fake mic)
+- [ ] Real iPhone/Android check (needs user device)

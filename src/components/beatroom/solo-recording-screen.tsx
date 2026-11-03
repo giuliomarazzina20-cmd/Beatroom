@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Home, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
+import { Check, ChevronLeft, Circle, Home, Mic, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,7 @@ import { Chip, Modal, Sheet } from "./ui";
 
 export function SoloRecordingScreen() {
   const s = useStore();
-  const { engine, settings: readySettings, setTake, error, setError, lifecycle } = useSoloRecord();
+  const { engine, settings: readySettings, addTake, retakeId, setRetakeId, error, setError, lifecycle } = useSoloRecord();
   const [settings] = useState(() => ({ ...readySettings }));
   const beat = BEATS.find((b) => b.id === settings.beatId);
   const [bars] = useState(() => engine.session?.bars ?? 1);
@@ -57,13 +57,16 @@ export function SoloRecordingScreen() {
     catch (e) { failure = e instanceof Error ? e.message : "Recording failed."; capture = (e as { result?: SoloCaptureResult }).result ?? null; }
     engine.releaseMic();
     if (!mounted.current) return;
-    setTake(buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } }));
-    s.replace({ k: "solo-review" });
+    const take = buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } });
+    // A failed retake never displaces the previous take; the session keeps what was already valid.
+    addTake(take, retakeId);
+    if (retakeId && take.status !== "ready") setError(failure ?? take.error ?? "Recording failed. Your previous take is still here.");
+    setRetakeId(null);
+    s.replace({ k: "solo-session" });
   };
   const finishRef = useRef(finish); finishRef.current = finish;
   useEffect(() => {
     mounted.current = true;
-    setTake(null);
     engine.setMix(mixRef.current, settings.headphones);
     return () => {
       mounted.current = false;
@@ -109,7 +112,7 @@ export function SoloRecordingScreen() {
     try {
       await engine.resume();
       if (!mounted.current) return;
-      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(bars)); setTake(null); finished.current = false;
+      resetPeaks(); engine.beginTake(beat.bpm, settings, true); engine.setMix(mixRef.current, settings.headphones); setPosition(readPosition()); setWords(takeWords(bars)); finished.current = false;
     } catch (e) { setError(e instanceof Error ? e.message : "Audio couldn't restart."); }
     finally { starting.current = false; }
   };
@@ -146,8 +149,8 @@ export function SoloRecordingScreen() {
         <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Headphone Mix" className="h-14 w-14 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
       </footer>
     </div>
-    {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Preparing take…</p></div>}
-    {confirm && !preparing && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopTake(); setTake(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
+    {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Finishing recording…</p></div>}
+    {confirm && !preparing && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopTake(); setRetakeId(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
     {mixOpen && <Sheet title="Headphone Mix" onClose={() => setMixOpen(false)}><div role="dialog" aria-label="Headphone Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume", max: 1 }, { key: "voice", label: "Hear your voice", max: 1 }, { key: "mic", label: "Mic gain", max: 2 }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider aria-label={row.label} className="h-11" min={0} max={row.max} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}<Button className="h-12 w-full rounded-full" onClick={() => setMixOpen(false)}>Done</Button></div></Sheet>}
   </section>;
 }
@@ -159,7 +162,7 @@ export const SAVE_ERROR = "Couldn't save your take. Try again.";
 /** Review: synced playback, trim/timing/mix edits, then Save (private) or Post (public after confirmation). */
 export function SoloReviewScreen() {
   const s = useStore();
-  const { engine, take, setTake } = useSoloRecord();
+  const { engine, take, takes, updateTake, openReview, setRetakeId, update: updateSettings } = useSoloRecord();
   const beat = take ? BEATS.find((b) => b.id === take.beat.id) : undefined;
   const ready = take?.status === "ready" && !!take.audio;
   const length = take?.musicalDuration ?? 0;
@@ -168,7 +171,7 @@ export function SoloReviewScreen() {
   const [attempt, setAttempt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"retake" | "home" | null>(null);
   const hp = take?.headphones !== false;
   const [edit, setEditState] = useState<SoloEdit>(() => modeEdit(take?.edit ?? defaultEdit(length, hp), hp));
   const [timingInput, setTimingInput] = useState(() => String(edit.timingMs));
@@ -202,7 +205,7 @@ export function SoloReviewScreen() {
       const src = engine.reviewSources(take.id);
       if (src) {
         const ch = Array.from({ length: src.voice.numberOfChannels }, (_, i) => src.voice.getChannelData(i));
-        setTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
+        updateTake({ ...take, voicePeaks: voicePeaksFrom(ch, src.voice.sampleRate, meta.current.preroll, take.bpm, take.bars * 4, take.musicalDuration) });
       }
       setLoad("ready");
     }).catch((e: unknown) => { if (live) { setLoad("error"); setLoadError(e instanceof Error ? e.message : "The take couldn't be loaded."); } });
@@ -254,7 +257,7 @@ export function SoloReviewScreen() {
     const next = modeEdit(clampEdit({ ...editRef.current, ...patch }, length), hp);
     editRef.current = next; setEditState(next); setOpError(null);
     if ("timingMs" in patch) setTimingInput(String(next.timingMs));
-    if (take) setTake({ ...take, edit: next });
+    if (take) updateTake({ ...take, edit: next });
     if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, hp));
     if ("timingMs" in patch && hp && playing && takeId && origin.current !== null) {
       const t = Math.max(next.trimStart, Math.min(next.trimEnd, engine.now - origin.current));
@@ -292,6 +295,8 @@ export function SoloReviewScreen() {
     const previous = saved?.path;
     if (previous && previous !== path && previous.startsWith(`${uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
     const next = { key: f.key, visibility, path }; if (mounted.current) setSaved(next);
+    // The save reference belongs to this take only; the rest of the session is untouched.
+    updateTake({ ...take, saved: { path, visibility } });
     return next;
   };
   const describe = (e: unknown) => {
@@ -339,14 +344,24 @@ export function SoloReviewScreen() {
       s.toast("Posted to your profile");
     });
   };
-  const leave = () => { engine.discardReview(); origin.current = null; setTake(null); s.pop(); };
-  const leaveHome = () => { engine.discardReview(); origin.current = null; setTake(null); s.goTab("home"); };
-  const askLeave = () => { if (busy) return; ready && !savedCurrent ? setConfirm(true) : leave(); };
+  // Back to session always keeps the take and its edits; discarding is a separate explicit action.
+  const leave = () => { stop(); engine.discardReview(); origin.current = null; openReview(null); s.pop(); };
+  const leaveHome = () => { engine.discardReview(); origin.current = null; openReview(null); s.goTab("home"); };
+  const unsavedOthers = takes.filter((t) => t.id !== take?.id && t.status === "ready" && !t.saved);
+  const askHome = () => { if (busy) return; unsavedOthers.length ? setConfirm("home") : leaveHome(); };
+  /** Retake is scoped to this take: its beat and settings are snapshotted, the session keeps the rest. */
+  const startRetake = () => {
+    if (!take) return;
+    updateSettings({ beatId: take.beat.id, headphones: take.headphones, mode: take.video ? "video" : "audio", countIn: take.timing.countInAt !== null, words: take.words.length > 0 });
+    setRetakeId(take.id);
+    stop(); engine.discardReview(); origin.current = null; openReview(null);
+    s.pop(); s.pop();
+  };
   const status = savedCurrent ? (saved?.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : saved ? "Edits not saved yet" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
       <header className="relative flex min-h-12 items-center justify-center">
-        <Button variant="secondary" size="icon" disabled={busy} className="absolute left-0 h-11 w-11 rounded-full" aria-label="Back" onClick={askLeave}><ChevronLeft /></Button>
+        <Button variant="secondary" size="icon" disabled={busy} className="absolute left-0 h-11 w-11 rounded-full" aria-label="Back to session" onClick={leave}><ChevronLeft /></Button>
         <h1 className="font-display text-xl font-bold">Review</h1>
       </header>
       <div className="mt-6 text-center">
@@ -394,17 +409,18 @@ export function SoloReviewScreen() {
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
           <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
-          {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={leaveHome}><Home className="h-4 w-4" /> Back to Home</Button>}
+          {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
       </div>
       <footer className="sticky bottom-0 -mx-6 grid grid-cols-3 gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:-mx-10 md:px-10">
-        <Button variant="secondary" disabled={busy} className="h-14 rounded-full" onClick={askLeave}><RotateCcw className="h-4 w-4" /> Retake</Button>
+        <Button variant="secondary" disabled={busy} className="h-14 rounded-full" onClick={() => setConfirm("retake")}><RotateCcw className="h-4 w-4" /> Retake</Button>
         <Button variant="secondary" disabled={busy || load !== "ready"} className="h-14 rounded-full" onClick={onSave}>{op === "saving" ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : savedCurrent ? <><Check className="h-4 w-4" /> Saved</> : "Save"}</Button>
         <Button disabled={busy || load !== "ready"} className="h-14 rounded-full text-primary-foreground" onClick={onPost}>{op === "posting" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : savedCurrent && saved?.visibility === "public" ? "Posted" : "Post"}</Button>
       </footer>
     </div>
-    {confirm && <Modal onClose={() => setConfirm(false)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">{saved ? "Discard unsaved edits?" : "Discard this take?"}</h2><p className="mt-2 text-sm text-muted-foreground">{saved ? "Your saved version stays in your library." : "This take hasn't been saved."} Your beat and settings are kept.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(false)}>Cancel</Button><Button className="h-12" onClick={leave}>Discard</Button></div></div></Modal>}
+    {confirm === "retake" && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Retake this take?"><h2 className="font-display text-xl font-bold">Retake this take?</h2><p className="mt-2 text-sm text-muted-foreground">The new recording replaces this take only when it finishes successfully. Your other takes stay untouched.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { setConfirm(null); startRetake(); }}>Retake</Button></div></div></Modal>}
+    {confirm === "home" && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Leave without saving?"><h2 className="font-display text-xl font-bold">Leave without saving?</h2><p className="mt-2 text-sm text-muted-foreground">{unsavedOthers.length} more {unsavedOthers.length === 1 ? "take isn't" : "takes aren't"} saved yet. Leaving discards {unsavedOthers.length === 1 ? "it" : "them"}.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={leaveHome}>Discard and leave</Button></div></div></Modal>}
     {postTitle !== null && <Modal onClose={() => { if (op !== "publishing") setPostTitle(null); }}><div role="dialog" aria-modal="true" aria-label="Post freestyle">
       <h2 className="font-display text-xl font-bold">Post freestyle</h2>
       <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(file.current?.duration ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
@@ -413,5 +429,52 @@ export function SoloReviewScreen() {
       {opError && op === "idle" && <p role="alert" className="mt-3 text-sm text-primary">{opError}</p>}
       <div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" disabled={op === "publishing"} onClick={() => setPostTitle(null)}>Cancel</Button><Button className="h-12" disabled={op === "publishing" || !postTitle.trim()} onClick={confirmPost}>{op === "publishing" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : <><Globe className="h-4 w-4" /> Post</>}</Button></div>
     </div></Modal>}
+  </section>;
+}
+
+/** Post-recording session hub: collected takes, Record another, Finish session. Nothing is saved automatically. */
+export function SoloSessionScreen() {
+  const s = useStore();
+  const { engine, takes, openReview, error, setError } = useSoloRecord();
+  const [finished, setFinished] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const last = takes[takes.length - 1] ?? null;
+  const unsaved = takes.filter((t) => t.status === "ready" && !t.saved);
+  const exit = () => { engine.stopPlayback(); s.goTab("home"); };
+  const askExit = () => { if (unsaved.length) setConfirmExit(true); else exit(); };
+  const open = (id: string) => { setError(null); openReview(id); s.push({ k: "solo-review" }); };
+  return <section data-solo-session className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
+    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
+      <header className="relative flex min-h-12 items-center justify-center">
+        <Button variant="secondary" size="icon" className="absolute left-0 h-11 w-11 rounded-full" aria-label="Close session" onClick={askExit}><X /></Button>
+        <h1 className="font-display text-xl font-bold">Session</h1>
+      </header>
+      {last && !finished && (last.status === "ready" && !error ? <div className="mt-4 rounded-2xl border border-border bg-surface p-4 text-center">
+        <p className="font-display text-lg font-bold">Take ready</p>
+        <p className="mt-1 text-sm text-muted-foreground">{takes.length} {takes.length === 1 ? "take" : "takes"} in this session</p>
+        <Button variant="outline" className="mt-3 h-11 w-full rounded-full border-border" onClick={() => open(last.id)}><Play className="h-4 w-4" /> Review take</Button>
+      </div> : <div role="alert" className="mt-4 rounded-xl border border-primary/40 bg-primary/10 p-4 text-center">
+        <p className="text-sm font-semibold">Recording failed</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{error ?? last.error ?? "The take couldn't be finished."} Your previous takes are still here.</p>
+      </div>)}
+      <ul className="mt-5 space-y-2">
+        {takes.map((t, i) => <li key={t.id}>
+          <button type="button" onClick={() => open(t.id)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2">{t.video ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Take {i + 1}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{t.beat.title} · {durationLabel(t.musicalDuration)}</span>
+            </span>
+            <span className="shrink-0">{t.status === "failed" ? <Chip>Failed</Chip> : t.saved ? <Chip>{t.saved.visibility === "public" ? "Posted" : "Saved"}</Chip> : <Chip>Not saved</Chip>}</span>
+          </button>
+        </li>)}
+      </ul>
+      {!takes.length && <p className="py-10 text-center text-sm text-muted-foreground">No takes yet.</p>}
+      <footer className="sticky bottom-0 -mx-6 mt-6 grid shrink-0 grid-cols-2 gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:-mx-10 md:px-10">
+        <Button variant="secondary" className="h-14 rounded-full" onClick={() => { setError(null); s.pop(); }}><Circle className="h-3 w-3" fill="currentColor" /> Record another</Button>
+        {finished ? <Button className="h-14 rounded-full text-primary-foreground" onClick={askExit}><Home className="h-4 w-4" /> Back to Home</Button> : <Button className="h-14 rounded-full text-primary-foreground" onClick={() => setFinished(true)}>Finish session</Button>}
+      </footer>
+    </div>
+    {confirmExit && <Modal onClose={() => setConfirmExit(false)}><div role="dialog" aria-modal="true" aria-label="Discard session?"><h2 className="font-display text-xl font-bold">Discard {unsaved.length} unsaved {unsaved.length === 1 ? "take" : "takes"}?</h2><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Takes you already saved stay in your library. This discards only the unsaved recordings in this session.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirmExit(false)}>Cancel</Button><Button className="h-12" onClick={exit}>Discard</Button></div></div></Modal>}
   </section>;
 }

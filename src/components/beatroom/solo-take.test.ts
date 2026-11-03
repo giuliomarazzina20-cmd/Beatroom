@@ -58,3 +58,30 @@ describe("Solo review alignment", () => {
     expect(reviewPreroll(t)).toEqual({ value: 2.5, kind: "fallback" });
   });
 });
+
+import { insertTake, type SoloTake } from "./solo-take";
+const readyTake = (id: string, beatId = "db:1"): SoloTake => ({ ...buildSoloTake({ ...base, capture: { blob: new Blob(["x"]), stoppedAt: 26 }, error: null }), id, beat: { id: beatId, title: "T", audioPath: null } });
+describe("Solo session take collection", () => {
+  it("appends each finalized take once, in order", () => {
+    const a = readyTake("a"), b = readyTake("b", "db:2");
+    const list = insertTake(insertTake([], a), b);
+    expect(list.map((t) => t.id)).toEqual(["a", "b"]);
+    expect(list[1]?.beat.id).toBe("db:2");
+  });
+  it("replaces the retake target in place only when the new take is ready", () => {
+    const a = readyTake("a"), b = readyTake("b");
+    const replaced = insertTake([a, b], readyTake("b2"), "b");
+    expect(replaced.map((t) => t.id)).toEqual(["a", "b2"]);
+  });
+  it("keeps the previous take when a retake fails", () => {
+    const a = readyTake("a");
+    const failed = { ...readyTake("a2"), status: "failed" as const, audio: null, error: "No audio was captured." };
+    const list = insertTake([a], failed, "a");
+    expect(list).toHaveLength(1);
+    expect(list[0]?.id).toBe("a");
+  });
+  it("appends when the retake target is no longer in the session", () => {
+    const list = insertTake([readyTake("a")], readyTake("b"), "missing");
+    expect(list.map((t) => t.id)).toEqual(["a", "b"]);
+  });
+});

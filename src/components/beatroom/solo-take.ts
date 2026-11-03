@@ -35,7 +35,24 @@ export type SoloTake = {
   /** Peak per beat; null = not recorded (distinct from captured silence). Original values, never shifted. */
   voicePeaks: (number | null)[] | null;
   beatPeaks: number[] | null;
+  /** Completed library save for this take; null while it lives only in the session. */
+  saved?: { path: string; visibility: "public" | "private" } | null;
 };
+
+/**
+ * Appends a finalized take, or replaces the retake target in place. A failed retake never
+ * displaces the previous take: the old recording stays until its replacement is ready.
+ */
+export function insertTake(list: SoloTake[], take: SoloTake, replaceId?: string | null): SoloTake[] {
+  if (replaceId) {
+    const i = list.findIndex((x) => x.id === replaceId);
+    if (i >= 0) {
+      if (take.status !== "ready") return list;
+      const next = [...list]; next[i] = take; return next;
+    }
+  }
+  return [...list, take];
+}
 
 export function musicalDurationAt(session: Pick<SoloTimeline, "startAt" | "duration">, at: number) {
   return Math.max(0, Math.min(session.duration, at - session.startAt));
