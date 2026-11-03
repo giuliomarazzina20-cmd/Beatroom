@@ -431,3 +431,50 @@ export function SoloReviewScreen() {
     </div></Modal>}
   </section>;
 }
+
+/** Post-recording session hub: collected takes, Record another, Finish session. Nothing is saved automatically. */
+export function SoloSessionScreen() {
+  const s = useStore();
+  const { engine, takes, openReview, error, setError } = useSoloRecord();
+  const [finished, setFinished] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const last = takes[takes.length - 1] ?? null;
+  const unsaved = takes.filter((t) => t.status === "ready" && !t.saved);
+  const exit = () => { engine.stopPlayback(); s.goTab("home"); };
+  const askExit = () => { if (unsaved.length) setConfirmExit(true); else exit(); };
+  const open = (id: string) => { setError(null); openReview(id); s.push({ k: "solo-review" }); };
+  return <section data-solo-session className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
+    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
+      <header className="relative flex min-h-12 items-center justify-center">
+        <Button variant="secondary" size="icon" className="absolute left-0 h-11 w-11 rounded-full" aria-label="Close session" onClick={askExit}><X /></Button>
+        <h1 className="font-display text-xl font-bold">Session</h1>
+      </header>
+      {last && !finished && (last.status === "ready" && !error ? <div className="mt-4 rounded-2xl border border-border bg-surface p-4 text-center">
+        <p className="font-display text-lg font-bold">Take ready</p>
+        <p className="mt-1 text-sm text-muted-foreground">{takes.length} {takes.length === 1 ? "take" : "takes"} in this session</p>
+        <Button variant="outline" className="mt-3 h-11 w-full rounded-full border-border" onClick={() => open(last.id)}><Play className="h-4 w-4" /> Review take</Button>
+      </div> : <div role="alert" className="mt-4 rounded-xl border border-primary/40 bg-primary/10 p-4 text-center">
+        <p className="text-sm font-semibold">Recording failed</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{error ?? last.error ?? "The take couldn't be finished."} Your previous takes are still here.</p>
+      </div>)}
+      <ul className="mt-5 space-y-2">
+        {takes.map((t, i) => <li key={t.id}>
+          <button type="button" onClick={() => open(t.id)} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-left">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2">{t.video ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Take {i + 1}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{t.beat.title} · {durationLabel(t.musicalDuration)}</span>
+            </span>
+            <span className="shrink-0">{t.status === "failed" ? <Chip>Failed</Chip> : t.saved ? <Chip>{t.saved.visibility === "public" ? "Posted" : "Saved"}</Chip> : <Chip>Not saved</Chip>}</span>
+          </button>
+        </li>)}
+      </ul>
+      {!takes.length && <p className="py-10 text-center text-sm text-muted-foreground">No takes yet.</p>}
+      <footer className="sticky bottom-0 -mx-6 mt-6 grid shrink-0 grid-cols-2 gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:-mx-10 md:px-10">
+        <Button variant="secondary" className="h-14 rounded-full" onClick={() => { setError(null); s.pop(); }}><Circle className="h-3 w-3" fill="currentColor" /> Record another</Button>
+        {finished ? <Button className="h-14 rounded-full text-primary-foreground" onClick={askExit}><Home className="h-4 w-4" /> Back to Home</Button> : <Button className="h-14 rounded-full text-primary-foreground" onClick={() => setFinished(true)}>Finish session</Button>}
+      </footer>
+    </div>
+    {confirmExit && <Modal onClose={() => setConfirmExit(false)}><div role="dialog" aria-modal="true" aria-label="Discard session?"><h2 className="font-display text-xl font-bold">Discard {unsaved.length} unsaved {unsaved.length === 1 ? "take" : "takes"}?</h2><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Takes you already saved stay in your library. This discards only the unsaved recordings in this session.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirmExit(false)}>Cancel</Button><Button className="h-12" onClick={exit}>Discard</Button></div></div></Modal>}
+  </section>;
+}
