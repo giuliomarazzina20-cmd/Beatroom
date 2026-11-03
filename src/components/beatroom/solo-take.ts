@@ -18,6 +18,9 @@ export type SoloTakeTiming = {
 };
 export type SoloTake = {
   id: string;
+  /** Local session metadata; never used as an identifier or storage path. */
+  name?: string;
+  selected?: boolean;
   status: "ready" | "failed";
   error: string | null;
   audio: { blob: Blob; mime: string; fileDuration: number | null; decodable: boolean } | null;
@@ -36,7 +39,7 @@ export type SoloTake = {
   voicePeaks: (number | null)[] | null;
   beatPeaks: number[] | null;
   /** Completed library save for this take; null while it lives only in the session. */
-  saved?: { path: string; visibility: "public" | "private" } | null;
+  saved?: { path: string; visibility: "public" | "private"; key?: string; title?: string } | null;
 };
 
 /**
@@ -44,14 +47,25 @@ export type SoloTake = {
  * displaces the previous take: the old recording stays until its replacement is ready.
  */
 export function insertTake(list: SoloTake[], take: SoloTake, replaceId?: string | null): SoloTake[] {
+  if (list.some((t) => t.id === take.id)) return list;
+  const number = Math.max(0, ...list.map((t) => Number(t.name?.match(/ · (\d+)$/)?.[1]) || 0), list.length) + 1;
+  const prepared = { ...take, name: take.name ?? `${take.beat.title} freestyle · ${number}`, selected: take.selected ?? validSoloTake(take) };
   if (replaceId) {
     const i = list.findIndex((x) => x.id === replaceId);
     if (i >= 0) {
       if (take.status !== "ready") return list;
-      const next = [...list]; next[i] = take; return next;
+      const old = list[i];
+      const next = [...list]; next[i] = { ...prepared, name: old?.name ?? prepared.name, selected: old?.selected ?? prepared.selected }; return next;
     }
   }
-  return [...list, take];
+  return [...list, prepared];
+}
+
+/** freestyles.title is unrestricted text; enforce non-empty without arbitrary character caps. */
+export function freestyleNameError(name: string) { return name.trim() ? null : "Enter a freestyle name."; }
+export function validSoloTake(take: SoloTake) { return take.status === "ready" && !!take.audio?.decodable && !!take.audio.blob.size && take.musicalDuration > 0; }
+export function selectedSoloTakes(takes: SoloTake[]) {
+  return takes.filter((t) => t.selected && validSoloTake(t)).map((t) => ({ id: t.id, name: (t.name ?? "").trim(), edit: t.edit ? { ...t.edit } : undefined, take: t, error: freestyleNameError(t.name ?? "") }));
 }
 
 export function musicalDurationAt(session: Pick<SoloTimeline, "startAt" | "duration">, at: number) {
