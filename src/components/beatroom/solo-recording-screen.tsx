@@ -4,11 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SoloNameField } from "./solo-name-field";
-import { supabase } from "@/integrations/supabase/client";
-import { REC_BUCKET, uploadErrorMessage, uploadRecording } from "./recorder";
-import { renderSoloVideo } from "./solo-video";
-import { encodeMp3 } from "./recording-export";
-import { clampEdit, defaultEdit, editPlan, exportKey, modeEdit, parseTimingInput, renderSoloMix, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { uploadErrorMessage } from "./recorder";
+import { clampEdit, defaultEdit, editPlan, exportKey, modeEdit, parseTimingInput, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, type SoloEdit } from "./solo-export";
+import { clearSaveCache, phaseLabel, persistSoloFile, prepareSoloFile, runSaveQueue, saveSoloTake, snapshotTake, SAVE_TAKE_ERROR, SAVE_VIDEO_ERROR, type SavePhase, type SaveSnapshot, type SoloFile } from "./solo-save";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, validTempo, type SoloCaptureResult } from "./solo-audio";
@@ -156,9 +154,8 @@ export function SoloRecordingScreen() {
   </section>;
 }
 
-type SoloFile = { key: string; blob: Blob; duration: number; mime: string };
 type SoloSaved = { key: string; visibility: "public" | "private"; path: string };
-export const SAVE_ERROR = "Couldn't save your take. Try again.";
+export const SAVE_ERROR = SAVE_TAKE_ERROR;
 
 /** Review: synced playback, trim/timing/mix edits, then Save (private) or Post (public after confirmation). */
 export function SoloReviewScreen() {
@@ -179,14 +176,16 @@ export function SoloReviewScreen() {
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
   const [opDetail, setOpDetail] = useState<string | null>(null);
+  const [phase, setPhase] = useState<SavePhase | null>(null);
   const [fileKey, setFileKey] = useState<string | null>(null);
+  const [fileDur, setFileDur] = useState<number | null>(null);
   const [saved, setSaved] = useState<SoloSaved | null>(null);
   const [postOpen, setPostOpen] = useState(false);
   const videoPreview = useRef<HTMLVideoElement | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: take ? reviewPreroll(take).value : 0, beatLength: 0 });
   const editRef = useRef(edit); editRef.current = edit;
-  const opLock = useRef(false), file = useRef<SoloFile | null>(null), uploaded = useRef<{ key: string; path: string } | null>(null);
+  const opLock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const takeId = take?.id ?? null;
@@ -196,7 +195,7 @@ export function SoloReviewScreen() {
   const savedCurrent = !!saved && saved.key === key && take?.saved?.title === take?.name?.trim();
   const nameError = freestyleNameError(take?.name ?? "");
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
-  useEffect(() => { setEditState(modeEdit(take?.edit ?? defaultEdit(length, hp), hp)); file.current = null; uploaded.current = null; setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setEditState(modeEdit(take?.edit ?? defaultEdit(length, hp), hp)); setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setFileDur(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!take || !take.audio || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
@@ -268,39 +267,27 @@ export function SoloReviewScreen() {
     if (("trimStart" in patch || "trimEnd" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
     else if (posRef.current < next.trimStart || posRef.current > next.trimEnd) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); }
   };
+  /** Freezes the current edits/name into the same snapshot Save all uses, so both share one path. */
+  const snapshot = (): SaveSnapshot => {
+    if (!take) throw new Error("render:No take.");
+    const edit = modeEdit(clampEdit(editRef.current, length), hp);
+    return { takeId: take.id, name: (take.name ?? "").trim(), edit, key: exportKey(take.id, take.beat.id, edit, hp, meta.current.preroll), headphones: hp, preroll: meta.current.preroll, video: !!take.video };
+  };
   /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save and Post. */
-  const prepareFile = async (snapshot: SoloEdit, k: string): Promise<SoloFile> => {
-    if (file.current?.key === k) return file.current;
-    const src = take ? engine.reviewSources(take.id) : null;
-    if (!src) throw new Error("render:The take isn't loaded yet.");
-    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll, headphones: hp });
-    const audioBlob = await encodeMp3(mixed);
-    const g = reviewGains(snapshot, hp);
-    const check = await verifyEncoded(audioBlob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
-    const blob = take?.video ? await renderSoloVideo(take.video.blob, mixed, snapshot, meta.current.preroll) : audioBlob;
-    const result = { key: k, blob, duration: check.duration, mime: blob.type || "audio/mpeg" };
-    file.current = result; if (mounted.current) setFileKey(k);
-    return result;
+  const prepareFile = async (snap: SaveSnapshot): Promise<SoloFile> => {
+    if (!take) throw new Error("render:No take.");
+    const f = await prepareSoloFile(engine, take, snap, (p) => { if (mounted.current) setPhase(p); });
+    if (mounted.current) { setFileKey(f.key); setFileDur(f.duration); }
+    return f;
   };
   /** Upload (once per version) then upsert the take's single library row; retries resume where they failed. */
   const persist = async (f: SoloFile, visibility: "public" | "private", title: string) => {
     if (!take) throw new Error("render:No take.");
-    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
-    const uid = s.uid; if (!uid) throw new Error("not signed in");
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) throw new Error("not signed in");
-    // Reopened, unchanged audio already has an authorized upload. Renaming only updates metadata.
-    if (uploaded.current?.key !== f.key) uploaded.current = take.saved?.key === f.key
-      ? { key: f.key, path: take.saved.path }
-      : { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, f.mime) };
-    const path = uploaded.current.path;
-    const ok = await s.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(f.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: f.mime, participantIds: [uid] });
-    if (!ok) throw new Error("record:save failed");
-    const previous = saved?.path;
-    if (previous && previous !== path && previous.startsWith(`${uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
-    const next = { key: f.key, visibility, path }; if (mounted.current) setSaved(next);
+    const uid = s.uid; if (!uid) throw new Error("auth:not signed in");
+    const out = await persistSoloFile({ uid, addSession: s.addSession }, take, f, visibility, title, (p) => { if (mounted.current) setPhase(p); });
+    const next = { key: f.key, visibility, path: out.path }; if (mounted.current) setSaved(next);
     // The save reference belongs to this take only; the rest of the session is untouched.
-    patchTake(take.id, { name: title.trim(), saved: { path, visibility, key: f.key, title: title.trim() } });
+    patchTake(take.id, { name: title.trim(), saved: { path: out.path, visibility, key: f.key, title: title.trim() }, saveState: "saved", saveError: null });
     return next;
   };
   const describe = (e: unknown) => {
@@ -314,35 +301,30 @@ export function SoloReviewScreen() {
   };
   const run = async (kind: "saving" | "posting" | "publishing", job: () => Promise<void>) => {
     if (opLock.current || load !== "ready" || nameError) return;
-    opLock.current = true; setOp(kind); setOpError(null); setOpDetail(null); stop();
+    opLock.current = true; setOp(kind); setOpError(null); setOpDetail(null); setPhase(null); stop();
     try {
       // Fail fast offline: nothing is rendered, uploaded or counted.
       if (kind !== "posting" && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
       await job();
     }
-    catch (e) { console.error("[solo] save/post", e); if (mounted.current) { setOpError(kind === "posting" ? "Couldn't prepare your post. Try again." : SAVE_ERROR); setOpDetail(describe(e)); } }
-    finally { opLock.current = false; if (mounted.current) setOp("idle"); }
+    catch (e) { console.error("[solo] save/post", e); if (mounted.current) { setOpError(kind === "posting" ? "Couldn't prepare your post. Try again." : take?.video ? SAVE_VIDEO_ERROR : SAVE_ERROR); setOpDetail(describe(e)); } }
+    finally { opLock.current = false; if (mounted.current) { setOp("idle"); setPhase(null); } }
   };
   const onSave = () => void run("saving", async () => {
     if (!take) throw new Error("render:No take.");
-    const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
-    const f = await prepareFile(snap, k);
+    const f = await prepareFile(snapshot());
     // Save never widens visibility: a new take stays private; an already posted take stays posted.
     await persist(f, take.saved?.visibility === "public" ? "public" : "private", take.name ?? "");
     s.toast(take.saved?.visibility === "public" ? "Post updated" : "Saved to your library");
   });
   const onPost = () => void run("posting", async () => {
-    if (!take) throw new Error("render:No take.");
-    const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
-    await prepareFile(snap, k);
+    await prepareFile(snapshot());
     if (mounted.current) setPostOpen(true);
   });
   const confirmPost = () => {
     const title = take?.name ?? "";
     void run("publishing", async () => {
-      if (!take) throw new Error("render:No take.");
-      const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
-      const f = await prepareFile(snap, k);
+      const f = await prepareFile(snapshot());
       await persist(f, "public", title);
       if (mounted.current) setPostOpen(false);
       s.toast("Posted to your profile");
@@ -361,7 +343,7 @@ export function SoloReviewScreen() {
     stop(); engine.discardReview(); origin.current = null; openReview(null);
     s.pop(); s.pop();
   };
-  const discard = () => { if (!take || busy) return; stop(); engine.discardReview(); removeTake(take.id); openReview(null); if (takes.length > 1) s.pop(); else s.goTab("home"); };
+  const discard = () => { if (!take || busy) return; stop(); engine.discardReview(); clearSaveCache(take.id); removeTake(take.id); openReview(null); if (takes.length > 1) s.pop(); else s.goTab("home"); };
   const status = savedCurrent ? (saved?.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : take?.saved ? "Session changes not saved · library version unchanged" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
@@ -414,7 +396,7 @@ export function SoloReviewScreen() {
             <Slider thumbLabel="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
-          <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
+          <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{busy && phase ? phaseLabel(phase) : status}</p>
           {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
@@ -431,7 +413,7 @@ export function SoloReviewScreen() {
     {confirm === "home" && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Leave without saving?"><h2 className="font-display text-xl font-bold">Leave without saving?</h2><p className="mt-2 text-sm text-muted-foreground">{unsavedOthers.length} more {unsavedOthers.length === 1 ? "take isn't" : "takes aren't"} saved yet. Leaving discards {unsavedOthers.length === 1 ? "it" : "them"}.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={leaveHome}>Discard and leave</Button></div></div></Modal>}
     {postOpen && <Modal onClose={() => { if (op !== "publishing") setPostOpen(false); }}><div role="dialog" aria-modal="true" aria-label="Post freestyle">
       <h2 className="font-display text-xl font-bold">Post freestyle</h2>
-      <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(file.current?.duration ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
+      <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(fileDur ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
       <div className="mt-4">{take && <SoloNameField take={take} disabled={op === "publishing"} prefix="post-name" />}</div>
       {opError && op === "idle" && <p role="alert" className="mt-3 text-sm text-primary">{opError}</p>}
       <div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" disabled={op === "publishing"} onClick={() => setPostOpen(false)}>Cancel</Button><Button className="h-12" disabled={op === "publishing" || !!nameError} onClick={confirmPost}>{op === "publishing" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : <><Globe className="h-4 w-4" /> Post</>}</Button></div>
@@ -439,26 +421,66 @@ export function SoloReviewScreen() {
   </section>;
 }
 
-/** One summary for one or many independent recordings; no bulk save is simulated. */
+/** Session summary: per-take Review plus a real Save / Save all queue over the selected takes. */
 export function SoloSessionScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
   const { engine, takes, selectedTakes, patchTake, removeTake, openReview, error, setError, setRetakeId } = useSoloRecord();
   const [finished, setFinished] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [discardId, setDiscardId] = useState<string | null>(null);
+  const [leftover, setLeftover] = useState(0);
+  const [nameIssue, setNameIssue] = useState(false);
+  const [run, setRun] = useState<null | { total: number; done: number; current: string; phase: SavePhase }>(null);
+  const running = !!run;
   const unsaved = takes.filter((t) => !t.saved);
   const valid = takes.filter(validSoloTake);
+  const failedCount = takes.filter((t) => t.saveState === "failed").length;
   const exit = () => { engine.discardReview(); engine.stopPlayback(); s.goTab("home"); };
-  const askExit = () => { if (unsaved.length) setConfirmExit(true); else exit(); };
-  const open = (id: string) => { engine.stopReview(); setError(null); openReview(id); s.push({ k: "solo-review" }); };
-  const discard = () => { if (!discardId) return; engine.discardReview(); removeTake(discardId); setDiscardId(null); if (takes.length === 1) exit(); };
+  const askExit = () => { if (running) return; if (unsaved.length) setConfirmExit(true); else exit(); };
+  const open = (id: string) => { if (running) return; engine.stopReview(); setError(null); openReview(id); s.push({ k: "solo-review" }); };
+  const discard = () => { if (!discardId || running) return; engine.discardReview(); clearSaveCache(discardId); removeTake(discardId); setDiscardId(null); if (takes.length === 1) exit(); };
+  /** Save and Save all share the Review path: frozen snapshots, one take at a time, private visibility. */
+  const startSave = async (retryFailed = false) => {
+    if (running) return;
+    const pool = retryFailed ? takes.filter((t) => t.saveState === "failed" && validSoloTake(t)) : selectedTakes.map((x) => x.take);
+    if (!pool.length) return;
+    const items = pool.map((take) => ({ take, snap: snapshotTake(take) }));
+    if (items.some((i) => freestyleNameError(i.snap.name))) { setNameIssue(true); return; }
+    setNameIssue(false); setError(null);
+    const uid = s.uid;
+    if (!uid) { setError("Your session expired. Sign in again and retry — your takes are still here."); return; }
+    items.forEach((i) => patchTake(i.take.id, { saveState: "pending", saveError: null }));
+    const nameOf = (id: string) => items.find((i) => i.take.id === id)?.snap.name ?? "";
+    setRun({ total: items.length, done: 0, current: items[0]?.snap.name ?? "", phase: "preparing-audio" });
+    const result = await runSaveQueue(items, (item, onPhase) => saveSoloTake({ engine, uid, addSession: s.addSession }, item.take, item.snap, "private", onPhase), (ev) => {
+      if (ev.type === "phase") { patchTake(ev.takeId, { saveState: "saving" }); setRun((r) => (r ? { ...r, current: nameOf(ev.takeId), phase: ev.phase } : r)); }
+      if (ev.type === "saved") {
+        patchTake(ev.takeId, { saveState: "saved", saveError: null, saved: { path: ev.path, visibility: "private", key: ev.key, title: nameOf(ev.takeId) } });
+        setRun((r) => (r ? { ...r, done: r.done + 1 } : r));
+      }
+      if (ev.type === "failed") { patchTake(ev.takeId, { saveState: "failed", saveError: ev.message }); setRun((r) => (r ? { ...r, done: r.done + 1 } : r)); }
+    });
+    setRun(null);
+    if (result.aborted) {
+      // Global auth failure: takes never attempted go back to pending instead of fake failures.
+      items.forEach((i) => { if (!result.saved.includes(i.take.id) && !result.failed.some((f) => f.id === i.take.id)) patchTake(i.take.id, { saveState: null }); });
+      setError("Your session expired. Sign in again and retry — your takes are still here.");
+      return;
+    }
+    if (result.failed.length) { setError(`${result.failed.length} of ${items.length} couldn't be saved. Retry failed to try again — saved ones stay saved.`); return; }
+    s.toast(items.length > 1 ? `Saved ${items.length} freestyles to your library` : "Saved to your library");
+    // Deselected, unsaved takes are never lost in the automatic return: ask first.
+    const remaining = takes.filter((t) => !t.saved && validSoloTake(t) && !items.some((i) => i.take.id === t.id));
+    if (remaining.length) setLeftover(remaining.length); else exit();
+  };
   // A body-level keyboard-safe portal cannot inherit the stack wrapper's hidden class.
   if (!active) return null;
   return <Screen keyboardSafe title="Review session" onBack={askExit}>
     <div data-solo-session className="mx-auto flex min-h-full w-full max-w-xl flex-col px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-8">
       <p className="mt-2 text-sm text-muted-foreground">{takes.length} {takes.length === 1 ? "freestyle" : "freestyles"} · {selectedTakes.length} selected</p>
       {error && <p role="alert" className="mt-4 text-sm text-primary">{error}</p>}
-      {valid.length > 1 && <Button variant="ghost" className="mt-3 h-11 self-start px-0" onClick={() => valid.forEach((t) => patchTake(t.id, { selected: true }))}><Check className="h-4 w-4" />Select all</Button>}
+      {nameIssue && <p role="alert" className="mt-3 text-sm text-primary">Fix the highlighted names before saving.</p>}
+      {valid.length > 1 && <Button variant="ghost" className="mt-3 h-11 self-start px-0" disabled={running} onClick={() => valid.forEach((t) => patchTake(t.id, { selected: true }))}><Check className="h-4 w-4" />Select all</Button>}
       <ul className="mt-4 space-y-3">
         {takes.map((t) => {
           const ready = validSoloTake(t);
@@ -466,26 +488,45 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
           const duration = t.edit ? t.edit.trimEnd - t.edit.trimStart : t.musicalDuration;
           return <li key={t.id} data-take-id={t.id} className="min-w-0 rounded-lg border border-border bg-surface p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <label className="flex min-h-11 items-center gap-3 text-sm"><Checkbox aria-label={`Select ${t.name}`} checked={ready && !!t.selected} disabled={!ready} onCheckedChange={(v) => patchTake(t.id, { selected: v === true })} />{t.video ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{t.video ? "Video" : "Audio"} · {durationLabel(duration)}</label>
-              {t.saved && <Chip>{t.saved.visibility === "public" ? "Posted" : "Saved"}</Chip>}
+              <label className="flex min-h-11 items-center gap-3 text-sm"><Checkbox aria-label={`Select ${t.name}`} checked={ready && !!t.selected} disabled={!ready || running} onCheckedChange={(v) => patchTake(t.id, { selected: v === true })} />{t.video ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{t.video ? "Video" : "Audio"} · {durationLabel(duration)}</label>
+              <span className="flex shrink-0 items-center gap-1.5">
+                {t.saveState === "pending" && <Chip>Pending</Chip>}
+                {t.saveState === "saving" && <Chip>Saving…</Chip>}
+                {t.saveState === "failed" && <Chip>Failed</Chip>}
+                {t.saved && <Chip>{t.saved.visibility === "public" ? "Posted" : "Saved"}</Chip>}
+              </span>
             </div>
-            <SoloNameField take={t} prefix="session-name" />
+            <SoloNameField take={t} disabled={running} prefix="session-name" />
             <p className="mt-3 break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">{t.beat.title}{producer && <span className="block text-xs">@{producer.replace(/^@+/, "")}</span>}</p>
             {!ready && <p role="alert" className="mt-2 text-xs text-primary">{t.error ?? "Recording unavailable"}</p>}
+            {t.saveState === "failed" && t.saveError && <p role="alert" className="mt-2 text-xs text-primary">{t.saveError}</p>}
             <div className="mt-3 flex items-center justify-between gap-2">
-              <Button variant="outline" className="h-11" disabled={!ready} onClick={() => open(t.id)}><Play className="h-4 w-4" />Review</Button>
-              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Discard ${t.name}`} title="Discard freestyle" onClick={() => setDiscardId(t.id)}><Trash2 className="h-4 w-4" /></Button>
+              <Button variant="outline" className="h-11" disabled={!ready || running} onClick={() => open(t.id)}><Play className="h-4 w-4" />Review</Button>
+              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Discard ${t.name}`} title="Discard freestyle" disabled={running} onClick={() => setDiscardId(t.id)}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </li>;
         })}
       </ul>
       {!takes.length && <p className="py-10 text-center text-sm text-muted-foreground">No recordings yet.</p>}
       <footer className="sticky bottom-0 -mx-5 mt-6 grid grid-cols-2 gap-3 bg-background px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:-mx-8 md:px-8">
-        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" onClick={() => { engine.discardReview(); setError(null); setRetakeId(null); s.pop(); }}><Circle className="h-3 w-3 shrink-0" fill="currentColor" />Record another</Button>
-        <Button className="h-14 whitespace-normal rounded-full" onClick={() => finished ? askExit() : setFinished(true)}>{finished ? "Back to Home" : "Finish session"}</Button>
-        <Button variant="ghost" className="col-span-2 h-11" onClick={askExit}><Trash2 className="h-4 w-4" />Discard session</Button>
+        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => { engine.discardReview(); setError(null); setRetakeId(null); s.pop(); }}><Circle className="h-3 w-3 shrink-0" fill="currentColor" />Record another</Button>
+        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => finished ? askExit() : setFinished(true)}>{finished ? "Back to Home" : "Finish session"}</Button>
+        <Button className="col-span-2 h-14 rounded-full" disabled={running || !selectedTakes.length} onClick={() => void startSave()}>
+          {running ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : selectedTakes.length > 1 ? `Save all (${selectedTakes.length})` : "Save"}
+        </Button>
+        {failedCount > 0 && !running && <Button variant="outline" className="col-span-2 h-12 rounded-full" onClick={() => void startSave(true)}><RotateCcw className="h-4 w-4" />Retry failed ({failedCount})</Button>}
+        <Button variant="ghost" className="col-span-2 h-11" disabled={running} onClick={askExit}><Trash2 className="h-4 w-4" />Discard session</Button>
       </footer>
     </div>
+    {run && <div role="status" aria-live="polite" className="fixed inset-0 z-40 grid place-items-center bg-background/80 p-6">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5">
+        <p className="font-display text-lg font-bold tabular-nums">{run.done} of {run.total} saved</p>
+        <p className="mt-1 truncate text-sm text-muted-foreground">{run.current}</p>
+        <p className="mt-4 text-sm font-semibold">{phaseLabel(run.phase)}</p>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full w-1/3 animate-indeterminate rounded-full bg-primary" /></div>
+      </div>
+    </div>}
+    {leftover > 0 && <Modal onClose={() => setLeftover(0)}><div role="dialog" aria-modal="true" aria-label="Keep unselected freestyles?"><h2 className="font-display text-xl font-bold">Keep {leftover} unselected {leftover === 1 ? "freestyle" : "freestyles"}?</h2><p className="mt-2 text-sm text-muted-foreground">They aren't saved yet. Keep them in this session or discard them before going Home.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setLeftover(0)}>Keep them</Button><Button className="h-12" onClick={() => { takes.filter((t) => !t.saved).forEach((t) => { clearSaveCache(t.id); removeTake(t.id); }); setLeftover(0); exit(); }}>Discard</Button></div></div></Modal>}
     {discardId && <Modal onClose={() => setDiscardId(null)}><div role="dialog" aria-modal="true" aria-label="Discard this freestyle?"><h2 className="font-display text-xl font-bold">Discard this freestyle?</h2><p className="mt-2 text-sm text-muted-foreground">Only this session recording will be removed. Saved files and published posts stay in your library.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setDiscardId(null)}>Cancel</Button><Button className="h-12" onClick={discard}>Discard</Button></div></div></Modal>}
     {confirmExit && <Modal onClose={() => setConfirmExit(false)}><div role="dialog" aria-modal="true" aria-label="Discard session?"><h2 className="font-display text-xl font-bold">Discard {unsaved.length} unsaved {unsaved.length === 1 ? "freestyle" : "freestyles"}?</h2><p className="mt-2 text-sm text-muted-foreground">This discards the unsaved recordings in this session. Saved files and published posts stay in your library.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirmExit(false)}>Cancel</Button><Button className="h-12" onClick={exit}>Discard</Button></div></div></Modal>}
   </Screen>;

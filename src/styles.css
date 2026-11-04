@@ -213,6 +213,19 @@
   animation: br-slow-spin 6s linear infinite;
 }
 
+@keyframes br-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@utility animate-indeterminate {
+  animation: br-indeterminate 1.2s ease-in-out infinite;
+}
+
 @keyframes br-float {
   from { opacity: 1; transform: translateY(0) scale(1); }
   to { opacity: 0; transform: translateY(-140px) scale(1.4); }
