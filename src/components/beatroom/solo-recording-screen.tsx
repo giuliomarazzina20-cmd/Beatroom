@@ -154,9 +154,8 @@ export function SoloRecordingScreen() {
   </section>;
 }
 
-type SoloFile = { key: string; blob: Blob; duration: number; mime: string };
 type SoloSaved = { key: string; visibility: "public" | "private"; path: string };
-export const SAVE_ERROR = "Couldn't save your take. Try again.";
+export const SAVE_ERROR = SAVE_TAKE_ERROR;
 
 /** Review: synced playback, trim/timing/mix edits, then Save (private) or Post (public after confirmation). */
 export function SoloReviewScreen() {
@@ -177,7 +176,9 @@ export function SoloReviewScreen() {
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
   const [opDetail, setOpDetail] = useState<string | null>(null);
+  const [phase, setPhase] = useState<SavePhase | null>(null);
   const [fileKey, setFileKey] = useState<string | null>(null);
+  const [fileDur, setFileDur] = useState<number | null>(null);
   const [saved, setSaved] = useState<SoloSaved | null>(null);
   const [postOpen, setPostOpen] = useState(false);
   const videoPreview = useRef<HTMLVideoElement | null>(null);
