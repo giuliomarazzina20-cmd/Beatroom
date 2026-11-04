@@ -185,7 +185,7 @@ export function SoloReviewScreen() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: take ? reviewPreroll(take).value : 0, beatLength: 0 });
   const editRef = useRef(edit); editRef.current = edit;
-  const opLock = useRef(false), file = useRef<SoloFile | null>(null), uploaded = useRef<{ key: string; path: string } | null>(null);
+  const opLock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const takeId = take?.id ?? null;
@@ -195,7 +195,7 @@ export function SoloReviewScreen() {
   const savedCurrent = !!saved && saved.key === key && take?.saved?.title === take?.name?.trim();
   const nameError = freestyleNameError(take?.name ?? "");
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
-  useEffect(() => { setEditState(modeEdit(take?.edit ?? defaultEdit(length, hp), hp)); file.current = null; uploaded.current = null; setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setEditState(modeEdit(take?.edit ?? defaultEdit(length, hp), hp)); setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setFileDur(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!take || !take.audio || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
