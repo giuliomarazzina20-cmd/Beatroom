@@ -17,7 +17,11 @@ export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: Solo
   try {
     const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: mp4 ? "avc" : "vp8", bitrate: 2_000_000 }, trim: videoTrim(edit, preroll), copy: false });
     // Conversion progress measures processed timestamps, not upload or the final operation.
-    conversion.onProgress = (progress) => onProgress?.(progress);
+    let lastPercent = -1;
+    conversion.onProgress = (progress) => {
+      const percent = Math.floor(progress * 100);
+      if (percent !== lastPercent) { lastPercent = percent; onProgress?.(progress); }
+    };
     if (!conversion.utilizedTracks.some((t) => t.type === "video")) throw new Error("Video export is unavailable on this browser. Your take is still here.");
     const audio = new AudioBufferSource({ codec: mp4 ? "aac" : "opus", bitrate: 160_000 });
     output.addAudioTrack(audio);
