@@ -267,39 +267,27 @@ export function SoloReviewScreen() {
     if (("trimStart" in patch || "trimEnd" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
     else if (posRef.current < next.trimStart || posRef.current > next.trimEnd) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); }
   };
+  /** Freezes the current edits/name into the same snapshot Save all uses, so both share one path. */
+  const snapshot = (): SaveSnapshot => {
+    if (!take) throw new Error("render:No take.");
+    const edit = modeEdit(clampEdit(editRef.current, length), hp);
+    return { takeId: take.id, name: (take.name ?? "").trim(), edit, key: exportKey(take.id, take.beat.id, edit, hp, meta.current.preroll), headphones: hp, preroll: meta.current.preroll, video: !!take.video };
+  };
   /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save and Post. */
-  const prepareFile = async (snapshot: SoloEdit, k: string): Promise<SoloFile> => {
-    if (file.current?.key === k) return file.current;
-    const src = take ? engine.reviewSources(take.id) : null;
-    if (!src) throw new Error("render:The take isn't loaded yet.");
-    const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snapshot, preroll: meta.current.preroll, headphones: hp });
-    const audioBlob = await encodeMp3(mixed);
-    const g = reviewGains(snapshot, hp);
-    const check = await verifyEncoded(audioBlob, { duration: snapshot.trimEnd - snapshot.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
-    const blob = take?.video ? await renderSoloVideo(take.video.blob, mixed, snapshot, meta.current.preroll) : audioBlob;
-    const result = { key: k, blob, duration: check.duration, mime: blob.type || "audio/mpeg" };
-    file.current = result; if (mounted.current) setFileKey(k);
-    return result;
+  const prepareFile = async (snap: SaveSnapshot): Promise<SoloFile> => {
+    if (!take) throw new Error("render:No take.");
+    const f = await prepareSoloFile(engine, take, snap, (p) => { if (mounted.current) setPhase(p); });
+    if (mounted.current) { setFileKey(f.key); setFileDur(f.duration); }
+    return f;
   };
   /** Upload (once per version) then upsert the take's single library row; retries resume where they failed. */
   const persist = async (f: SoloFile, visibility: "public" | "private", title: string) => {
     if (!take) throw new Error("render:No take.");
-    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
-    const uid = s.uid; if (!uid) throw new Error("not signed in");
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) throw new Error("not signed in");
-    // Reopened, unchanged audio already has an authorized upload. Renaming only updates metadata.
-    if (uploaded.current?.key !== f.key) uploaded.current = take.saved?.key === f.key
-      ? { key: f.key, path: take.saved.path }
-      : { key: f.key, path: await uploadRecording(uid, `${take.id}-${versionTag(f.key)}`, f.blob, f.mime) };
-    const path = uploaded.current.path;
-    const ok = await s.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(f.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: f.mime, participantIds: [uid] });
-    if (!ok) throw new Error("record:save failed");
-    const previous = saved?.path;
-    if (previous && previous !== path && previous.startsWith(`${uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
-    const next = { key: f.key, visibility, path }; if (mounted.current) setSaved(next);
+    const uid = s.uid; if (!uid) throw new Error("auth:not signed in");
+    const out = await persistSoloFile({ uid, addSession: s.addSession }, take, f, visibility, title, (p) => { if (mounted.current) setPhase(p); });
+    const next = { key: f.key, visibility, path: out.path }; if (mounted.current) setSaved(next);
     // The save reference belongs to this take only; the rest of the session is untouched.
-    patchTake(take.id, { name: title.trim(), saved: { path, visibility, key: f.key, title: title.trim() } });
+    patchTake(take.id, { name: title.trim(), saved: { path: out.path, visibility, key: f.key, title: title.trim() }, saveState: "saved", saveError: null });
     return next;
   };
   const describe = (e: unknown) => {
