@@ -520,11 +520,13 @@ export function SessionPlayer({ s: initial }: { s: Session }) {
   const [attempt, setAttempt] = useState(0);
   const renewed = useRef(false);
   const resumeAt = useRef(0);
+  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     let off = false;
     setSt("loading"); setOn(false);
     const a = ref.current;
     const timer = setTimeout(() => { if (!off) setSt("error"); }, 20000);
+    loadTimer.current = timer;
     void (async () => {
       const { data, error } = await supabase.from("freestyles").select(FREESTYLE_COLUMNS).eq("id", initial.id).maybeSingle();
       if (off) return;
@@ -540,6 +542,7 @@ export function SessionPlayer({ s: initial }: { s: Session }) {
   useEffect(() => { if (ref.current) ref.current.volume = vol / 100; }, [vol]);
   // Browser-recorded WebM has no duration header: probe the end once so seeking works everywhere
   const onMeta = (a: HTMLMediaElement) => {
+    if (loadTimer.current) clearTimeout(loadTimer.current);
     if (Number.isFinite(a.duration) && a.duration > 0) { setDur(a.duration); if (resumeAt.current > 0) a.currentTime = Math.min(resumeAt.current, a.duration - .05); setSt("ready"); return; }
     const fix = () => { a.removeEventListener("timeupdate", fix); if (Number.isFinite(a.duration) && a.duration > 0) setDur(a.duration); a.currentTime = 0; setSt("ready"); };
     a.addEventListener("timeupdate", fix); a.currentTime = 1e7;

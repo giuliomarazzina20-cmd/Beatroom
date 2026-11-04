@@ -482,7 +482,7 @@ export default function BeatRoomApp() {
   }), [tab, profileTab, current, playing, saved, downloads, downloading, savedSessions, following, buddies, me, mySessions, beatRatings, userRatings, toast, uid, follows, aTime, aDur, aErr, aLoading, aVol, mode, notifs, dbRatings, refreshSocial, byUser, byId, others, mergedFollowing, mergedBuddies, lobby, myCounts, refreshSocial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const top = stack[stack.length - 1];
-  const soloActive = !!me && !P && tab === "rec" && (!top || top.k === "solo-recording" || top.k === "solo-review" || top.k === "solo-session");
+  const soloActive = !!me && !P && tab === "rec" && (!top || stack.some((x) => x.k === "solo-recording" || x.k === "solo-review" || x.k === "solo-session"));
   soloOwnsAudio.current = soloActive;
   useEffect(() => {
     if (!soloActive) return;
