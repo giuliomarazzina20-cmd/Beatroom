@@ -26,12 +26,15 @@ import { enhanceBeat, REC_BUCKET } from "./recorder";
 import { setNowPlaying, setPlaybackState, setPosition, setHandlers } from "./media-session";
 import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, CallScreen, EndScreen } from "./screens-room";
 import { replaceSessionRating } from "./session-recordings";
+import { FREESTYLE_COLUMNS, persistFreestyle, toSession, type FreestyleRecord } from "./freestyle-record";
+import { POST_QUERY, useQueryClient } from "./freestyle-posts";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review", "solo-session"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
 export default function BeatRoomApp() {
+  const queryClient = useQueryClient();
   const [splash, setSplash] = useState<"on" | "fade" | "done">("on");
   const [tab, setTab] = useState<Tab>("home");
   const [profileTab, setProfileTab] = useState(0);
@@ -215,9 +218,9 @@ export default function BeatRoomApp() {
       supabase.from("beat_ratings").select("beat_id,rating").limit(10000),
       supabase.from("saved_beats").select("beat_key").eq("user_id", id),
       loadNotifications(id),
-      supabase.from("freestyles").select("id,title,participants,beat_key,secs,visibility,created_at,audio_path,audio_mime").eq("user_id", id).order("created_at", { ascending: false }).limit(500),
+      supabase.from("freestyles").select(FREESTYLE_COLUMNS).eq("user_id", id).order("created_at", { ascending: false }).limit(500),
     ]);
-    if (fs.data) setMySessions(fs.data.map((x) => ({ id: x.id, title: x.title, participants: x.participants, beat: x.beat_key, secs: x.secs, date: new Date(x.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), visibility: x.visibility as "public" | "private", audioPath: x.audio_path, mime: x.audio_mime })));
+    if (fs.data) setMySessions((fs.data as FreestyleRecord[]).map(toSession));
     const m = new Map<string, number[]>();
     for (const x of rt.data ?? []) { const k = "db:" + x.beat_id; m.set(k, [...(m.get(k) ?? []), x.rating]); }
     setDbRatings(m); setNotifs(nt);
@@ -441,15 +444,28 @@ export default function BeatRoomApp() {
       const path = data[0]?.audio_path;
       if (path && path.startsWith(`${uid}/`)) { const { error: e2 } = await supabase.storage.from(REC_BUCKET).remove([path]); if (e2) console.warn("[freestyles] recording file not removed", e2); }
       setMySessions((l) => l.filter((z) => z.id !== id));
+      void queryClient.invalidateQueries({ queryKey: POST_QUERY });
       setSavedSessions((ss) => { if (!ss.has(id)) return ss; const n = new Set(ss); n.delete(id); return n; });
       toast("Freestyle deleted"); return true;
     },
     addSession: async (x, au) => {
       if (!uid) return false;
-      const { error } = await supabase.from("freestyles").upsert({ id: x.id, user_id: uid, title: x.title, participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "public", ...(au ? { audio_path: au.path, audio_mime: au.mime, participant_ids: au.participantIds } : {}) });
-      if (error) { console.error("[freestyles]", error); return false; }
-      const y = { ...x, audioPath: au?.path ?? x.audioPath ?? null, mime: au?.mime ?? x.mime ?? null };
-      setMySessions((l) => [y, ...l.filter((z) => z.id !== x.id)]);
+      try {
+        const read = async () => {
+          const { data, error } = await supabase.from("freestyles").select(FREESTYLE_COLUMNS).eq("id", x.id).eq("user_id", uid).maybeSingle();
+          if (error) throw error;
+          return data as FreestyleRecord | null;
+        };
+        const existing = await read();
+        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid] };
+        const persisted = await persistFreestyle(record, { read, write: async (r) => {
+          const { data, error } = await supabase.from("freestyles").upsert(r).select(FREESTYLE_COLUMNS).single();
+          if (error) throw error;
+          return data as FreestyleRecord;
+        } });
+        setMySessions((l) => [toSession(persisted), ...l.filter((z) => z.id !== x.id)]);
+        void queryClient.invalidateQueries({ queryKey: POST_QUERY });
+      } catch (error) { console.error("[freestyles] persistence", error); return false; }
       return true;
     },
     toast,

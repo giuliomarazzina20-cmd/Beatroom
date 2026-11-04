@@ -1,4 +1,5 @@
 import { notifTarget, ago } from "./notifications";
+import { FreestylePosts } from "./screens-social";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
@@ -55,6 +56,9 @@ export function HomeScreen() {
 
           <SectionTitle>For you</SectionTitle>
           <div className="mb-7 grid gap-2 px-4 md:grid-cols-2 md:px-8 lg:px-0">{BEATS.slice(0, 10).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
+
+          <SectionTitle>Freestyles</SectionTitle>
+          <div className="mb-7 px-4 md:px-8 lg:px-0"><FreestylePosts /></div>
 
           <SectionTitle>Genres</SectionTitle>
           <div className="grid grid-cols-2 gap-3 px-5 md:grid-cols-3 md:px-8 lg:px-0">

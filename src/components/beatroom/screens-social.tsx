@@ -1,4 +1,6 @@
 import { instagramHref, normalizeInstagram } from "./instagram";
+import { useFreestylePosts } from "./freestyle-posts";
+import { FREESTYLE_COLUMNS, toSession, type FreestyleRecord } from "./freestyle-record";
 import { supabase } from "@/integrations/supabase/client";
 import { recordingUrl, isVideoMime } from "./recorder";
 import { RecordingDownload } from "./recording-download";
@@ -128,7 +130,7 @@ function RealProfile({ name }: { name: string }) {
   useEffect(() => {
     if (!p) return;
     let off = false;
-    supabase.from("freestyles").select("secs").eq("user_id", p.id).then(({ data }) => {
+    supabase.from("freestyles").select("secs").eq("user_id", p.id).eq("visibility", "public").then(({ data }) => {
       if (off || !data) return;
       const secs = data.reduce((a, r) => a + ((r as { secs: number }).secs ?? 0), 0);
       setFs({ mins: Math.round(secs / 60), n: data.length });
@@ -170,7 +172,7 @@ function RealProfile({ name }: { name: string }) {
         {pb.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{pb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
       </>; })()}
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Posts</h2>
-      <p className="px-5 pb-40 text-sm text-muted-foreground">No public freestyles yet.</p>
+      <div className="px-4 pb-40"><FreestylePosts author={p.id} /></div>
     </Screen>
   );
 }
@@ -247,9 +249,24 @@ function MockProducerProfile({ name }: { name: string }) {
   );
 }
 
+/** The same persistent public collection is used by Home and visiting an author profile. */
+export function FreestylePosts({ author }: { author?: string }) {
+  const s = useStore();
+  const q = useFreestylePosts(s.uid, author);
+  const posts = [...new Map((q.data?.pages.flat() ?? []).map((x) => [x.id, x])).values()];
+  return <div data-freestyle-posts className="space-y-3">
+    {q.isPending && <p role="status" className="text-sm text-muted-foreground">Loading freestyles…</p>}
+    {q.isError && <div role="alert"><p className="text-sm text-muted-foreground">Couldn't load freestyles.</p><Button variant="ghost" onClick={() => void q.refetch()}>Try again</Button></div>}
+    {!q.isPending && !q.isError && !posts.length && <p className="text-sm text-muted-foreground">No public freestyles yet.</p>}
+    <div className="grid gap-3 md:grid-cols-2">{posts.map((x) => <div key={x.id} data-post-id={x.id}><SessionCard s={x} /></div>)}</div>
+    {q.hasNextPage && <Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
+  </div>;
+}
+
 export function SessionCard({ s: x }: { s: Session }) {
   const s = useStore();
-  const b = beatById(x.beat);
+  const b = BEATS.find((b) => b.id === x.beat) ?? { id: "missing", title: "Beat unavailable", producer: "", bpm: 0, genre: "", mood: "", duration: "0:00" };
+  const author = x.ownerId === s.uid ? { username: s.me.username, display_name: s.me.name, avatar_url: s.me.photo } : s.profiles.find((p) => p.id === x.ownerId);
   const mine = s.mySessions.some((z) => z.id === x.id);
   const isSaved = s.savedSessions.has(x.id);
   const [menu, setMenu] = useState(false);
@@ -257,10 +274,10 @@ export function SessionCard({ s: x }: { s: Session }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
-      <button onClick={() => s.push({ k: "session", s: x })} className="press relative"><Cover index={beatIdx(b) + 3} title={b.title} size={56} /><span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
+      <button onClick={() => s.push({ k: "session", s: x })} className="press relative">{author ? <Avatar name={author.display_name} photo={author.avatar_url} size={56} /> : <Cover index={beatIdx(b) + 3} title={b.title} size={56} />}<span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
       <button onClick={() => s.push({ k: "session", s: x })} className="min-w-0 flex-1 text-left">
         <p className="line-clamp-1 break-all font-semibold" title={x.title}>{x.title}</p>
-        <p className="truncate text-xs text-muted-foreground">{x.visibility === "private" && <Lock className="mr-1 inline h-3 w-3 align-[-1px]" />}{x.participants.join(", ")} · {b.title}</p>
+        <p className="truncate text-xs text-muted-foreground">{x.visibility === "private" && <Lock className="mr-1 inline h-3 w-3 align-[-1px]" />}{author ? `@${author.username} · ` : ""}{isVideoMime(x.mime) ? "Video" : "Audio"}{x.participants.length > 1 ? ` · ${x.participants.join(", ")}` : ""} · {b.title}</p>
         <p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p>
       </button>
       <button onClick={() => s.toggleSaveSession(x.id)} aria-label="Save" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(x.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} /></button>
@@ -291,7 +308,7 @@ export function ProfileScreen() {
   const [qr, setQr] = useState(false);
   // Downloads stays selected when returning to Freestyler; Producer uses Saved instead.
   const t = s.mode === "producer" ? Math.min(s.profileTab, 1) : s.profileTab;
-  const pubs = s.mySessions.filter((x) => x.visibility !== "private");
+  const pubs = s.mySessions.filter((x) => x.visibility === "public");
   const privs = s.mySessions.filter((x) => x.visibility === "private");
   const allSessions = [...pubs, ...SAVED_SESSIONS];
   const savedS = allSessions.filter((x) => s.savedSessions.has(x.id));
@@ -485,9 +502,11 @@ export function EditProfile() {
   );
 }
 
-export function SessionPlayer({ s: x }: { s: Session }) {
+export function SessionPlayer({ s: initial }: { s: Session }) {
+  const [x, setRecording] = useState(initial);
   const s = useStore();
-  const b = beatById(x.beat);
+  const b = BEATS.find((b) => b.id === x.beat);
+  const author = x.ownerId === s.uid ? { username: s.me.username, display_name: s.me.name, avatar_url: s.me.photo } : s.profiles.find((p) => p.id === x.ownerId);
   const desk = useIsDesktop();
   const ref = useRef<HTMLVideoElement>(null);
   const isVid = isVideoMime(x.mime);
@@ -498,16 +517,30 @@ export function SessionPlayer({ s: x }: { s: Session }) {
   const [drag, setDrag] = useState<number | null>(null);
   const [st, setSt] = useState<"loading" | "ready" | "none" | "error">(x.audioPath ? "loading" : "none");
   useEffect(() => { s.setPlaying(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [attempt, setAttempt] = useState(0);
+  const renewed = useRef(false);
+  const resumeAt = useRef(0);
   useEffect(() => {
-    if (!x.audioPath) return;
     let off = false;
-    void recordingUrl(x.audioPath).then((u) => { if (off) return; const a = ref.current; if (!u || !a) { setSt("error"); return; } a.src = u; a.load(); });
-    return () => { off = true; const a = ref.current; if (a) { a.pause(); a.removeAttribute("src"); a.load(); } };
-  }, [x.audioPath]);
+    setSt("loading"); setOn(false);
+    const a = ref.current;
+    const timer = setTimeout(() => { if (!off) setSt("error"); }, 20000);
+    void (async () => {
+      const { data, error } = await supabase.from("freestyles").select(FREESTYLE_COLUMNS).eq("id", initial.id).maybeSingle();
+      if (off) return;
+      if (error || !data?.audio_path) { setSt("error"); clearTimeout(timer); return; }
+      const current = toSession(data as FreestyleRecord); setRecording(current);
+      const url = await recordingUrl(data.audio_path);
+      if (off) return;
+      if (!url || !a) { setSt("error"); clearTimeout(timer); return; }
+      a.src = url; a.load();
+    })().catch(() => { if (!off) { setSt("error"); clearTimeout(timer); } });
+    return () => { off = true; clearTimeout(timer); if (a) { a.pause(); a.removeAttribute("src"); a.load(); } };
+  }, [initial.id, attempt]);
   useEffect(() => { if (ref.current) ref.current.volume = vol / 100; }, [vol]);
   // Browser-recorded WebM has no duration header: probe the end once so seeking works everywhere
   const onMeta = (a: HTMLMediaElement) => {
-    if (Number.isFinite(a.duration) && a.duration > 0) { setDur(a.duration); setSt("ready"); return; }
+    if (Number.isFinite(a.duration) && a.duration > 0) { setDur(a.duration); if (resumeAt.current > 0) a.currentTime = Math.min(resumeAt.current, a.duration - .05); setSt("ready"); return; }
     const fix = () => { a.removeEventListener("timeupdate", fix); if (Number.isFinite(a.duration) && a.duration > 0) setDur(a.duration); a.currentTime = 0; setSt("ready"); };
     a.addEventListener("timeupdate", fix); a.currentTime = 1e7;
   };
@@ -516,7 +549,7 @@ export function SessionPlayer({ s: x }: { s: Session }) {
   const shown = drag ?? t;
   const pct = dur ? Math.min(100, (shown / dur) * 100) : 0;
   const media = { ref, preload: "auto", playsInline: true, onLoadedMetadata: (e: React.SyntheticEvent<HTMLVideoElement>) => onMeta(e.currentTarget), onDurationChange: (e: React.SyntheticEvent<HTMLVideoElement>) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); },
-    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => setT(e.currentTarget.currentTime), onPlay: () => setOn(true), onPause: () => setOn(false), onEnded: () => setOn(false), onError: () => { if (x.audioPath) setSt("error"); } };
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => setT(e.currentTarget.currentTime), onPlay: (e: React.SyntheticEvent<HTMLVideoElement>) => { document.querySelectorAll("audio,video").forEach((node) => { if (node instanceof HTMLMediaElement && node !== e.currentTarget) node.pause(); }); setOn(true); }, onPause: () => setOn(false), onEnded: () => setOn(false), onError: () => { setOn(false); if (!renewed.current) { renewed.current = true; resumeAt.current = ref.current?.currentTime ?? 0; setAttempt((n) => n + 1); } else setSt("error"); } };
   return (
     <Screen onBack={s.pop}>
       {!isVid && <audio {...media} ref={ref as unknown as React.Ref<HTMLAudioElement>} className="hidden" />}
@@ -524,15 +557,15 @@ export function SessionPlayer({ s: x }: { s: Session }) {
         <div className="flex w-full flex-col items-center">{isVid ? (
           <video {...media} onClick={toggle} className="aspect-[9/16] max-h-[60dvh] w-auto max-w-full rounded-3xl bg-surface object-contain" />
         ) : <div className="relative">
-          <Cover index={beatIdx(b) + 3} title={b.title} size={desk ? 380 : 260} rounded="rounded-3xl" big />
+          <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? x.title} size={desk ? 380 : 260} rounded="rounded-3xl" big />
           <div className="absolute inset-x-0 bottom-4 flex justify-center"><Wave playing={on} bars={24} tall={32} /></div>
         </div>}
         <h1 className="mt-6 max-w-full break-words text-center font-display text-2xl font-bold">{x.title}</h1>
-        <p className="mt-1 text-center text-sm text-muted-foreground">{x.participants.join(", ")}</p>
+        <p className="mt-1 flex items-center justify-center gap-2 text-center text-sm text-muted-foreground">{author && <><Avatar name={author.display_name} photo={author.avatar_url} size={28} />@{author.username}</>}{x.participants.length > 1 && ` · ${x.participants.join(", ")}`}</p>
         </div><div className="flex w-full flex-col items-center">
-        <p className="mt-1 text-xs text-muted-foreground">{b.title} — <button onClick={() => s.push({ k: "producer", name: b.producer })} className="underline">{b.producer}</button> · {x.date}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{b ? <>{b.title} — <button onClick={() => s.push({ k: "producer", name: b.producer.replace(/^@/, "") })} className="underline">{b.producer}</button></> : "Beat unavailable"} · {x.date}</p>
         {st === "none" || st === "error" ? (
-          <p className="mt-7 rounded-2xl bg-surface px-4 py-3 text-center text-sm text-muted-foreground">{st === "none" ? "No audio was recorded for this freestyle." : "This recording couldn't be loaded. Try again later."}</p>
+          <div className="mt-7 text-center"><p role="alert" className="text-sm text-muted-foreground">This freestyle is unavailable or couldn’t be loaded.</p><Button variant="outline" className="mt-3" onClick={() => { renewed.current = false; setAttempt((n) => n + 1); }}>Try again</Button></div>
         ) : (<>
         <div className="relative mt-7 h-6 w-full">
           <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-surface-2" />
