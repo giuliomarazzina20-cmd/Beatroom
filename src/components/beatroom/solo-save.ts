@@ -47,7 +47,7 @@ export function clearSaveCache(takeId?: string) {
   renders.clear(takeId ? takePrefix(takeId) : undefined);
   for (const map of [uploadCache]) {
     if (!takeId) { map.clear(); continue; }
-    for (const k of [...map.keys()]) if (k.startsWith(takePrefix(takeId))) map.delete(k);
+    for (const k of [...map.keys()]) if (k.includes(`:${takePrefix(takeId)}`)) map.delete(k);
   }
 }
 

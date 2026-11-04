@@ -18,7 +18,7 @@ describe("snapshotTake", () => {
   it("freezes name and edits so later mutations can't change an in-flight save", () => {
     const t = take("a", { edit: { trimStart: 1, trimEnd: 9, timingMs: 20, voice: .5, beat: .5 } });
     const snap = snapshotTake(t);
-    t.name = "renamed later"; t.edit!.timingMs = -200; t.edit!.voice = 1;
+    t.name = "renamed later"; if (t.edit) { t.edit.timingMs = -200; t.edit.voice = 1; }
     expect(snap.name).toBe("Take a");
     expect(snap.edit.timingMs).toBe(20);
     expect(snap.edit.voice).toBe(.5);
@@ -34,7 +34,13 @@ describe("snapshotTake", () => {
     const k1 = snapshotTake(t).key;
     t.name = "A completely new name";
     expect(snapshotTake(t).key).toBe(k1);
-    expect(k1).toBe(exportKey("c", "b1", snapshotTake(t).edit, true, snapshotTake(t).preroll));
+    expect(k1).toContain(exportKey("c", "b1", snapshotTake(t).edit, true, snapshotTake(t).preroll));
+  });
+  it("invalidates when real sources or output media type change, not just take ID", () => {
+    const t = take("source"); const key = snapshotTake(t).key;
+    expect(snapshotTake({ ...t, audio: { blob: new Blob(["different"]), mime: "audio/webm", fileDuration: 10, decodable: true } }).key).not.toBe(key);
+    expect(snapshotTake({ ...t, video: { blob: new Blob(["video"]), mime: "video/webm" } }).key).not.toBe(key);
+    expect(snapshotTake({ ...t, beat: { ...t.beat, audioPath: "new-version.mp3" } }).key).not.toBe(key);
   });
 });
 
