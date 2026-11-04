@@ -7,6 +7,8 @@ import { Avatar, Cover, Modal, Stars, beatIdx } from "./ui";
 import { uploadRecording, uploadErrorMessage } from "./recorder";
 import { eligibleBeats, otherFreestylers, saveSelectedDrafts, type RecordingDraft } from "./session-recordings";
 import { SIMON_NAME } from "./simon";
+import { SoloSaveProgress } from "./solo-save-progress";
+import type { SavePhase } from "./solo-save";
 
 export function SessionEnd({ sum }: { sum: Summary }) {
   const s = useStore();
@@ -14,7 +16,9 @@ export function SessionEnd({ sum }: { sum: Summary }) {
   const [selected, setSelected] = useState(() => new Set(drafts.map((d) => d.id)));
   const [users, setUsers] = useState<Record<string, number>>({});
   const [beats, setBeats] = useState<Record<string, number>>({});
-  const [vis, setVis] = useState<"public" | "private">("public");
+  const [postOpen, setPostOpen] = useState(false);
+  const [postedIds, setPostedIds] = useState<string[]>([]);
+  const [phase, setPhase] = useState<SavePhase | null>(null);
   const [discard, setDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,28 +61,32 @@ export function SessionEnd({ sum }: { sum: Summary }) {
     el.src = url; setPreview(draft.id);
     try { await el.play(); } catch { setPreview(null); setError("This browser couldn't play the preview. The recording is still available to save."); }
   };
-  const save = async () => {
+  const save = async (visibility: "public" | "private" = "private") => {
     if (lock.current || !selected.size) return;
     lock.current = true; setBusy(true); setError(null); player.current?.pause(); setPreview(null);
     try {
       if (!s.uid) throw new Error("not signed in");
       const uid = s.uid;
       await saveSelectedDrafts(sum.recordings.snapshot(), selected, async (draft) => {
+        setPhase(draft.result?.mime.startsWith("video/") ? "preparing-video" : "preparing-audio");
         const result = await sum.recordings.ready(draft.id);
         sum.recordings.update(draft.id, { status: "uploading", error: undefined });
         try {
+          setPhase("uploading");
           const path = draft.path ?? await uploadRecording(uid, draft.id, result.blob, result.mime);
           sum.recordings.update(draft.id, { path });
           const participantIds = [uid, ...draft.participants.map((n) => s.profiles.find((p) => p.username === n.replace(/^@/, ""))?.id).filter((id): id is string => !!id)];
           const au = { path, mime: result.mime, participantIds: [...new Set(participantIds)] };
-          const ok = await s.addSession({ id: draft.id, title: draft.name.trim() || `Recording ${draft.number}`, participants: draft.participants, beat: draft.beat, secs: result.secs, date: "Just now", visibility: vis, audioPath: path }, au);
+          setPhase("finalizing");
+          const ok = await s.addSession({ id: draft.id, title: draft.name.trim() || `Recording ${draft.number}`, participants: draft.participants, beat: draft.beat, secs: result.secs, date: "Just now", visibility, audioPath: path }, au);
           if (!ok) throw new Error("save");
           sum.recordings.update(draft.id, { status: "saved", error: undefined });
         } catch (e) { sum.recordings.update(draft.id, { status: "ready", error: uploadErrorMessage(e) }); throw e; }
       });
-      s.toast("Recordings saved"); home();
+      s.toast(visibility === "public" ? "Freestyles posted" : "Recordings saved privately");
+      if (visibility === "public") { setPostedIds([...selected]); setPostOpen(false); } else home();
     } catch (e) { setError(e instanceof Error && (e.message.includes("prepared") || e.message.includes("generated")) ? e.message : uploadErrorMessage(e)); }
-    finally { lock.current = false; setBusy(false); }
+    finally { lock.current = false; setBusy(false); setPhase(null); }
   };
 
   return <div className="no-scrollbar absolute inset-0 z-20 flex flex-col overflow-y-auto overflow-x-hidden bg-background px-5 safe-top animate-fade-up md:px-[max(1.5rem,calc((100%-32rem)/2))]">
@@ -97,12 +105,16 @@ export function SessionEnd({ sum }: { sum: Summary }) {
         <Button variant="ghost" size="icon" disabled={!d.result || busy} aria-label={preview === d.id ? `Pause recording ${d.number}` : `Play recording ${d.number}`} onClick={() => void play(d)} className="h-10 w-10 shrink-0 rounded-full">{d.status === "saved" ? <Check className="h-4 w-4" /> : !d.result && d.status !== "error" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : preview === d.id ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Button>
       </div>)}</div>
       <video ref={player} playsInline controls={!!preview} onEnded={() => setPreview(null)} className={preview && drafts.find((d) => d.id === preview)?.result?.mime.startsWith("video/") ? "mt-3 max-h-64 w-full rounded-lg bg-surface" : "hidden"} />
-      <div className="mt-4 flex gap-2" aria-label="Recording visibility">{(["public", "private"] as const).map((v) => <Button key={v} variant={vis === v ? "default" : "secondary"} size="sm" disabled={busy} aria-pressed={vis === v} onClick={() => setVis(v)} className="flex-1 rounded-full">{v === "public" ? <Globe className="h-4 w-4" /> : <Lock className="h-4 w-4" />}{v === "public" ? "Public" : "Private"}</Button>)}</div>
+      {busy && phase && <div className="mt-4"><SoloSaveProgress phase={phase} /></div>}
     </section>}
     <div className="mt-auto space-y-3 pb-4 pt-6 safe-bottom">
       {error && <p role="alert" className="text-center text-sm text-primary">{error}</p>}
       {!drafts.length ? <Button onClick={home} className="h-12 w-full rounded-full bg-surface text-foreground hover:bg-surface-2">Back Home</Button> : <div className="flex gap-2"><Button variant="secondary" disabled={busy} onClick={() => setDiscard(true)} className="h-12 flex-1 rounded-full">Don't Save</Button><Button disabled={busy || !selected.size} onClick={() => void save()} className="h-12 flex-1 rounded-full">{busy ? <><LoaderCircle className="h-4 w-4 animate-spin" />Saving…</> : error ? "Try again" : "Save"}</Button></div>}
+      {drafts.length > 0 && <Button variant="outline" disabled={busy || !selected.size} onClick={() => setPostOpen(true)} className="h-12 w-full rounded-full"><Globe className="h-4 w-4" />Post</Button>}
+      {postedIds.map((id) => { const post = s.mySessions.find((x) => x.id === id); return post ? <Button key={id} variant="outline" className="h-12 w-full rounded-full" onClick={() => s.push({ k: "session", s: post })}><Play className="h-4 w-4" />View post · {post.title}</Button> : null; })}
+      {postedIds.length > 0 && <Button variant="secondary" className="h-12 w-full rounded-full" onClick={() => drafts.some((d) => d.status !== "saved") ? setDiscard(true) : home()}>Back to Home</Button>}
     </div>
     {discard && <Modal onClose={() => setDiscard(false)}><h2 className="font-display text-xl font-bold">Are you sure you want to discard your recordings?</h2>{drafts.some((d) => d.status === "saved") && <p className="mt-2 text-sm text-muted-foreground">Recordings already saved will remain in your profile.</p>}<div className="mt-5 flex gap-2"><Button variant="secondary" onClick={() => setDiscard(false)} className="h-auto flex-1 rounded-full py-3">Cancel</Button><Button onClick={home} className="h-auto flex-1 whitespace-normal rounded-full py-3">Yes, Don’t Save</Button></div></Modal>}
+    {postOpen && <Modal onClose={() => !busy && setPostOpen(false)}><div role="dialog" aria-label="Post freestyles"><h2 className="font-display text-xl font-bold">Post freestyles</h2><p className="mt-2 text-sm text-muted-foreground">{selected.size} selected freestyles will be public on your profile. Each recording stays separate.</p>{busy && phase && <div className="mt-4"><SoloSaveProgress phase={phase} /></div>}{error && <p role="alert" className="mt-3 text-sm text-primary">{error}</p>}<div className="mt-5 grid grid-cols-2 gap-3"><Button variant="secondary" disabled={busy} onClick={() => setPostOpen(false)}>Cancel</Button><Button disabled={busy} onClick={() => void save("public")}>{busy ? "Posting…" : "Post"}</Button></div></div></Modal>}
   </div>;
 }

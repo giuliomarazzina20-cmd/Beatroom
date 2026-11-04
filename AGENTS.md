@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - `src/components/beatroom/` has its own AGENTS.md with all Beatroom architecture rules — read it before changing files there.
+- Published freestyle reads share account-scoped paginated query keys; persistent take IDs reconcile uncertain writes, existing public visibility survives Save, and storage author-path validation keeps unshared media private — why: cross-account playback must not rely on local cards or widen access to drafts.

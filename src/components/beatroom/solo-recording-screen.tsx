@@ -399,6 +399,7 @@ export function SoloReviewScreen() {
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
           <div className="mt-4">{busy && phase ? <SoloSaveProgress phase={phase} progress={phaseProgress} /> : <p role="status" className="text-center text-xs leading-relaxed text-muted-foreground">{status}</p>}</div>
+          {savedCurrent && saved?.visibility === "public" && <Button variant="outline" className="mt-4 h-12 w-full rounded-full" onClick={() => { stop(); const post = s.mySessions.find((x) => x.id === take?.id); if (post) s.push({ k: "session", s: post }); }}><Play className="h-4 w-4" />View post</Button>}
           {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
@@ -460,7 +461,7 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
     const result = await runSaveQueue(items, (item, onPhase) => saveSoloTake({ engine, uid, addSession: s.addSession }, item.take, item.snap, "private", onPhase), (ev) => {
       if (ev.type === "phase") { patchTake(ev.takeId, { saveState: "saving" }); setRun((r) => (r ? { ...r, current: nameOf(ev.takeId), phase: ev.phase, progress: ev.progress } : r)); }
       if (ev.type === "saved") {
-        patchTake(ev.takeId, { saveState: "saved", saveError: null, saved: { path: ev.path, visibility: "private", key: ev.key, title: nameOf(ev.takeId) } });
+        patchTake(ev.takeId, { saveState: "saved", saveError: null, saved: { path: ev.path, visibility: items.find((i) => i.take.id === ev.takeId)?.take.saved?.visibility === "public" ? "public" : "private", key: ev.key, title: nameOf(ev.takeId) } });
         setRun((r) => (r ? { ...r, done: r.done + 1 } : r));
       }
       if (ev.type === "failed") { patchTake(ev.takeId, { saveState: "failed", saveError: ev.message }); setRun((r) => (r ? { ...r, done: r.done + 1 } : r)); }

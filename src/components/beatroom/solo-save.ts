@@ -109,7 +109,8 @@ export async function persistSoloFile(deps: { uid: string; addSession: AddSessio
   const uploadMs = performance.now() - uploadAt;
   onPhase?.("finalizing");
   const recordAt = performance.now();
-  const ok = await deps.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(file.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: file.mime, participantIds: [deps.uid] });
+  const effectiveVisibility = take.saved?.visibility === "public" ? "public" : visibility;
+  const ok = await deps.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(file.duration)), date: "Just now", visibility: effectiveVisibility, audioPath: path }, { path, mime: file.mime, participantIds: [deps.uid] });
   if (!ok) throw new Error("record:save failed");
   console.debug("[solo-export] persisted", { uploadAndVerifyMs: uploadMs, recordMs: performance.now() - recordAt, bytes: file.blob.size });
   const previous = take.saved?.path;
