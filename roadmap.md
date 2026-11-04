@@ -1,3 +1,8 @@
+# Prompt 17 — published freestyle visibility
+- [ ] Connect persistent public reads to Home and author profiles, with correct author/participants/media.
+- [ ] Preserve Save privacy and existing visibility; reconcile uncertain writes and protect published media access.
+- [ ] Verify audio/video playback and private exclusion with distinct test accounts; report device limits.
+
 # Prompt 16 — export and upload optimization
 - [x] Shared immutable source/edit/output identity; same-version in-flight reuse and latest-version cache; real worker sample/video timestamp phase progress and indeterminate render/upload/finalization. Per-stage console measurements (decode, render, encoding/video, validation, upload+verification, record); sequential Save all retained.
 - [x] Video skips unused MP3 encoding/decoding; exact shared mix and video trim, original capture audio discarded; capability-gated H.264/AAC MP4 or VP8/Opus WebM. Encoded head/tail frames and audio samples decode, one audio track and duration checked. No server converter added or claimed; keyframe-copy path deliberately remains off for precise arbitrary trims.
