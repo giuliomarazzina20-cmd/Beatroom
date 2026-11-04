@@ -167,3 +167,12 @@
 - [x] insertTake tests (append/replace/failed-retake/missing-target)
 - [x] Browser end-to-end: 2 takes, Review, retake (replace, no duplicate), finish, exit confirm (Chromium, fake mic)
 - [ ] Real iPhone/Android check (needs user device)
+
+## Prompt 15 — Reliable Save all (done)
+- [x] Shared save path (solo-save.ts): Review Save/Post and session Save all use the same prepare→upload→library pipeline
+- [x] Frozen snapshots per take; one cached render/upload per version; name-only change reuses the file
+- [x] Sequential queue, per-take Pending/Saving/Saved/Failed, auth errors suspend the rest, Retry failed only retries failures
+- [x] Real progress panel: current take name, "N of M saved", phase label, indeterminate bar (no fake percent, no premature 100%)
+- [x] After full success: toast + Home; unselected unsaved takes ask keep/discard first; video takes never saved as audio-only
+- [x] 9 new tests (snapshot freeze, speaker zeroing, key reuse, order/concurrency, failure isolation, auth abort, video message, retry identity)
+- [ ] Real iPhone/Android check (needs user device)
