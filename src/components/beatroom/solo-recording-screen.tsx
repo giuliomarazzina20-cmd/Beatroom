@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { SoloNameField } from "./solo-name-field";
 import { uploadErrorMessage } from "./recorder";
 import { clampEdit, defaultEdit, editPlan, exportKey, modeEdit, parseTimingInput, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, type SoloEdit } from "./solo-export";
-import { clearSaveCache, phaseLabel, persistSoloFile, prepareSoloFile, runSaveQueue, saveSoloTake, snapshotTake, SAVE_TAKE_ERROR, type SavePhase, type SaveSnapshot, type SoloFile } from "./solo-save";
+import { clearSaveCache, phaseLabel, persistSoloFile, prepareSoloFile, runSaveQueue, saveSoloTake, snapshotTake, SAVE_TAKE_ERROR, SAVE_VIDEO_ERROR, type SavePhase, type SaveSnapshot, type SoloFile } from "./solo-save";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
 import { durationLabel, validTempo, type SoloCaptureResult } from "./solo-audio";
@@ -343,7 +343,7 @@ export function SoloReviewScreen() {
     stop(); engine.discardReview(); origin.current = null; openReview(null);
     s.pop(); s.pop();
   };
-  const discard = () => { if (!take || busy) return; stop(); engine.discardReview(); removeTake(take.id); openReview(null); if (takes.length > 1) s.pop(); else s.goTab("home"); };
+  const discard = () => { if (!take || busy) return; stop(); engine.discardReview(); clearSaveCache(take.id); removeTake(take.id); openReview(null); if (takes.length > 1) s.pop(); else s.goTab("home"); };
   const status = savedCurrent ? (saved?.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : take?.saved ? "Session changes not saved · library version unchanged" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
@@ -396,7 +396,7 @@ export function SoloReviewScreen() {
             <Slider thumbLabel="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
           </div>}
-          <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{status}</p>
+          <p role="status" className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{busy && phase ? phaseLabel(phase) : status}</p>
           {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}
           {opError && <div role="alert" className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3 text-center"><p className="text-sm font-semibold">{opError}</p>{opDetail && <p className="mt-1 text-xs text-muted-foreground">{opDetail} Your take and edits are still here.</p>}</div>}
         </>}
@@ -413,7 +413,7 @@ export function SoloReviewScreen() {
     {confirm === "home" && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Leave without saving?"><h2 className="font-display text-xl font-bold">Leave without saving?</h2><p className="mt-2 text-sm text-muted-foreground">{unsavedOthers.length} more {unsavedOthers.length === 1 ? "take isn't" : "takes aren't"} saved yet. Leaving discards {unsavedOthers.length === 1 ? "it" : "them"}.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={leaveHome}>Discard and leave</Button></div></div></Modal>}
     {postOpen && <Modal onClose={() => { if (op !== "publishing") setPostOpen(false); }}><div role="dialog" aria-modal="true" aria-label="Post freestyle">
       <h2 className="font-display text-xl font-bold">Post freestyle</h2>
-      <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(file.current?.duration ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
+      <p className="mt-2 text-sm text-muted-foreground">File ready · {durationLabel(fileDur ?? edit.trimEnd - edit.trimStart)}. Posting makes it public on your profile.</p>
       <div className="mt-4">{take && <SoloNameField take={take} disabled={op === "publishing"} prefix="post-name" />}</div>
       {opError && op === "idle" && <p role="alert" className="mt-3 text-sm text-primary">{opError}</p>}
       <div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" disabled={op === "publishing"} onClick={() => setPostOpen(false)}>Cancel</Button><Button className="h-12" disabled={op === "publishing" || !!nameError} onClick={confirmPost}>{op === "publishing" ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : <><Globe className="h-4 w-4" /> Post</>}</Button></div>
