@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { readSoloSettings, SOLO_DEFAULTS, SoloAudioEngine, type SoloLifecycle, type SoloSettings } from "./solo-audio";
 import { insertTake, selectedSoloTakes, type SoloTake } from "./solo-take";
+import { clearSaveCache } from "./solo-save";
 export type { SoloTake };
 
 type SoloState = {
@@ -38,7 +39,7 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
   const [openTakeId, setOpenTakeId] = useState<string | null>(null);
   const [retakeId, setRetakeId] = useState<string | null>(null);
   const activeRef = useRef(active); activeRef.current = active;
-  const resetSession = useCallback(() => { setSessionId(newSessionId()); setTakes([]); setOpenTakeId(null); setRetakeId(null); }, []);
+  const resetSession = useCallback(() => { setSessionId(newSessionId()); setTakes([]); setOpenTakeId(null); setRetakeId(null); clearSaveCache(); }, []);
   useEffect(() => { setSettings(uid ? readSoloSettings(uid) : { ...SOLO_DEFAULTS }); setLoadedFor(uid); setError(null); resetSession(); engine.dispose(); }, [uid, engine, resetSession]);
   useEffect(() => {
     if (!uid || loadedFor !== uid) return;
@@ -60,7 +61,7 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
   }, []);
   const updateTake = useCallback((t: SoloTake) => setTakes((list) => list.map((x) => (x.id === t.id ? t : x))), []);
   const patchTake = useCallback((id: string, patch: Partial<SoloTake>) => setTakes((list) => list.map((t) => t.id === id ? { ...t, ...patch, id: t.id } : t)), []);
-  const removeTake = useCallback((id: string) => { setTakes((list) => list.filter((x) => x.id !== id)); setOpenTakeId((open) => (open === id ? null : open)); }, []);
+  const removeTake = useCallback((id: string) => { clearSaveCache(id); setTakes((list) => list.filter((x) => x.id !== id)); setOpenTakeId((open) => (open === id ? null : open)); }, []);
   const take = takes.find((t) => t.id === openTakeId) ?? null;
   return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, sessionId, takes, openTakeId, take, addTake, updateTake, patchTake, selectedTakes: selectedSoloTakes(takes), removeTake, openReview: setOpenTakeId, retakeId, setRetakeId, resetSession }}>{children}</Context.Provider>;
 }
