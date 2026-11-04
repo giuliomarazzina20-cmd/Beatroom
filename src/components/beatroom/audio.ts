@@ -3,6 +3,23 @@ import { supabase } from "@/integrations/supabase/client";
 export const AUDIO_BUCKET = "beat-audio";
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 export const AUDIO_ACCEPT = "audio/wav,audio/x-wav,audio/wave,audio/mpeg,.wav,.mp3";
+/** Retained by the existing form across retry; a different file gets a different receipt. */
+export type BeatUploadReceipt = { id: string; path: string; uploaded: boolean };
+const receipts = new WeakMap<File, Map<string, BeatUploadReceipt>>();
+export function beatUploadReceipt(uid: string, file: File, ext: string): BeatUploadReceipt {
+  let users = receipts.get(file);
+  if (!users) { users = new Map(); receipts.set(file, users); }
+  let receipt = users.get(uid);
+  if (!receipt) { const id = crypto.randomUUID(); receipt = { id, path: `${uid}/${id}/${crypto.randomUUID()}.${ext}`, uploaded: false }; users.set(uid, receipt); }
+  return receipt;
+}
+export function forgetBeatUpload(uid: string, file: File) { receipts.get(file)?.delete(uid); }
+/** Authorize and check the real object before reusing an earlier upload. */
+export async function verifyBeatUpload(path: string, size: number): Promise<boolean> {
+  const { data, error } = await supabase.storage.from(AUDIO_BUCKET).info(path);
+  if (error || !data) throw new Error("Couldn't verify the uploaded beat. Retry when connected.");
+  return Number(data.size) === size;
+}
 
 /** Native file providers may report empty/generic/incorrect MIME. Normalize by extension;
  * storage still enforces its existing server-side MIME, size and access restrictions. */
@@ -53,6 +70,8 @@ export async function uploadAudio(path: string, f: File, mime: string, onProgres
     x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress((e.loaded / e.total) * 100); };
     x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(`Upload failed (${x.status}): ${x.responseText}`)));
     x.onerror = () => reject(new Error("Network error during upload"));
+    x.timeout = 180000;
+    x.ontimeout = () => reject(new Error("Upload timed out. Your file is still here."));
     x.send(f);
   });
 }

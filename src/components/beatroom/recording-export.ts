@@ -53,14 +53,15 @@ export async function deliverRecording(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 /** Real MP3 encoding (lamejs in a worker, loaded only when needed). */
-export function encodeMp3(audio: AudioBuffer, signal?: AbortSignal): Promise<Blob> {
+export function encodeMp3(audio: AudioBuffer, signal?: AbortSignal, onProgress?: (progress: number) => void): Promise<Blob> {
   const worker = new Worker(new URL("./recording-export.worker.ts", import.meta.url), { type: "module" });
   return new Promise<Blob>((resolve, reject) => {
     const finish = () => { worker.terminate(); signal?.removeEventListener("abort", abort); };
     const abort = () => { finish(); reject(new DOMException("Cancelled", "AbortError")); };
     signal?.addEventListener("abort", abort, { once: true });
     worker.onerror = () => { finish(); reject(new Error("encode")); };
-    worker.onmessage = (event: MessageEvent<{ bytes?: ArrayBuffer[]; error?: string }>) => {
+    worker.onmessage = (event: MessageEvent<{ bytes?: ArrayBuffer[]; error?: string; progress?: number }>) => {
+      if (event.data.progress !== undefined) { onProgress?.(event.data.progress); return; }
       finish();
       if (!event.data.bytes?.length) reject(new Error("encode"));
       else resolve(new Blob(event.data.bytes, { type: "audio/mpeg" }));

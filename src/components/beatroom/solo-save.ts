@@ -2,7 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { REC_BUCKET, uploadRecording } from "./recorder";
 import { renderSoloVideo } from "./solo-video";
 import { encodeMp3 } from "./recording-export";
-import { clampEdit, defaultEdit, exportKey, modeEdit, renderSoloMix, reviewGains, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { bufferRms, clampEdit, defaultEdit, exportKey, modeEdit, renderSoloMix, reviewGains, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { RenderJobs } from "./solo-render-jobs";
 import { reviewPreroll, type SoloTake } from "./solo-take";
 import { BEATS } from "./data";
 import type { SoloAudioEngine } from "./solo-audio";
@@ -20,53 +21,73 @@ export type SoloFile = { key: string; blob: Blob; duration: number; mime: string
  * Frozen copy of everything one save needs. Late edits, renames or callbacks can never
  * change an in-flight save: the snapshot is taken when the operation starts.
  */
-export type SaveSnapshot = { takeId: string; name: string; edit: SoloEdit; key: string; headphones: boolean; preroll: number; video: boolean };
+export type SaveSnapshot = { takeId: string; name: string; edit: SoloEdit; key: string; headphones: boolean; preroll: number; video: boolean; audioBlob: Blob | null; videoBlob: Blob | null; beat: SoloTake["beat"] };
+const sourceIds = new WeakMap<Blob, number>();
+let sourceId = 0;
+function blobVersion(blob: Blob | null | undefined) {
+  if (!blob) return 0;
+  let id = sourceIds.get(blob);
+  if (id === undefined) { id = ++sourceId; sourceIds.set(blob, id); }
+  return id;
+}
 export function snapshotTake(take: SoloTake): SaveSnapshot {
   const headphones = take.headphones !== false;
   const edit = modeEdit(clampEdit(take.edit ? { ...take.edit } : defaultEdit(take.musicalDuration, headphones), take.musicalDuration), headphones);
   const preroll = reviewPreroll(take).value;
-  return { takeId: take.id, name: (take.name ?? "").trim(), edit, key: exportKey(take.id, take.beat.id, edit, headphones, preroll), headphones, preroll, video: !!take.video };
+  const key = [exportKey(take.id, take.beat.id, edit, headphones, preroll), take.beat.audioPath, blobVersion(take.audio?.blob), blobVersion(take.video?.blob), "mp3-192-video-avc-aac-or-vp8-opus-v1"].join(":");
+  return Object.freeze({ takeId: take.id, name: (take.name ?? "").trim(), edit: Object.freeze(edit), key, headphones, preroll, video: !!take.video, audioBlob: take.audio?.blob ?? null, videoBlob: take.video?.blob ?? null, beat: Object.freeze({ ...take.beat }) });
 }
 
 /** One cached render + one authorized upload per take version; a name-only change reuses both. */
-const fileCache = new Map<string, SoloFile>();
+const renders = new RenderJobs<SoloFile>();
 const uploadCache = new Map<string, string>();
 const takePrefix = (takeId: string) => `mix-v2:${takeId}:`;
 /** Drops cached renders/uploads for one take (or the whole session) so memory stays flat. */
 export function clearSaveCache(takeId?: string) {
-  for (const map of [fileCache, uploadCache] as const) {
+  renders.clear(takeId ? takePrefix(takeId) : undefined);
+  for (const map of [uploadCache]) {
     if (!takeId) { map.clear(); continue; }
-    for (const k of [...map.keys()]) if (k.startsWith(takePrefix(takeId))) map.delete(k);
+    for (const k of [...map.keys()]) if (k.includes(`:${takePrefix(takeId)}`)) map.delete(k);
   }
 }
 
 /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save, Save all and Post. */
-export async function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: SaveSnapshot, onPhase?: (p: SavePhase) => void): Promise<SoloFile> {
-  const cached = fileCache.get(snap.key);
-  if (cached) return cached;
-  const beat = BEATS.find((b) => b.id === take.beat.id);
-  if (!beat) throw new Error("render:The beat for this take is unavailable.");
-  if (!take.audio?.blob.size) throw new Error("render:The take isn't loaded yet.");
-  let src = engine.reviewSources(take.id);
-  if (!src) { await engine.prepareReview(take.id, take.audio.blob, beat); src = engine.reviewSources(take.id); }
-  if (!src) throw new Error("render:The take isn't loaded yet.");
+export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: SaveSnapshot, onPhase?: (p: SavePhase, progress?: number | undefined) => void): Promise<SoloFile> {
+ return renders.run(takePrefix(snap.takeId), snap.key, async () => {
+  const timings: Record<string, number> = {};
+  let at = performance.now();
   onPhase?.("preparing-audio");
+  const beat = BEATS.find((b) => b.id === snap.beat.id);
+  if (!beat) throw new Error("render:The beat for this take is unavailable.");
+  if (!snap.audioBlob?.size) throw new Error("render:The take isn't loaded yet.");
+  let src = engine.reviewSources(take.id);
+  if (!src) { await engine.prepareReview(snap.takeId, snap.audioBlob, { ...beat, audioPath: snap.beat.audioPath }); src = engine.reviewSources(snap.takeId); }
+  if (!src) throw new Error("render:The take isn't loaded yet.");
+  timings['decodeMs'] = performance.now() - at; at = performance.now();
   const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snap.edit, preroll: snap.preroll, headphones: snap.headphones });
-  const audioBlob = await encodeMp3(mixed);
+  timings['renderMs'] = performance.now() - at; at = performance.now();
   const g = reviewGains(snap.edit, snap.headphones);
-  const check = await verifyEncoded(audioBlob, { duration: snap.edit.trimEnd - snap.edit.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
-  let blob: Blob = audioBlob, mime = audioBlob.type || "audio/mpeg";
+  let blob: Blob, mime: string, duration = mixed.duration;
   if (snap.video) {
     // A video take is saved only as a real video file; never silently downgraded to audio.
-    if (!take.video?.blob.size) throw new Error("video:The recorded video is unavailable.");
+    if (!snap.videoBlob?.size) throw new Error("video:The recorded video is unavailable.");
+    if ((g.voice > 0 || g.beat > 0) && bufferRms(mixed) < 1e-4) throw new Error("video:The final mix is silent.");
     onPhase?.("preparing-video");
-    blob = await renderSoloVideo(take.video.blob, mixed, snap.edit, snap.preroll);
-    mime = blob.type || mime;
+    // The video encoder consumes the AudioBuffer directly: no unused MP3 encode/decode.
+    blob = await renderSoloVideo(snap.videoBlob, mixed, snap.edit, snap.preroll, (p) => onPhase?.("preparing-video", p));
+    mime = blob.type;
+    timings['videoMs'] = performance.now() - at;
+  } else {
+    blob = await encodeMp3(mixed, undefined, (p) => onPhase?.("preparing-audio", p));
+    timings['encodeMs'] = performance.now() - at; at = performance.now();
+    const check = await verifyEncoded(blob, { duration: snap.edit.trimEnd - snap.edit.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
+    timings['verifyMs'] = performance.now() - at;
+    duration = check.duration; mime = "audio/mpeg";
   }
-  const file = { key: snap.key, blob, duration: check.duration, mime };
-  clearSaveCache(take.id); // older versions of this take are dropped before caching the new one
-  fileCache.set(snap.key, file);
-  return file;
+  onPhase?.(snap.video ? "preparing-video" : "preparing-audio");
+  console.debug("[solo-export] prepared", { ...timings, duration, bytes: blob.size, mime });
+  return { key: snap.key, blob, duration, mime };
+ });
 }
 
 type AddSession = (s: { id: string; title: string; participants: string[]; beat: string; secs: number; date: string; visibility: "public" | "private"; audioPath: string | null }, audio: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
@@ -77,22 +98,27 @@ export async function persistSoloFile(deps: { uid: string; addSession: AddSessio
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("auth:not signed in");
   onPhase?.("uploading");
-  let path = uploadCache.get(file.key) ?? null;
+  const uploadAt = performance.now();
+  const uploadKey = `${deps.uid}:${file.key}`;
+  let path = uploadCache.get(uploadKey) ?? null;
   if (!path) {
     // Reopened, unchanged media already has an authorized upload. Renaming only updates metadata.
     path = take.saved?.key === file.key ? take.saved.path : await uploadRecording(deps.uid, `${take.id}-${versionTag(file.key)}`, file.blob, file.mime);
-    uploadCache.set(file.key, path);
+    uploadCache.set(uploadKey, path);
   }
+  const uploadMs = performance.now() - uploadAt;
   onPhase?.("finalizing");
+  const recordAt = performance.now();
   const ok = await deps.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(file.duration)), date: "Just now", visibility, audioPath: path }, { path, mime: file.mime, participantIds: [deps.uid] });
   if (!ok) throw new Error("record:save failed");
+  console.debug("[solo-export] persisted", { uploadAndVerifyMs: uploadMs, recordMs: performance.now() - recordAt, bytes: file.blob.size });
   const previous = take.saved?.path;
   if (previous && previous !== path && previous.startsWith(`${deps.uid}/`)) void supabase.storage.from(REC_BUCKET).remove([previous]);
   return { key: file.key, path };
 }
 
 /** One take through the real path: prepare → upload → library row, with per-phase timings. */
-export async function saveSoloTake(deps: { engine: SoloAudioEngine; uid: string; addSession: AddSession }, take: SoloTake, snap: SaveSnapshot, visibility: "public" | "private", onPhase?: (p: SavePhase) => void): Promise<{ key: string; path: string }> {
+export async function saveSoloTake(deps: { engine: SoloAudioEngine; uid: string; addSession: AddSession }, take: SoloTake, snap: SaveSnapshot, visibility: "public" | "private", onPhase?: (p: SavePhase, progress?: number | undefined) => void): Promise<{ key: string; path: string }> {
   const t0 = performance.now();
   const file = await prepareSoloFile(deps.engine, take, snap, onPhase);
   const t1 = performance.now();
@@ -111,7 +137,7 @@ export function isAuthError(e: unknown) {
 
 export type SaveQueueItem = { take: SoloTake; snap: SaveSnapshot };
 export type SaveQueueEvent =
-  | { type: "phase"; takeId: string; phase: SavePhase }
+  | { type: "phase"; takeId: string; phase: SavePhase; progress?: number | undefined }
   | { type: "saved"; takeId: string; key: string; path: string }
   | { type: "failed"; takeId: string; message: string; detail: string };
 export type SaveQueueResult = { saved: string[]; failed: { id: string; message: string }[]; aborted: boolean };
@@ -122,13 +148,13 @@ export type SaveQueueResult = { saved: string[]; failed: { id: string; message: 
  */
 export async function runSaveQueue(
   items: SaveQueueItem[],
-  saveOne: (item: SaveQueueItem, onPhase: (p: SavePhase) => void) => Promise<{ key: string; path: string }>,
+  saveOne: (item: SaveQueueItem, onPhase: (p: SavePhase, progress?: number | undefined) => void) => Promise<{ key: string; path: string }>,
   onEvent: (e: SaveQueueEvent) => void,
 ): Promise<SaveQueueResult> {
   const saved: string[] = [], failed: { id: string; message: string }[] = [];
   for (const item of items) {
     try {
-      const out = await saveOne(item, (phase) => onEvent({ type: "phase", takeId: item.take.id, phase }));
+      const out = await saveOne(item, (phase, progress) => onEvent({ type: "phase", takeId: item.take.id, phase, progress }));
       saved.push(item.take.id);
       onEvent({ type: "saved", takeId: item.take.id, ...out });
     } catch (e) {
