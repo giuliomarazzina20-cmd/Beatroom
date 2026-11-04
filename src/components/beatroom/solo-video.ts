@@ -7,7 +7,7 @@ export function videoTrim(edit: SoloEdit, preroll: number) {
 /** Compose edited camera footage with the exact offline Review mix, not the raw microphone. */
 export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: SoloEdit, preroll: number, onProgress?: (progress: number) => void) {
   const loadedAt = performance.now();
-  const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, Mp4OutputFormat, WebMOutputFormat, AudioBufferSource, Conversion, canEncodeVideo, canEncodeAudio } = await import("mediabunny");
+  const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, Mp4OutputFormat, WebMOutputFormat, AudioBufferSource, AudioSampleSink, VideoSampleSink, Conversion, canEncodeVideo, canEncodeAudio } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   console.debug("[solo-export] video dependencies", { ms: performance.now() - loadedAt });
   const target = new BufferTarget();
@@ -28,7 +28,15 @@ export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: Solo
     const result = new Blob([target.buffer], { type: mp4 ? "video/mp4" : "video/webm" });
     const check = new Input({ source: new BlobSource(result), formats: ALL_FORMATS });
     try {
-      if (!await check.getPrimaryVideoTrack() || !await check.getPrimaryAudioTrack() || Math.abs(await check.computeDuration() - mixed.duration) > .15) throw new Error("The video export is incomplete. Try again.");
+      const videoTrack = await check.getPrimaryVideoTrack(), audioTrack = await check.getPrimaryAudioTrack();
+      if (!videoTrack || !audioTrack || (await check.getAudioTracks()).length !== 1 || Math.abs(await check.computeDuration() - mixed.duration) > .15) throw new Error("The video export is incomplete. Try again.");
+      // Decode head and tail from the actual encoded media, not just container metadata.
+      const videos = new VideoSampleSink(videoTrack), audios = new AudioSampleSink(audioTrack);
+      for (const time of [Math.min(.1, mixed.duration / 2), Math.max(0, mixed.duration - .1)]) {
+        const frame = await videos.getSample(time), sample = await audios.getSample(time);
+        try { if (!frame || !sample) throw new Error("The video export cannot be played completely."); }
+        finally { frame?.close(); sample?.close(); }
+      }
     } finally { check.dispose(); }
     return result;
   } catch (error) { await output.cancel().catch(() => {}); throw error; }
