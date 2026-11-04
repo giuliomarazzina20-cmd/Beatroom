@@ -421,26 +421,66 @@ export function SoloReviewScreen() {
   </section>;
 }
 
-/** One summary for one or many independent recordings; no bulk save is simulated. */
+/** Session summary: per-take Review plus a real Save / Save all queue over the selected takes. */
 export function SoloSessionScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
   const { engine, takes, selectedTakes, patchTake, removeTake, openReview, error, setError, setRetakeId } = useSoloRecord();
   const [finished, setFinished] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [discardId, setDiscardId] = useState<string | null>(null);
+  const [leftover, setLeftover] = useState(0);
+  const [nameIssue, setNameIssue] = useState(false);
+  const [run, setRun] = useState<null | { total: number; done: number; current: string; phase: SavePhase }>(null);
+  const running = !!run;
   const unsaved = takes.filter((t) => !t.saved);
   const valid = takes.filter(validSoloTake);
+  const failedCount = takes.filter((t) => t.saveState === "failed").length;
   const exit = () => { engine.discardReview(); engine.stopPlayback(); s.goTab("home"); };
-  const askExit = () => { if (unsaved.length) setConfirmExit(true); else exit(); };
-  const open = (id: string) => { engine.stopReview(); setError(null); openReview(id); s.push({ k: "solo-review" }); };
-  const discard = () => { if (!discardId) return; engine.discardReview(); removeTake(discardId); setDiscardId(null); if (takes.length === 1) exit(); };
+  const askExit = () => { if (running) return; if (unsaved.length) setConfirmExit(true); else exit(); };
+  const open = (id: string) => { if (running) return; engine.stopReview(); setError(null); openReview(id); s.push({ k: "solo-review" }); };
+  const discard = () => { if (!discardId || running) return; engine.discardReview(); clearSaveCache(discardId); removeTake(discardId); setDiscardId(null); if (takes.length === 1) exit(); };
+  /** Save and Save all share the Review path: frozen snapshots, one take at a time, private visibility. */
+  const startSave = async (retryFailed = false) => {
+    if (running) return;
+    const pool = retryFailed ? takes.filter((t) => t.saveState === "failed" && validSoloTake(t)) : selectedTakes.map((x) => x.take);
+    if (!pool.length) return;
+    const items = pool.map((take) => ({ take, snap: snapshotTake(take) }));
+    if (items.some((i) => freestyleNameError(i.snap.name))) { setNameIssue(true); return; }
+    setNameIssue(false); setError(null);
+    const uid = s.uid;
+    if (!uid) { setError("Your session expired. Sign in again and retry — your takes are still here."); return; }
+    items.forEach((i) => patchTake(i.take.id, { saveState: "pending", saveError: null }));
+    const nameOf = (id: string) => items.find((i) => i.take.id === id)?.snap.name ?? "";
+    setRun({ total: items.length, done: 0, current: items[0]?.snap.name ?? "", phase: "preparing-audio" });
+    const result = await runSaveQueue(items, (item, onPhase) => saveSoloTake({ engine, uid, addSession: s.addSession }, item.take, item.snap, "private", onPhase), (ev) => {
+      if (ev.type === "phase") { patchTake(ev.takeId, { saveState: "saving" }); setRun((r) => (r ? { ...r, current: nameOf(ev.takeId), phase: ev.phase } : r)); }
+      if (ev.type === "saved") {
+        patchTake(ev.takeId, { saveState: "saved", saveError: null, saved: { path: ev.path, visibility: "private", key: ev.key, title: nameOf(ev.takeId) } });
+        setRun((r) => (r ? { ...r, done: r.done + 1 } : r));
+      }
+      if (ev.type === "failed") { patchTake(ev.takeId, { saveState: "failed", saveError: ev.message }); setRun((r) => (r ? { ...r, done: r.done + 1 } : r)); }
+    });
+    setRun(null);
+    if (result.aborted) {
+      // Global auth failure: takes never attempted go back to pending instead of fake failures.
+      items.forEach((i) => { if (!result.saved.includes(i.take.id) && !result.failed.some((f) => f.id === i.take.id)) patchTake(i.take.id, { saveState: null }); });
+      setError("Your session expired. Sign in again and retry — your takes are still here.");
+      return;
+    }
+    if (result.failed.length) { setError(`${result.failed.length} of ${items.length} couldn't be saved. Retry failed to try again — saved ones stay saved.`); return; }
+    s.toast(items.length > 1 ? `Saved ${items.length} freestyles to your library` : "Saved to your library");
+    // Deselected, unsaved takes are never lost in the automatic return: ask first.
+    const remaining = takes.filter((t) => !t.saved && validSoloTake(t) && !items.some((i) => i.take.id === t.id));
+    if (remaining.length) setLeftover(remaining.length); else exit();
+  };
   // A body-level keyboard-safe portal cannot inherit the stack wrapper's hidden class.
   if (!active) return null;
   return <Screen keyboardSafe title="Review session" onBack={askExit}>
     <div data-solo-session className="mx-auto flex min-h-full w-full max-w-xl flex-col px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-8">
       <p className="mt-2 text-sm text-muted-foreground">{takes.length} {takes.length === 1 ? "freestyle" : "freestyles"} · {selectedTakes.length} selected</p>
       {error && <p role="alert" className="mt-4 text-sm text-primary">{error}</p>}
-      {valid.length > 1 && <Button variant="ghost" className="mt-3 h-11 self-start px-0" onClick={() => valid.forEach((t) => patchTake(t.id, { selected: true }))}><Check className="h-4 w-4" />Select all</Button>}
+      {nameIssue && <p role="alert" className="mt-3 text-sm text-primary">Fix the highlighted names before saving.</p>}
+      {valid.length > 1 && <Button variant="ghost" className="mt-3 h-11 self-start px-0" disabled={running} onClick={() => valid.forEach((t) => patchTake(t.id, { selected: true }))}><Check className="h-4 w-4" />Select all</Button>}
       <ul className="mt-4 space-y-3">
         {takes.map((t) => {
           const ready = validSoloTake(t);
@@ -448,26 +488,45 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
           const duration = t.edit ? t.edit.trimEnd - t.edit.trimStart : t.musicalDuration;
           return <li key={t.id} data-take-id={t.id} className="min-w-0 rounded-lg border border-border bg-surface p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <label className="flex min-h-11 items-center gap-3 text-sm"><Checkbox aria-label={`Select ${t.name}`} checked={ready && !!t.selected} disabled={!ready} onCheckedChange={(v) => patchTake(t.id, { selected: v === true })} />{t.video ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{t.video ? "Video" : "Audio"} · {durationLabel(duration)}</label>
-              {t.saved && <Chip>{t.saved.visibility === "public" ? "Posted" : "Saved"}</Chip>}
+              <label className="flex min-h-11 items-center gap-3 text-sm"><Checkbox aria-label={`Select ${t.name}`} checked={ready && !!t.selected} disabled={!ready || running} onCheckedChange={(v) => patchTake(t.id, { selected: v === true })} />{t.video ? <Video className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{t.video ? "Video" : "Audio"} · {durationLabel(duration)}</label>
+              <span className="flex shrink-0 items-center gap-1.5">
+                {t.saveState === "pending" && <Chip>Pending</Chip>}
+                {t.saveState === "saving" && <Chip>Saving…</Chip>}
+                {t.saveState === "failed" && <Chip>Failed</Chip>}
+                {t.saved && <Chip>{t.saved.visibility === "public" ? "Posted" : "Saved"}</Chip>}
+              </span>
             </div>
-            <SoloNameField take={t} prefix="session-name" />
+            <SoloNameField take={t} disabled={running} prefix="session-name" />
             <p className="mt-3 break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">{t.beat.title}{producer && <span className="block text-xs">@{producer.replace(/^@+/, "")}</span>}</p>
             {!ready && <p role="alert" className="mt-2 text-xs text-primary">{t.error ?? "Recording unavailable"}</p>}
+            {t.saveState === "failed" && t.saveError && <p role="alert" className="mt-2 text-xs text-primary">{t.saveError}</p>}
             <div className="mt-3 flex items-center justify-between gap-2">
-              <Button variant="outline" className="h-11" disabled={!ready} onClick={() => open(t.id)}><Play className="h-4 w-4" />Review</Button>
-              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Discard ${t.name}`} title="Discard freestyle" onClick={() => setDiscardId(t.id)}><Trash2 className="h-4 w-4" /></Button>
+              <Button variant="outline" className="h-11" disabled={!ready || running} onClick={() => open(t.id)}><Play className="h-4 w-4" />Review</Button>
+              <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Discard ${t.name}`} title="Discard freestyle" disabled={running} onClick={() => setDiscardId(t.id)}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </li>;
         })}
       </ul>
       {!takes.length && <p className="py-10 text-center text-sm text-muted-foreground">No recordings yet.</p>}
       <footer className="sticky bottom-0 -mx-5 mt-6 grid grid-cols-2 gap-3 bg-background px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:-mx-8 md:px-8">
-        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" onClick={() => { engine.discardReview(); setError(null); setRetakeId(null); s.pop(); }}><Circle className="h-3 w-3 shrink-0" fill="currentColor" />Record another</Button>
-        <Button className="h-14 whitespace-normal rounded-full" onClick={() => finished ? askExit() : setFinished(true)}>{finished ? "Back to Home" : "Finish session"}</Button>
-        <Button variant="ghost" className="col-span-2 h-11" onClick={askExit}><Trash2 className="h-4 w-4" />Discard session</Button>
+        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => { engine.discardReview(); setError(null); setRetakeId(null); s.pop(); }}><Circle className="h-3 w-3 shrink-0" fill="currentColor" />Record another</Button>
+        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => finished ? askExit() : setFinished(true)}>{finished ? "Back to Home" : "Finish session"}</Button>
+        <Button className="col-span-2 h-14 rounded-full" disabled={running || !selectedTakes.length} onClick={() => void startSave()}>
+          {running ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : selectedTakes.length > 1 ? `Save all (${selectedTakes.length})` : "Save"}
+        </Button>
+        {failedCount > 0 && !running && <Button variant="outline" className="col-span-2 h-12 rounded-full" onClick={() => void startSave(true)}><RotateCcw className="h-4 w-4" />Retry failed ({failedCount})</Button>}
+        <Button variant="ghost" className="col-span-2 h-11" disabled={running} onClick={askExit}><Trash2 className="h-4 w-4" />Discard session</Button>
       </footer>
     </div>
+    {run && <div role="status" aria-live="polite" className="fixed inset-0 z-40 grid place-items-center bg-background/80 p-6">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5">
+        <p className="font-display text-lg font-bold tabular-nums">{run.done} of {run.total} saved</p>
+        <p className="mt-1 truncate text-sm text-muted-foreground">{run.current}</p>
+        <p className="mt-4 text-sm font-semibold">{phaseLabel(run.phase)}</p>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full w-1/3 animate-indeterminate rounded-full bg-primary" /></div>
+      </div>
+    </div>}
+    {leftover > 0 && <Modal onClose={() => setLeftover(0)}><div role="dialog" aria-modal="true" aria-label="Keep unselected freestyles?"><h2 className="font-display text-xl font-bold">Keep {leftover} unselected {leftover === 1 ? "freestyle" : "freestyles"}?</h2><p className="mt-2 text-sm text-muted-foreground">They aren't saved yet. Keep them in this session or discard them before going Home.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setLeftover(0)}>Keep them</Button><Button className="h-12" onClick={() => { takes.filter((t) => !t.saved).forEach((t) => { clearSaveCache(t.id); removeTake(t.id); }); setLeftover(0); exit(); }}>Discard</Button></div></div></Modal>}
     {discardId && <Modal onClose={() => setDiscardId(null)}><div role="dialog" aria-modal="true" aria-label="Discard this freestyle?"><h2 className="font-display text-xl font-bold">Discard this freestyle?</h2><p className="mt-2 text-sm text-muted-foreground">Only this session recording will be removed. Saved files and published posts stay in your library.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setDiscardId(null)}>Cancel</Button><Button className="h-12" onClick={discard}>Discard</Button></div></div></Modal>}
     {confirmExit && <Modal onClose={() => setConfirmExit(false)}><div role="dialog" aria-modal="true" aria-label="Discard session?"><h2 className="font-display text-xl font-bold">Discard {unsaved.length} unsaved {unsaved.length === 1 ? "freestyle" : "freestyles"}?</h2><p className="mt-2 text-sm text-muted-foreground">This discards the unsaved recordings in this session. Saved files and published posts stay in your library.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirmExit(false)}>Cancel</Button><Button className="h-12" onClick={exit}>Discard</Button></div></div></Modal>}
   </Screen>;
