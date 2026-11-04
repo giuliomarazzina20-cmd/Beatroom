@@ -1,7 +1,7 @@
 import { WatchScreen } from "./screens-watch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, AudioLines, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
-import { audioUrl, uploadAudio, AUDIO_BUCKET } from "./audio";
+import { audioUrl, uploadAudio, AUDIO_BUCKET, beatUploadReceipt, forgetBeatUpload, verifyBeatUpload } from "./audio";
 import { baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
 import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mode } from "./store";
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
@@ -388,15 +388,33 @@ export default function BeatRoomApp() {
     publishBeat: async (d, onStage) => {
       if (!uid) return null;
       onStage("preparing");
-      const id = crypto.randomUUID();
-      const path = `${uid}/${id}/${crypto.randomUUID()}.${d.ext}`;
-      try { await uploadAudio(path, d.file, d.mime, (p) => onStage("uploading", p)); }
-      catch (e) { console.error("[publish] upload", e); toast(String(e).includes("413") ? "This file is too large." : "Upload failed. Check your connection and try again."); return null; }
+      const receipt = beatUploadReceipt(uid, d.file, d.ext);
+      const { id, path } = receipt;
+      const uploadAt = performance.now();
+      try {
+        if (receipt.uploaded && !await verifyBeatUpload(path, d.file.size)) throw new Error("The uploaded beat has the wrong size.");
+        if (!receipt.uploaded) {
+          try { await uploadAudio(path, d.file, d.mime, (p) => onStage("uploading", p)); }
+          catch (e) { if (!await verifyBeatUpload(path, d.file.size).catch(() => false)) throw e; }
+          receipt.uploaded = true;
+          if (!await verifyBeatUpload(path, d.file.size)) throw new Error("The uploaded beat has the wrong size.");
+        }
+      } catch (e) { console.error("[publish] upload", e); toast(String(e).includes("413") ? "This file is too large." : "Upload or verification failed. Your file is still here."); return null; }
+      const uploadMs = performance.now() - uploadAt;
       onStage("processing");
-      const { error } = await supabase.from("beats").insert({ id, producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, duration_secs: d.durationSecs, file_name: d.file.name, audio_path: path, audio_mime_type: d.mime, file_size: d.file.size, source_type: "uploaded" });
-      if (error) { console.error("[publish] insert", error); await supabase.storage.from(AUDIO_BUCKET).remove([path]); toast("Couldn't publish the beat. Try again."); return null; }
+      const recordAt = performance.now();
+      const { data: existing, error: readError } = await supabase.from("beats").select("id").eq("id", id).eq("producer_id", uid).maybeSingle();
+      if (readError) { toast("Couldn't verify publication. Retry — your upload is retained."); return null; }
+      if (!existing) {
+        const { error } = await supabase.from("beats").insert({ id, producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, duration_secs: d.durationSecs, file_name: d.file.name, audio_path: path, audio_mime_type: d.mime, file_size: d.file.size, source_type: "uploaded" });
+        if (error) {
+          const { data: committed } = await supabase.from("beats").select("id").eq("id", id).eq("producer_id", uid).maybeSingle();
+          if (!committed) { console.error("[publish] insert", error); toast("Couldn't publish the beat. Retry — your upload is retained."); return null; }
+        }
+      }
+      console.debug("[publish] timings", { uploadAndVerifyMs: uploadMs, recordMs: performance.now() - recordAt, duration: d.durationSecs, bytes: d.file.size });
       if (!(await audioUrl(path))) toast("Published, but the audio can't be played yet.");
-      await refreshSocial(uid); return "db:" + id;
+      await refreshSocial(uid); forgetBeatUpload(uid, d.file); return "db:" + id;
     },
     updateBeat: async (id, d) => {
       const { error } = await supabase.from("beats").update({ title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description }).eq("id", id.slice(3));

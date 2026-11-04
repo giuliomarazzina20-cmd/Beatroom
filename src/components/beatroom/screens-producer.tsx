@@ -181,7 +181,9 @@ export function PublishScreen() {
     if (!v.ok) { setFileErr(v.error); return; }
     setFileErr(null); setPublishErr(null); setFile(x); setFileInfo(v); setSecs(null);
     if (!f.title) setF((o) => ({ ...o, title: x.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 60).toUpperCase() }));
+    const durationAt = performance.now();
     const duration = await detectDuration(x);
+    console.debug("[publish] metadata", { ms: performance.now() - durationAt, duration, bytes: x.size });
     if (version === selection.current) setSecs(duration);
   };
   const errs = formErrors(f);
@@ -216,7 +218,8 @@ export function PublishScreen() {
     );
   }
 
-  const stageLabel = stage?.k === "preparing" ? "Preparing…" : stage?.k === "uploading" ? `Uploading… ${Math.round(stage.p ?? 0)}%` : stage?.k === "processing" ? "Processing…" : null;
+  const measuredUpload = stage?.k === "uploading" && stage.p !== undefined;
+  const stageLabel = stage?.k === "preparing" ? "Preparing…" : stage?.k === "uploading" ? `Uploading…${measuredUpload ? ` ${Math.round(stage.p ?? 0)}% of upload` : ""}` : stage?.k === "processing" ? "Finalizing…" : null;
   return (
     <Screen onBack={busy ? () => s.toast("Wait for the upload to finish") : s.pop} title="Publish beat" sub="Your beat becomes playable for every freestyler on Beat Room.">
       <div className="mx-auto grid max-w-5xl gap-8 px-5 pb-40 pt-6 lg:grid-cols-[340px_minmax(0,1fr)]">
@@ -229,7 +232,7 @@ export function PublishScreen() {
             {file && fileInfo ? <>
               <p className="max-w-full break-all font-semibold" title={file.name}>{file.name}</p>
               <p className="text-xs text-muted-foreground">{fileInfo.ext.toUpperCase()} · {fmtBytes(file.size)} · {secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "Reading duration…"}</p>
-              {stage ? <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-primary transition-all" style={{ width: `${stage.k === "uploading" ? stage.p ?? 0 : stage.k === "processing" ? 100 : 3}%` }} /></div>
+              {stage ? <div role="progressbar" aria-label={stageLabel ?? "Publishing"} aria-valuenow={measuredUpload ? stage.p : undefined} className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"><div className={measuredUpload ? "h-full bg-primary" : "h-full w-1/3 animate-indeterminate bg-primary"} style={measuredUpload ? { width: `${stage.p}%` } : undefined} /></div>
                 : null}
             </> : null}
             <Button disabled={busy} onClick={() => fileRef.current?.click()} className="h-12 w-full rounded-full"><Upload />{file ? "Sostituisci file" : "Seleziona file"}</Button>
