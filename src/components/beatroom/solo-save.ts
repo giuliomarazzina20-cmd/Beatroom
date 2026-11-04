@@ -52,7 +52,7 @@ export function clearSaveCache(takeId?: string) {
 }
 
 /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save, Save all and Post. */
-export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: SaveSnapshot, onPhase?: (p: SavePhase, progress?: number) => void): Promise<SoloFile> {
+export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: SaveSnapshot, onPhase?: (p: SavePhase, progress?: number | undefined) => void): Promise<SoloFile> {
  return renders.run(takePrefix(snap.takeId), snap.key, async () => {
   const timings: Record<string, number> = {};
   let at = performance.now();
@@ -63,9 +63,9 @@ export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: S
   let src = engine.reviewSources(take.id);
   if (!src) { await engine.prepareReview(snap.takeId, snap.audioBlob, { ...beat, audioPath: snap.beat.audioPath }); src = engine.reviewSources(snap.takeId); }
   if (!src) throw new Error("render:The take isn't loaded yet.");
-  timings.decodeMs = performance.now() - at; at = performance.now();
+  timings['decodeMs'] = performance.now() - at; at = performance.now();
   const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snap.edit, preroll: snap.preroll, headphones: snap.headphones });
-  timings.renderMs = performance.now() - at; at = performance.now();
+  timings['renderMs'] = performance.now() - at; at = performance.now();
   const g = reviewGains(snap.edit, snap.headphones);
   let blob: Blob, mime: string, duration = mixed.duration;
   if (snap.video) {
@@ -76,12 +76,12 @@ export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: S
     // The video encoder consumes the AudioBuffer directly: no unused MP3 encode/decode.
     blob = await renderSoloVideo(snap.videoBlob, mixed, snap.edit, snap.preroll, (p) => onPhase?.("preparing-video", p));
     mime = blob.type;
-    timings.videoMs = performance.now() - at;
+    timings['videoMs'] = performance.now() - at;
   } else {
     blob = await encodeMp3(mixed, undefined, (p) => onPhase?.("preparing-audio", p));
-    timings.encodeMs = performance.now() - at; at = performance.now();
+    timings['encodeMs'] = performance.now() - at; at = performance.now();
     const check = await verifyEncoded(blob, { duration: snap.edit.trimEnd - snap.edit.trimStart, silent: g.voice === 0 && g.beat === 0 }, (d) => engine.decode(d));
-    timings.verifyMs = performance.now() - at;
+    timings['verifyMs'] = performance.now() - at;
     duration = check.duration; mime = "audio/mpeg";
   }
   onPhase?.(snap.video ? "preparing-video" : "preparing-audio");
@@ -118,7 +118,7 @@ export async function persistSoloFile(deps: { uid: string; addSession: AddSessio
 }
 
 /** One take through the real path: prepare → upload → library row, with per-phase timings. */
-export async function saveSoloTake(deps: { engine: SoloAudioEngine; uid: string; addSession: AddSession }, take: SoloTake, snap: SaveSnapshot, visibility: "public" | "private", onPhase?: (p: SavePhase, progress?: number) => void): Promise<{ key: string; path: string }> {
+export async function saveSoloTake(deps: { engine: SoloAudioEngine; uid: string; addSession: AddSession }, take: SoloTake, snap: SaveSnapshot, visibility: "public" | "private", onPhase?: (p: SavePhase, progress?: number | undefined) => void): Promise<{ key: string; path: string }> {
   const t0 = performance.now();
   const file = await prepareSoloFile(deps.engine, take, snap, onPhase);
   const t1 = performance.now();
@@ -137,7 +137,7 @@ export function isAuthError(e: unknown) {
 
 export type SaveQueueItem = { take: SoloTake; snap: SaveSnapshot };
 export type SaveQueueEvent =
-  | { type: "phase"; takeId: string; phase: SavePhase; progress?: number }
+  | { type: "phase"; takeId: string; phase: SavePhase; progress?: number | undefined }
   | { type: "saved"; takeId: string; key: string; path: string }
   | { type: "failed"; takeId: string; message: string; detail: string };
 export type SaveQueueResult = { saved: string[]; failed: { id: string; message: string }[]; aborted: boolean };
@@ -148,7 +148,7 @@ export type SaveQueueResult = { saved: string[]; failed: { id: string; message: 
  */
 export async function runSaveQueue(
   items: SaveQueueItem[],
-  saveOne: (item: SaveQueueItem, onPhase: (p: SavePhase, progress?: number) => void) => Promise<{ key: string; path: string }>,
+  saveOne: (item: SaveQueueItem, onPhase: (p: SavePhase, progress?: number | undefined) => void) => Promise<{ key: string; path: string }>,
   onEvent: (e: SaveQueueEvent) => void,
 ): Promise<SaveQueueResult> {
   const saved: string[] = [], failed: { id: string; message: string }[] = [];

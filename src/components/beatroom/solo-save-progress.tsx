@@ -1,7 +1,7 @@
 import { phaseLabel, type SavePhase } from "./solo-save";
 
 /** Percent belongs only to the reported encoding phase, never to the whole save. */
-export function SoloSaveProgress({ phase, progress }: { phase: SavePhase; progress?: number }) {
+export function SoloSaveProgress({ phase, progress }: { phase: SavePhase; progress?: number | undefined }) {
   const measured = progress !== undefined && Number.isFinite(progress);
   const percent = Math.max(0, Math.min(100, Math.floor((progress ?? 0) * 100)));
   return <div role="status" aria-live="polite">

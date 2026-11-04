@@ -433,7 +433,7 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
   const [discardId, setDiscardId] = useState<string | null>(null);
   const [leftover, setLeftover] = useState(0);
   const [nameIssue, setNameIssue] = useState(false);
-  const [run, setRun] = useState<null | { total: number; done: number; current: string; phase: SavePhase; progress?: number }>(null);
+  const [run, setRun] = useState<null | { total: number; done: number; current: string; phase: SavePhase; progress?: number | undefined }>(null);
   const saveLock = useRef(false);
   const running = !!run;
   const unsaved = takes.filter((t) => !t.saved);
