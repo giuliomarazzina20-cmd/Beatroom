@@ -17,6 +17,7 @@ export function SessionEnd({ sum }: { sum: Summary }) {
   const [users, setUsers] = useState<Record<string, number>>({});
   const [beats, setBeats] = useState<Record<string, number>>({});
   const [postOpen, setPostOpen] = useState(false);
+  const [postedIds, setPostedIds] = useState<string[]>([]);
   const [phase, setPhase] = useState<SavePhase | null>(null);
   const [discard, setDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,7 +83,8 @@ export function SessionEnd({ sum }: { sum: Summary }) {
           sum.recordings.update(draft.id, { status: "saved", error: undefined });
         } catch (e) { sum.recordings.update(draft.id, { status: "ready", error: uploadErrorMessage(e) }); throw e; }
       });
-      s.toast(visibility === "public" ? "Freestyles posted" : "Recordings saved privately"); home();
+      s.toast(visibility === "public" ? "Freestyles posted" : "Recordings saved privately");
+      if (visibility === "public") { setPostedIds([...selected]); setPostOpen(false); } else home();
     } catch (e) { setError(e instanceof Error && (e.message.includes("prepared") || e.message.includes("generated")) ? e.message : uploadErrorMessage(e)); }
     finally { lock.current = false; setBusy(false); setPhase(null); }
   };
@@ -109,6 +111,8 @@ export function SessionEnd({ sum }: { sum: Summary }) {
       {error && <p role="alert" className="text-center text-sm text-primary">{error}</p>}
       {!drafts.length ? <Button onClick={home} className="h-12 w-full rounded-full bg-surface text-foreground hover:bg-surface-2">Back Home</Button> : <div className="flex gap-2"><Button variant="secondary" disabled={busy} onClick={() => setDiscard(true)} className="h-12 flex-1 rounded-full">Don't Save</Button><Button disabled={busy || !selected.size} onClick={() => void save()} className="h-12 flex-1 rounded-full">{busy ? <><LoaderCircle className="h-4 w-4 animate-spin" />Saving…</> : error ? "Try again" : "Save"}</Button></div>}
       {drafts.length > 0 && <Button variant="outline" disabled={busy || !selected.size} onClick={() => setPostOpen(true)} className="h-12 w-full rounded-full"><Globe className="h-4 w-4" />Post</Button>}
+      {postedIds.map((id) => { const post = s.mySessions.find((x) => x.id === id); return post ? <Button key={id} variant="outline" className="h-12 w-full rounded-full" onClick={() => s.push({ k: "session", s: post })}><Play className="h-4 w-4" />View post · {post.title}</Button> : null; })}
+      {postedIds.length > 0 && <Button variant="secondary" className="h-12 w-full rounded-full" onClick={() => drafts.some((d) => d.status !== "saved") ? setDiscard(true) : home()}>Back to Home</Button>}
     </div>
     {discard && <Modal onClose={() => setDiscard(false)}><h2 className="font-display text-xl font-bold">Are you sure you want to discard your recordings?</h2>{drafts.some((d) => d.status === "saved") && <p className="mt-2 text-sm text-muted-foreground">Recordings already saved will remain in your profile.</p>}<div className="mt-5 flex gap-2"><Button variant="secondary" onClick={() => setDiscard(false)} className="h-auto flex-1 rounded-full py-3">Cancel</Button><Button onClick={home} className="h-auto flex-1 whitespace-normal rounded-full py-3">Yes, Don’t Save</Button></div></Modal>}
     {postOpen && <Modal onClose={() => !busy && setPostOpen(false)}><div role="dialog" aria-label="Post freestyles"><h2 className="font-display text-xl font-bold">Post freestyles</h2><p className="mt-2 text-sm text-muted-foreground">{selected.size} selected freestyles will be public on your profile. Each recording stays separate.</p>{busy && phase && <div className="mt-4"><SoloSaveProgress phase={phase} /></div>}{error && <p role="alert" className="mt-3 text-sm text-primary">{error}</p>}<div className="mt-5 grid grid-cols-2 gap-3"><Button variant="secondary" disabled={busy} onClick={() => setPostOpen(false)}>Cancel</Button><Button disabled={busy} onClick={() => void save("public")}>{busy ? "Posting…" : "Post"}</Button></div></div></Modal>}
