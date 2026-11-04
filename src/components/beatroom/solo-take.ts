@@ -40,6 +40,10 @@ export type SoloTake = {
   beatPeaks: number[] | null;
   /** Completed library save for this take; null while it lives only in the session. */
   saved?: { path: string; visibility: "public" | "private"; key?: string; title?: string } | null;
+  /** Real per-take outcome of a Save/Save all run; null while never attempted. */
+  saveState?: "pending" | "saving" | "saved" | "failed" | null;
+  /** User-facing save failure message; technical detail stays in the console log. */
+  saveError?: string | null;
 };
 
 /**
