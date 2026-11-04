@@ -1,3 +1,9 @@
+# Prompt 16 — export and upload optimization
+- [ ] Shared immutable media identity, in-flight reuse, separate measured stages and real encoding/video progress.
+- [ ] Avoid redundant MP3 encoding for video; preserve real codec/trim/audio validation.
+- [ ] Producer verified-upload retry and truthful finalization phase.
+- [ ] Regression tests, comparable 48-second media benchmark, authenticated Save/Post/readback and device limits.
+
 # Prompt 12 — audio modes and voice timing
 ## Prompt 14 — Review session
 - [x] Existing keyboard-safe Review session: per-ID names, selection, real trim duration, individual and whole-session confirmed local-only discard.

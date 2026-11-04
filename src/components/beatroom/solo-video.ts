@@ -5,14 +5,19 @@ export function videoTrim(edit: SoloEdit, preroll: number) {
 }
 
 /** Compose edited camera footage with the exact offline Review mix, not the raw microphone. */
-export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: SoloEdit, preroll: number) {
+export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: SoloEdit, preroll: number, onProgress?: (progress: number) => void) {
+  const loadedAt = performance.now();
   const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, Mp4OutputFormat, WebMOutputFormat, AudioBufferSource, Conversion, canEncodeVideo, canEncodeAudio } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  console.debug("[solo-export] video dependencies", { ms: performance.now() - loadedAt });
   const target = new BufferTarget();
   const mp4 = await canEncodeVideo("avc") && await canEncodeAudio("aac");
+  if (!mp4 && (!await canEncodeVideo("vp8") || !await canEncodeAudio("opus"))) { input.dispose(); throw new Error("This browser cannot encode the video. Your take is still here."); }
   const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
   try {
     const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: mp4 ? "avc" : "vp8", bitrate: 2_000_000 }, trim: videoTrim(edit, preroll), copy: false });
+    // Conversion progress measures processed timestamps, not upload or the final operation.
+    conversion.onProgress = (progress) => onProgress?.(progress);
     if (!conversion.utilizedTracks.some((t) => t.type === "video")) throw new Error("Video export is unavailable on this browser. Your take is still here.");
     const audio = new AudioBufferSource({ codec: mp4 ? "aac" : "opus", bitrate: 160_000 });
     output.addAudioTrack(audio);
