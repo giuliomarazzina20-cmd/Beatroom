@@ -301,35 +301,30 @@ export function SoloReviewScreen() {
   };
   const run = async (kind: "saving" | "posting" | "publishing", job: () => Promise<void>) => {
     if (opLock.current || load !== "ready" || nameError) return;
-    opLock.current = true; setOp(kind); setOpError(null); setOpDetail(null); stop();
+    opLock.current = true; setOp(kind); setOpError(null); setOpDetail(null); setPhase(null); stop();
     try {
       // Fail fast offline: nothing is rendered, uploaded or counted.
       if (kind !== "posting" && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
       await job();
     }
-    catch (e) { console.error("[solo] save/post", e); if (mounted.current) { setOpError(kind === "posting" ? "Couldn't prepare your post. Try again." : SAVE_ERROR); setOpDetail(describe(e)); } }
-    finally { opLock.current = false; if (mounted.current) setOp("idle"); }
+    catch (e) { console.error("[solo] save/post", e); if (mounted.current) { setOpError(kind === "posting" ? "Couldn't prepare your post. Try again." : take?.video ? SAVE_VIDEO_ERROR : SAVE_ERROR); setOpDetail(describe(e)); } }
+    finally { opLock.current = false; if (mounted.current) { setOp("idle"); setPhase(null); } }
   };
   const onSave = () => void run("saving", async () => {
     if (!take) throw new Error("render:No take.");
-    const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
-    const f = await prepareFile(snap, k);
+    const f = await prepareFile(snapshot());
     // Save never widens visibility: a new take stays private; an already posted take stays posted.
     await persist(f, take.saved?.visibility === "public" ? "public" : "private", take.name ?? "");
     s.toast(take.saved?.visibility === "public" ? "Post updated" : "Saved to your library");
   });
   const onPost = () => void run("posting", async () => {
-    if (!take) throw new Error("render:No take.");
-    const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
-    await prepareFile(snap, k);
+    await prepareFile(snapshot());
     if (mounted.current) setPostOpen(true);
   });
   const confirmPost = () => {
     const title = take?.name ?? "";
     void run("publishing", async () => {
-      if (!take) throw new Error("render:No take.");
-      const snap = modeEdit(editRef.current, hp), k = exportKey(take.id, take.beat.id, snap, hp, meta.current.preroll);
-      const f = await prepareFile(snap, k);
+      const f = await prepareFile(snapshot());
       await persist(f, "public", title);
       if (mounted.current) setPostOpen(false);
       s.toast("Posted to your profile");
