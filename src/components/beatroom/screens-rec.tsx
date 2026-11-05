@@ -45,6 +45,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   const [source, setSource] = useState<"saved" | "explore">("saved");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false), [micBusy, setMicBusy] = useState(false);
+  const [cameraBlocked, setCameraBlocked] = useState(false);
   const starting = useRef(false), testing = useRef(false);
   const pickerRef = useRef(picker); pickerRef.current = picker;
   const previewJob = useRef(0);
@@ -70,7 +71,14 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     try {
       // Resume before any asynchronous fetch or permission prompt (Safari user activation).
       previewJob.current++; engine.stopPlayback(); engine.stopClicks();
-      await engine.resume(); await engine.enableMic(snapshot.headphones); await engine.loadBeat(beat); await engine.enableCamera(snapshot.mode === "video");
+      await engine.resume(); await engine.enableMic(snapshot.headphones); await engine.loadBeat(beat);
+      try { await engine.enableCamera(snapshot.mode === "video"); setCameraBlocked(false); }
+      catch (e) {
+        if (snapshot.mode === "video" && e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "PermissionDeniedError")) {
+          setCameraBlocked(true); throw new Error("Camera access is off. Allow camera access in your browser or phone settings, or record audio only.");
+        }
+        throw e;
+      }
       if (!mounted.current || !activeRef.current) return;
       await engine.resume();
       if (!mounted.current || !activeRef.current) return;
@@ -113,6 +121,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
 
     </section>
     {(error || (lifecycle === "suspended" && engine.mic)) && <div role="alert" className="mt-4 rounded-xl border border-primary/40 bg-primary/10 p-3"><p className="text-sm">{error ?? "Audio is paused. Tap Try again to resume."}</p><Button variant="ghost" disabled={micBusy || busy} className="mt-1 h-11 px-0 text-primary" onClick={() => void testMic()}>Try again</Button></div>}
+    {cameraBlocked && <Button variant="outline" disabled={busy} className="mt-3 h-12 w-full" onClick={() => { update({ mode: "audio" }); setCameraBlocked(false); setError(null); }}>Record audio only</Button>}
     <Button disabled={busy || micBusy || !beat || !validTempo(beat.bpm)} onClick={() => void start()} className="mt-7 h-14 w-full rounded-full font-display text-base font-bold">{busy ? <><Loader2 className="animate-spin" /> Preparing…</> : <><Circle className="h-3 w-3" fill="currentColor" /> Start recording</>}</Button>
     <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">{settings.countIn ? "Recording starts after a one-bar count-in" : "Recording starts on the next downbeat"}</p>
     {picker && active && <Sheet title="Choose a beat" onClose={() => { engine.stopPlayback(); setPicker(false); }}><div role="dialog" aria-label="Choose a beat"><div className="mb-3 grid grid-cols-2 rounded-full bg-surface-2 p-1">{(["saved", "explore"] as const).map((v) => <Button key={v} variant="ghost" className={`h-11 rounded-full capitalize ${source === v ? "bg-foreground text-background hover:bg-foreground" : "text-muted-foreground"}`} onClick={() => setSource(v)}>{v}</Button>)}</div><label className="mb-3 flex items-center gap-2 rounded-xl bg-surface-2 px-3"><Search className="h-4 w-4 text-muted-foreground" /><input aria-label="Search beats" placeholder="Search beats, producers, genres" value={query} onChange={(e) => setQuery(e.target.value)} className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label><div className="space-y-2">{list.map((b) => <div key={b.id}><BeatRow b={b} pill selected={beat?.id === b.id} noProducerLink onSelect={() => selectBeat(b)} onPreview={() => void preview(b)} /><Button variant="ghost" className="h-11 w-full whitespace-normal text-xs text-primary" onClick={() => selectBeat(b)}>Select {b.title.toUpperCase()}</Button></div>)}{!list.length && <p className="py-6 text-center text-sm text-muted-foreground">{source === "saved" ? "No saved beats. Try Explore." : "No beats found."}</p>}</div></div></Sheet>}
