@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { RenderJobs } from "./solo-render-jobs";
 describe("shared render jobs", () => {
+  it("clearing during a render prevents old same-key work from entering the new session cache", async () => {
+    const jobs = new RenderJobs<number>(); let settle: ((n: number) => void) | undefined;
+    const old = jobs.run("t:", "t:1", () => new Promise<number>((resolve) => { settle = resolve; }));
+    await Promise.resolve(); jobs.clear("t:");
+    expect(await jobs.run("t:", "t:1", async () => 2)).toBe(2);
+    settle?.(1); expect(await old).toBe(1);
+    expect(await jobs.run("t:", "t:1", async () => 3)).toBe(2);
+  });
   it("shares simultaneous renders and reuses the same final file", async () => {
     const jobs = new RenderJobs<object>(); const file = {}; const work = vi.fn(async () => file);
     const [a, b] = await Promise.all([jobs.run("take:", "take:1", work), jobs.run("take:", "take:1", work)]);

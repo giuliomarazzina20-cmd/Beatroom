@@ -10,7 +10,7 @@ export class RenderJobs<T> {
     const job = this.jobs.get(key);
     if (job) return job;
     const pending = Promise.resolve().then(work).then((result) => {
-      if (this.latest.get(owner) === key) {
+      if (this.jobs.get(key) === pending && this.latest.get(owner) === key) {
         for (const cached of this.values.keys()) if (cached.startsWith(owner)) this.values.delete(cached);
         this.values.set(key, result);
       }

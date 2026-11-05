@@ -6,6 +6,11 @@ const session: SoloTimeline = { startAt: 10, bpm: 120, bars: 8, duration: 16, en
 const base = { session, beat: { id: "db:1", title: "T", audioPath: "p/b/x.mp3" }, words: [], gains: { mic: 1, voiceMonitor: 0, beatMonitor: 1 } };
 
 describe("Solo take capture", () => {
+  it("a decodable count-in-only recording is not a valid performance", () => {
+    const take = buildSoloTake({ ...base, capture: { blob: new Blob(["audio"]), fileDuration: 1, stoppedAt: 9 }, error: null });
+    expect(take.status).toBe("failed"); expect(take.musicalDuration).toBe(0);
+    expect(take.audio?.decodable).toBe(false);
+  });
   it("picks only a recorder-supported type", () => {
     expect(pickVoiceMime((m) => m === "audio/webm")).toBe("audio/webm");
     expect(pickVoiceMime(() => false)).toBe("");
