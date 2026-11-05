@@ -1,3 +1,9 @@
+# Prompt 18 — integrated Record QA
+- [ ] Audit and correct capture/Stop/interruption recovery before dependent playback tests.
+- [ ] Verify multiple takes, editing, controlled-sample timing and audio/video exports.
+- [ ] Verify persistent private Save, queue retry, confirmed Post/cross-account playback and Producer upload with QA-only media.
+- [ ] Repeat regression tests and document environment, measurements, remaining physical-device blockers.
+
 # Prompt 17 — published freestyle visibility
 - [x] Home and author Posts share persistent authenticated, public-only paginated reads and stable-ID deduplication; author/avatar, participant metadata, actual media type and duration retained. Existing separate take rows remain separate; there is no grouped session-post model.
 - [x] Save/Save all stay private for new takes; preserve existing public visibility. Call recap now separates private Save from confirmed Post. Writes read/reconcile before retry and after uncertain responses, invalidate post queries only after matching persisted readback; storage read policy now matches owner/public row access and rejects foreign author paths. No existing content visibility changed.
