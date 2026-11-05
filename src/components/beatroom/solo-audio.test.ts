@@ -1,5 +1,57 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeBeatPeaks, durationLabel, micConstraints, recordingDuration, signalLevel, SOLO_DEFAULTS, SoloAudioEngine, readSoloSettings, timingAdjustment } from "./solo-audio";
+
+describe("solo interruption recovery", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  function setup() {
+    const instances: Recorder[] = [];
+    class Recorder {
+      static isTypeSupported() { return true; }
+      state = "inactive"; mimeType = "audio/webm";
+      onstart?: () => void; onstop?: () => void; onerror?: () => void;
+      ondataavailable?: (event: { data: Blob }) => void;
+      constructor() { instances.push(this); }
+      start() { this.state = "recording"; }
+      stop() { this.state = "inactive"; queueMicrotask(() => { this.ondataavailable?.({ data: new Blob(["last samples"], { type: this.mimeType }) }); this.onstop?.(); }); }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    const engine = new SoloAudioEngine();
+    const context = { currentTime: 10, state: "running", decodeAudioData: vi.fn(async () => ({ duration: 2 })) };
+    engine.context = context as unknown as AudioContext;
+    engine.mic = { active: true } as MediaStream; engine.micGain = {} as GainNode;
+    engine.voiceBus = { stream: {} } as MediaStreamAudioDestinationNode;
+    engine.buffer = { duration: 126.084, sampleRate: 4, numberOfChannels: 1, length: 505, getChannelData: () => new Float32Array(505) } as unknown as AudioBuffer;
+    vi.spyOn(engine, "playAt").mockImplementation(() => {});
+    const stopBeat = vi.spyOn(engine, "stopPlayback");
+    engine.beginTake(90, { ...SOLO_DEFAULTS, countIn: false }, true);
+    instances[0]?.onstart?.();
+    return { engine, context, recorder: instances[0], stopBeat };
+  }
+  it("unsolicited recorder stop finalizes real final chunks once at the interruption time", async () => {
+    const { engine, context, recorder } = setup();
+    let completion: Promise<import("./solo-audio").SoloCaptureResult> | undefined;
+    const notify = vi.fn(() => { completion = engine.finishCapture(); }); engine.onInterruption = notify;
+    context.currentTime = 12; recorder?.stop();
+    await Promise.resolve(); const result = await completion;
+    expect(notify).toHaveBeenCalledOnce(); expect(result?.stoppedAt).toBe(12);
+    expect(await result?.blob.text()).toBe("last samples"); expect(result?.fileDuration).toBe(2);
+    expect(engine.capturing).toBe(false); expect(engine.session).toBeNull();
+  });
+  it("suspension stops capture immediately and preserves frozen clock time even if UI handling is delayed", async () => {
+    const { engine, context, recorder, stopBeat } = setup(); const notify = vi.fn(); engine.onInterruption = notify;
+    context.currentTime = 11; context.state = "suspended";
+    engine.interruptCapture("Audio interrupted"); engine.interruptCapture("Repeated event");
+    expect(recorder?.state).toBe("inactive"); expect(stopBeat).toHaveBeenCalled(); expect(notify).toHaveBeenCalledOnce();
+    context.currentTime = 20; const result = await engine.finishCapture();
+    expect(result.stoppedAt).toBe(11); expect(result.blob.size).toBeGreaterThan(0);
+  });
+  it("intentional finish and rollback never notify an interruption", async () => {
+    const { engine } = setup(); const notify = vi.fn(); engine.onInterruption = notify;
+    await engine.finishCapture(); expect(notify).not.toHaveBeenCalled();
+    engine.beginTake(90, { ...SOLO_DEFAULTS, countIn: false }, true);
+    engine.stopTake(); await Promise.resolve(); expect(notify).not.toHaveBeenCalled(); expect(engine.capturing).toBe(false);
+  });
+});
 
 describe("Solo Ready rules", () => {
   it("defaults to audio, full beat, count-in and prompts, no headphone assumption", () => {
