@@ -87,6 +87,8 @@ export class SoloAudioEngine {
   bufferId: string | null = null;
   onState: (state: SoloLifecycle) => void = () => {};
   onDisconnect: () => void = () => {};
+  /** Actual browser interruptions finalize the recoverable part; never resume a drifting capture. */
+  onInterruption: (message: string) => void = () => {};
   private micSource: MediaStreamAudioSourceNode | null = null;
   private source: AudioBufferSourceNode | null = null;
   private clicks: OscillatorNode[] = [];
@@ -96,7 +98,7 @@ export class SoloAudioEngine {
   /** Headphone-mode vocal polish between mic gain and capture: rumble filter + gentle leveling. */
   private vocalChain: AudioNode[] = [];
   session: SoloTimeline | null = null;
-  private capture: { recorder: MediaRecorder; mime: string; startedAt: number | null; done: Promise<Blob>; video: boolean } | null = null;
+  private capture: { recorder: MediaRecorder; mime: string; startedAt: number | null; stoppedAt: number | null; interrupted: boolean; done: Promise<Blob>; video: boolean } | null = null;
 
   /** Must be called synchronously in a click handler before fetching/permissions. */
   async resume() {
@@ -110,7 +112,10 @@ export class SoloAudioEngine {
       this.beatAnalyser = this.analyser(c);
       this.beatMonitorGain = c.createGain(); this.beatMonitorGain.gain.value = 1;
       this.beatGain.connect(this.beatAnalyser); this.beatAnalyser.connect(this.beatMonitorGain); this.beatMonitorGain.connect(c.destination);
-      c.onstatechange = () => this.onState(c.state === "running" ? "running" : c.state === "closed" ? "closed" : "suspended");
+      c.onstatechange = () => {
+        this.onState(c.state === "running" ? "running" : c.state === "closed" ? "closed" : "suspended");
+        if (c.state !== "running") this.interruptCapture("Audio was interrupted. The recoverable part was finalized; record another take to continue.");
+      };
     }
     const context = this.context;
     await bounded(context.resume(), "Audio is paused. Tap Try again to resume.", 5000);
@@ -147,7 +152,10 @@ export class SoloAudioEngine {
         tap.connect(this.micAnalyser);
         tap.connect(this.monitorGain); this.monitorGain.connect(c.destination);
         if (this.voiceBus) tap.connect(this.voiceBus);
-        stream.getTracks().forEach((t) => { t.onended = () => { this.clearMic(); this.onDisconnect(); }; });
+        stream.getTracks().forEach((t) => {
+          t.onmute = () => this.interruptCapture("Microphone input was interrupted. Check your microphone before recording another take.");
+          t.onended = () => { this.interruptCapture("Your microphone disconnected. The recoverable part was finalized."); this.clearMic(); this.onDisconnect(); };
+        });
       } catch (e) { expired = true; throw e; }
       finally { this.micJob = null; }
     })();
@@ -162,10 +170,16 @@ export class SoloAudioEngine {
       if (expired || gen !== this.generation) { stream.getTracks().forEach((t) => t.stop()); throw new Error("Camera request cancelled."); }
       return stream;
     });
-    try { this.camera = await bounded(request, "Allow camera access, then try again."); }
+    try {
+      this.camera = await bounded(request, "Allow camera access, then try again.");
+      this.camera.getVideoTracks().forEach((t) => {
+        t.onmute = () => this.interruptCapture("Camera input was interrupted. The recoverable part was finalized.");
+        t.onended = () => this.interruptCapture("Your camera disconnected. Check it before recording another take.");
+      });
+    }
     catch (e) { expired = true; throw e; }
   }
-  releaseCamera() { this.camera?.getTracks().forEach((t) => t.stop()); this.camera = null; }
+  releaseCamera() { this.camera?.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.stop(); }); this.camera = null; }
   async loadBeat(beat: Beat) {
     const c = this.context; if (!c) throw new Error("Audio is not ready.");
     if (!beat.audioPath) throw new Error("This beat has no playable audio. Choose another beat.");
@@ -238,11 +252,19 @@ export class SoloAudioEngine {
     try { recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 128000, ...(video ? { videoBitsPerSecond: 2_000_000 } : {}) }); }
     catch { throw new Error("Recording couldn't start on this device. Try again."); }
     const chunks: Blob[] = [];
-    const cap = { recorder, video, mime: recorder.mimeType || mime, startedAt: null as number | null, done: null as unknown as Promise<Blob> };
+    const cap = { recorder, video, mime: recorder.mimeType || mime, startedAt: null as number | null, stoppedAt: null as number | null, interrupted: false, done: null as unknown as Promise<Blob> };
     cap.done = new Promise<Blob>((resolve, reject) => {
       recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
-      recorder.onstop = () => resolve(new Blob(chunks, { type: cap.mime || chunks[0]?.type || "" }));
-      recorder.onerror = () => reject(new Error("Recording failed. Try again."));
+      recorder.onstop = () => {
+        resolve(new Blob(chunks, { type: cap.mime || chunks[0]?.type || "" }));
+        if (this.capture === cap) this.interruptCapture("Recording stopped unexpectedly. The recoverable part was finalized.");
+      };
+      recorder.onerror = () => {
+        // MediaRecorder emits final data and stop after an error. Let decoding decide
+        // whether those real chunks are usable rather than discarding them immediately.
+        if (this.capture === cap) this.interruptCapture("Recording was interrupted. Check the recovered take before saving.");
+        else if (!chunks.length && recorder.state !== "inactive") reject(new Error("Recording failed. Try again."));
+      };
     });
     cap.done.catch(() => {});
     // Event time is an estimate of the first sample, never treated as exact.
@@ -254,10 +276,19 @@ export class SoloAudioEngine {
     const cap = this.capture; this.capture = null;
     if (cap && cap.recorder.state !== "inactive") { try { cap.recorder.stop(); } catch { /* already stopped */ } }
   }
+  interruptCapture(message: string) {
+    const cap = this.capture;
+    if (!cap || cap.interrupted) return;
+    cap.interrupted = true; cap.stoppedAt = this.now;
+    this.stopPlayback(); this.stopClicks();
+    // Stop immediately even if the UI is backgrounded and React has not run yet.
+    if (cap.recorder.state !== "inactive") { try { cap.recorder.stop(); } catch { /* stop already underway */ } }
+    this.onInterruption(message);
+  }
   /** Single finalization path: stops beat/clicks, waits for the last chunk, verifies decodable non-empty audio. */
   async finishCapture(): Promise<SoloCaptureResult> {
     const cap = this.capture; this.capture = null;
-    const stoppedAt = this.now;
+    const stoppedAt = cap?.stoppedAt ?? this.now;
     this.stopPlayback(); this.stopClicks(); this.session = null;
     if (!cap) throw new Error("No audio was captured for this take.");
     if (cap.recorder.state !== "inactive") cap.recorder.stop();
@@ -376,7 +407,7 @@ export class SoloAudioEngine {
   stopClicks() { this.clicks.forEach((o) => { try { o.stop(); } catch { /* already ended */ } }); this.clicks = []; }
   stopPlayback() { try { this.source?.stop(); } catch { /* already stopped */ } this.source?.disconnect(); this.source = null; }
   private clearMic() {
-    this.mic?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); this.mic = null; this.micHeadphones = null;
+    this.mic?.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.stop(); }); this.mic = null; this.micHeadphones = null;
     this.micSource?.disconnect(); this.micGain?.disconnect(); this.micAnalyser?.disconnect(); this.monitorGain?.disconnect();
     this.vocalChain.forEach((n) => n.disconnect()); this.vocalChain = [];
     this.micSource = null; this.micGain = null; this.micAnalyser = null; this.monitorGain = null;

@@ -47,7 +47,7 @@ export function SoloRecordingScreen() {
   const resetPeaks = () => { peaks.current = Array.from({ length: bars * 4 }, () => null); live.current = { index: -1, value: 0, at: 0 }; };
   if (peaks.current.length !== bars * 4) resetPeaks();
   // Manual Stop and automatic end share this one-shot path.
-  const finish = async () => {
+  const finish = async (interruption?: string) => {
     if (finished.current || starting.current || !beat || !engine.session) return;
     finished.current = true; setPreparing(true);
     const session = engine.session;
@@ -60,11 +60,17 @@ export function SoloRecordingScreen() {
     const take = buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } });
     // A failed retake never displaces the previous take; the session keeps what was already valid.
     addTake(take, retakeId);
+    if (interruption) setError(take.status === "ready" ? interruption : `${interruption} No playable performance was recovered. Your previous takes are still here.`);
     if (retakeId && take.status !== "ready") setError(failure ?? take.error ?? "Recording failed. Your previous take is still here.");
     setRetakeId(null);
     s.replace({ k: "solo-session" });
   };
   const finishRef = useRef(finish); finishRef.current = finish;
+  useEffect(() => {
+    const interrupted = (message: string) => { void finishRef.current(message); };
+    engine.onInterruption = interrupted;
+    return () => { if (engine.onInterruption === interrupted) engine.onInterruption = () => {}; };
+  }, [engine]);
   useEffect(() => {
     mounted.current = true;
     engine.setMix(mixRef.current, settings.headphones);
@@ -139,7 +145,6 @@ export function SoloRecordingScreen() {
       <div className="mt-4 flex justify-center"><span role="status" className="flex min-h-9 items-center gap-2 rounded-full bg-primary/15 px-4 py-2 text-xs font-bold text-primary tabular-nums"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{!position ? "Audio not started" : position.countingIn ? `COUNT-IN${position.beat >= 0 ? ` ${position.beat + 1} / 4` : ""}` : lifecycle !== "running" ? "Audio paused" : `REC ${elapsedLabel(position.elapsed)} / ${durationLabel(position.duration)}`}</span></div>
       {settings.words && <div className="mt-4 min-h-20 text-center"><p className="text-xs text-muted-foreground">Word prompt</p><p key={words[position?.wordGroup ?? 0]} className="mt-2 break-words [overflow-wrap:anywhere] font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position?.wordGroup ?? 0]}</p></div>}
       {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
-      {lifecycle === "suspended" && <Button variant="outline" className="mb-4 h-11" onClick={() => void engine.resume().catch((e: unknown) => setError(e instanceof Error ? e.message : "Audio couldn't resume."))}>Resume audio</Button>}
       {beat && <div className="mt-4"><MirroredWaveform height={100} combined={!settings.headphones} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
       <SoloInputMeter engine={engine} />
       {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}

@@ -10,7 +10,7 @@ export class RenderJobs<T> {
     const job = this.jobs.get(key);
     if (job) return job;
     const pending = Promise.resolve().then(work).then((result) => {
-      if (this.latest.get(owner) === key) {
+      if (this.jobs.get(key) === pending && this.latest.get(owner) === key) {
         for (const cached of this.values.keys()) if (cached.startsWith(owner)) this.values.delete(cached);
         this.values.set(key, result);
       }
@@ -20,8 +20,9 @@ export class RenderJobs<T> {
     return pending;
   }
   clear(owner?: string) {
-    if (!owner) { this.latest.clear(); this.values.clear(); return; }
+    if (!owner) { this.latest.clear(); this.values.clear(); this.jobs.clear(); return; }
     this.latest.delete(owner);
     for (const key of this.values.keys()) if (key.startsWith(owner)) this.values.delete(key);
+    for (const key of this.jobs.keys()) if (key.startsWith(owner)) this.jobs.delete(key);
   }
 }
