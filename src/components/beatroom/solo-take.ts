@@ -83,14 +83,15 @@ export function buildSoloTake(input: {
   const { session, capture, error } = input;
   const started = capture?.captureStartedAt ?? null;
   const stoppedAt = capture?.stoppedAt ?? session.startAt;
-  const ok = !error && !!capture?.blob?.size;
+  const duration = musicalDurationAt(session, stoppedAt);
+  const ok = !error && !!capture?.blob?.size && duration > 0;
   return {
     id: input.id ?? (globalThis.crypto?.randomUUID?.() ?? `take-${Date.now()}`),
     status: ok ? "ready" : "failed",
-    error: ok ? null : error ?? "No audio was captured.",
+    error: ok ? null : error ?? (duration === 0 ? "Recording stopped before the beat started. Record another take." : "No audio was captured."),
     audio: capture?.blob?.size ? { blob: capture.blob, mime: capture.mime ?? capture.blob.type, fileDuration: capture.fileDuration || null, decodable: ok } : null,
     video: capture?.video ?? null, beat: input.beat, bpm: session.bpm, bars: session.bars, words: input.words,
-    musicalDuration: musicalDurationAt(session, stoppedAt),
+    musicalDuration: duration,
     timing: {
       beatStartAt: session.startAt, countInAt: session.countInAt,
       captureStartedAt: started === null ? { value: null, kind: "unknown", method: "recorder start event not received" } : { value: started, kind: "estimated", method: "AudioContext time at MediaRecorder start event" },

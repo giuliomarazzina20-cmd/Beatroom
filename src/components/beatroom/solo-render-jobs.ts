@@ -20,8 +20,9 @@ export class RenderJobs<T> {
     return pending;
   }
   clear(owner?: string) {
-    if (!owner) { this.latest.clear(); this.values.clear(); return; }
+    if (!owner) { this.latest.clear(); this.values.clear(); this.jobs.clear(); return; }
     this.latest.delete(owner);
     for (const key of this.values.keys()) if (key.startsWith(owner)) this.values.delete(key);
+    for (const key of this.jobs.keys()) if (key.startsWith(owner)) this.jobs.delete(key);
   }
 }
