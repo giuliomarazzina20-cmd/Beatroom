@@ -60,7 +60,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   }, [settings.beatId, s.saved]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const closePicker = () => { previewJob.current++; engine.stopPlayback(); setPreviewId(null); setPicker(false); };
-  useEffect(() => { if (!active) { previewJob.current++; setPicker(false); setPreviewId(null); } }, [active]);
+  useEffect(() => { if (!active) { previewJob.current++; setPicker(false); setPreviewId(null); setSettingsOpen(false); } }, [active]);
   const testMic = async (headphones = settings.headphones) => {
     if (testing.current) return; testing.current = true; setMicBusy(true); setError(null);
     try { await engine.resume(); await engine.enableMic(headphones); }
