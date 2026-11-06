@@ -691,8 +691,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     const i = ps.indexOf(p);
     const cameraOff = i === 0 ? !video : cfg.bot ? true : rtc.peers[p]?.cam === false;
     const microphoneOff = i === 0 ? muted : cfg.bot ? true : rtc.peers[p]?.mic === false;
-    return <div data-participant-status={p} className={`pointer-events-none absolute left-2 ${main ? "bottom-28" : "bottom-2"} flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full bg-background/50 px-2 py-1 text-[11px] font-semibold backdrop-blur`}>
-      <span className="min-w-0 truncate">{i === 0 ? "You" : p}</span>
+    return <div data-participant-status={p} className={`pointer-events-none absolute left-2 ${main ? "bottom-[calc(env(safe-area-inset-bottom)+7rem)]" : "bottom-2"} flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-full bg-background/50 px-2 py-1 text-[11px] font-semibold backdrop-blur`}>
+      <span className={`${i === 0 ? "shrink-0" : "min-w-0 truncate"}`}>{i === 0 ? "You" : p}</span>
       {(cameraOff || microphoneOff) && <span className="flex shrink-0 items-center gap-1.5">
         {cameraOff && <span className="h-4 w-4"><CallDeviceIcon device="camera" off indicator /></span>}
         {microphoneOff && <span className="h-4 w-4"><CallDeviceIcon device="microphone" off indicator /></span>}
