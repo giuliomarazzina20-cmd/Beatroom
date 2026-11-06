@@ -38,7 +38,7 @@ function MicMeter({ active }: { active: boolean }) {
 
 export function RecScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
-  const { engine, settings, update, lifecycle, error, setError, takes, retakeId, setRetakeId } = useSoloRecord();
+  const { engine, settings, update, lifecycle, error, setError, takes, resetSession } = useSoloRecord();
   const [picker, setPicker] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const unsavedTakes = takes.filter((t) => t.status === "ready" && !t.saved);
@@ -54,6 +54,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   const previewJob = useRef(0);
   const mounted = useRef(true), activeRef = useRef(active); activeRef.current = active;
   const beat = BEATS.find((b) => b.id === settings.beatId) ?? null;
+  const exit = () => { closePicker(); resetSession(); s.goTab("home"); };
   useEffect(() => {
     if (!settings.beatId) { const first = BEATS.find((b) => s.saved.has(b.id)); if (first) update({ beatId: first.id }); }
   }, [settings.beatId, s.saved]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,7 +104,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
   };
   const list = BEATS.filter((b) => (source === "explore" || s.saved.has(b.id)) && `${b.title} ${b.producer} ${b.genre}`.toLowerCase().includes(query.toLowerCase()));
   return <div data-solo-ready className="mx-auto max-w-xl px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] animate-fade-up md:px-8 lg:pt-4">
-    <header className="flex items-center justify-between py-2"><h1 className="font-display text-3xl font-bold tracking-normal">Record</h1><Button variant="secondary" size="icon" className="h-11 w-11 rounded-full bg-surface" aria-label="Close recording flow" onClick={() => { if (unsavedTakes.length) setConfirmExit(true); else s.goTab("home"); }}><X /></Button></header>
+    <header className="flex items-center justify-between py-2"><h1 className="font-display text-3xl font-bold tracking-normal">Record</h1><Button disabled={busy || micBusy} variant="secondary" size="icon" className="h-11 w-11 rounded-full bg-surface" aria-label="Close recording flow" onClick={() => { if (unsavedTakes.length) setConfirmExit(true); else exit(); }}><X /></Button></header>
     {continuing && <Button variant="secondary" disabled={busy || micBusy} onClick={() => s.push({ k: "solo-session" })} className="mt-3 h-auto min-h-12 w-full justify-between whitespace-normal text-left"><span>{takes.length} {takes.length === 1 ? "freestyle" : "freestyles"} in this session</span><span className="text-xs">Review session</span></Button>}
     {continuing && <Button variant="outline" disabled={busy || micBusy} className="mt-5 h-14 w-full" onClick={() => setPicker(true)}><Search className="h-5 w-5" />Choose next beat</Button>}
     <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface p-4">
@@ -135,7 +136,7 @@ export function RecScreen({ active = true }: { active?: boolean }) {
     <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">{settings.countIn ? "Recording starts after a one-bar count-in" : "Recording starts on the next downbeat"}</p>
     {picker && active && <Sheet title="Choose a beat" onClose={closePicker}><div role="dialog" aria-label="Choose a beat"><div className="mb-3 grid grid-cols-2 rounded-full bg-surface-2 p-1">{(["saved", "explore"] as const).map((v) => <Button key={v} variant="ghost" className={`h-11 rounded-full capitalize ${source === v ? "bg-foreground text-background hover:bg-foreground" : "text-muted-foreground"}`} onClick={() => setSource(v)}>{v}</Button>)}</div><label className="mb-3 flex items-center gap-2 rounded-xl bg-surface-2 px-3"><Search className="h-4 w-4 text-muted-foreground" /><input aria-label="Search beats" placeholder="Search beats, producers, genres" value={query} onChange={(e) => setQuery(e.target.value)} className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label><ul className="divide-y divide-border">{list.map((b) => <li key={b.id} data-beat-id={b.id} className="flex min-w-0 items-center gap-2 py-3"><Cover index={beatIdx(b)} title={b.title} src={b.cover ?? null} size={40} /><div className="min-w-0 flex-1"><p className="break-words [overflow-wrap:anywhere] text-sm font-semibold">{b.title}</p><p className="mt-1 break-words text-xs text-muted-foreground">@{b.producer.replace(/^@+/, "")} {validTempo(b.bpm) ? `· ${b.bpm} BPM` : ""}</p>{beat?.id === b.id && <span className="text-xs text-muted-foreground">Selected</span>}</div><Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={previewId === b.id ? "Stop preview" : "Play preview"} title={previewId === b.id ? "Stop preview" : "Play preview"} onClick={() => void preview(b)}>{previewId === b.id ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Button><Button variant="secondary" size="icon" className="h-11 w-11 shrink-0" aria-label="Select beat" aria-pressed={beat?.id === b.id} title={beat?.id === b.id ? "Selected" : "Select beat"} onClick={() => selectBeat(b)}>{beat?.id === b.id ? <Check className="h-5 w-5" /> : <PlusSelect />}</Button></li>)}{!list.length && <li className="py-6 text-center text-sm text-muted-foreground">{source === "saved" ? "No saved beats. Try Explore." : "No beats found."}</li>}</ul></div></Sheet>}
 
-    {confirmExit && <Modal onClose={() => setConfirmExit(false)}><div role="dialog" aria-modal="true" aria-label="Discard session?"><h2 className="font-display text-xl font-bold">Discard {unsavedTakes.length} unsaved {unsavedTakes.length === 1 ? "take" : "takes"}?</h2><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Takes you already saved stay in your library. This discards only the unsaved recordings in this session.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirmExit(false)}>Cancel</Button><Button className="h-12" onClick={() => s.goTab("home")}>Discard</Button></div></div></Modal>}
+    {confirmExit && <Modal onClose={() => setConfirmExit(false)}><div role="dialog" aria-modal="true" aria-label="Discard session?"><h2 className="font-display text-xl font-bold">Discard {unsavedTakes.length} unsaved {unsavedTakes.length === 1 ? "take" : "takes"}?</h2><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Takes you already saved stay in your library. This discards only the unsaved recordings in this session.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirmExit(false)}>Cancel</Button><Button className="h-12" onClick={exit}>Discard</Button></div></div></Modal>}
   </div>;
 }
 function PlusSelect() { return <Circle className="h-5 w-5" />; }

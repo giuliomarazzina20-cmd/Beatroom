@@ -166,7 +166,7 @@ export const SAVE_ERROR = SAVE_TAKE_ERROR;
 /** Review: synced playback, trim/timing/mix edits, then Save (private) or Post (public after confirmation). */
 export function SoloReviewScreen() {
   const s = useStore();
-  const { engine, take, takes, patchTake, removeTake, openReview, setRetakeId, update: updateSettings } = useSoloRecord();
+  const { engine, take, takes, patchTake, removeTake, openReview, setRetakeId, resetSession, update: updateSettings } = useSoloRecord();
   const beat = take ? BEATS.find((b) => b.id === take.beat.id) : undefined;
   const ready = take?.status === "ready" && !!take.audio;
   const length = take?.musicalDuration ?? 0;
@@ -339,7 +339,7 @@ export function SoloReviewScreen() {
   };
   // Back to session always keeps the take and its edits; discarding is a separate explicit action.
   const leave = () => { stop(); engine.discardReview(); origin.current = null; openReview(null); s.pop(); };
-  const leaveHome = () => { stop(); engine.discardReview(); origin.current = null; openReview(null); s.goTab("home"); };
+  const leaveHome = () => { stop(); engine.discardReview(); origin.current = null; resetSession(); s.goTab("home"); };
   const unsavedOthers = takes.filter((t) => t.id !== take?.id && t.status === "ready" && !t.saved);
   const askHome = () => { if (busy) return; unsavedOthers.length ? setConfirm("home") : leaveHome(); };
   /** Retake is scoped to this take: its beat and settings are snapshotted, the session keeps the rest. */
@@ -348,9 +348,9 @@ export function SoloReviewScreen() {
     updateSettings({ beatId: take.beat.id, headphones: take.headphones, mode: take.video ? "video" : "audio", countIn: take.timing.countInAt !== null, words: take.words.length > 0 });
     setRetakeId(take.id);
     stop(); engine.discardReview(); origin.current = null; openReview(null);
-    s.pop(); s.pop();
+    s.reset();
   };
-  const discard = () => { if (!take || busy) return; stop(); engine.discardReview(); clearSaveCache(take.id); removeTake(take.id); openReview(null); if (takes.length > 1) s.pop(); else s.goTab("home"); };
+  const discard = () => { if (!take || busy) return; stop(); engine.discardReview(); clearSaveCache(take.id); removeTake(take.id); openReview(null); if (takes.length > 1) s.pop(); else { resetSession(); s.goTab("home"); } };
   const status = savedCurrent ? (saved?.visibility === "public" ? "Posted to your profile" : "Saved to your library · private") : take?.saved ? "Session changes not saved · library version unchanged" : fileKey === key ? "File ready · not saved yet" : "Kept in this session only — not saved yet.";
   return <section data-solo-review className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
@@ -433,7 +433,7 @@ export function SoloReviewScreen() {
 /** Session summary: per-take Review plus a real Save / Save all queue over the selected takes. */
 export function SoloSessionScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
-  const { engine, takes, selectedTakes, patchTake, removeTake, openReview, error, setError, setRetakeId } = useSoloRecord();
+  const { engine, takes, selectedTakes, patchTake, removeTake, openReview, error, setError, setRetakeId, resetSession } = useSoloRecord();
   const [finished, setFinished] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [discardId, setDiscardId] = useState<string | null>(null);
@@ -445,7 +445,7 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
   const unsaved = takes.filter((t) => !t.saved);
   const valid = takes.filter(validSoloTake);
   const failedCount = takes.filter((t) => t.saveState === "failed").length;
-  const exit = () => { engine.discardReview(); engine.stopPlayback(); s.goTab("home"); };
+  const exit = () => { engine.discardReview(); engine.stopPlayback(); resetSession(); s.goTab("home"); };
   const askExit = () => { if (running) return; if (unsaved.length) setConfirmExit(true); else exit(); };
   const open = (id: string) => { if (running) return; engine.stopReview(); setError(null); openReview(id); s.push({ k: "solo-review" }); };
   const discard = () => { if (!discardId || running) return; engine.discardReview(); clearSaveCache(discardId); removeTake(discardId); setDiscardId(null); if (takes.length === 1) exit(); };
@@ -521,7 +521,7 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
       </ul>
       {!takes.length && <p className="py-10 text-center text-sm text-muted-foreground">No recordings yet.</p>}
       <footer className="sticky bottom-0 -mx-5 mt-6 grid grid-cols-2 gap-3 bg-background px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:-mx-8 md:px-8">
-        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => { engine.discardReview(); setError(null); setRetakeId(null); s.pop(); }}><Circle className="h-3 w-3 shrink-0" fill="currentColor" />Record another</Button>
+        <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => { if (saveLock.current) return; engine.discardReview(); setError(null); setRetakeId(null); s.reset(); }}><Circle className="h-3 w-3 shrink-0" fill="currentColor" />Record another</Button>
         <Button variant="secondary" className="h-14 whitespace-normal rounded-full" disabled={running} onClick={() => finished ? askExit() : setFinished(true)}>{finished ? "Back to Home" : "Finish session"}</Button>
         <Button className="col-span-2 h-14 rounded-full" disabled={running || !selectedTakes.length} onClick={() => void startSave()}>
           {running ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : selectedTakes.length > 1 ? `Save all (${selectedTakes.length})` : "Save"}
