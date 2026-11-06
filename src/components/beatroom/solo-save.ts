@@ -57,8 +57,7 @@ export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: S
   const timings: Record<string, number> = {};
   let at = performance.now();
   onPhase?.("preparing-audio");
-  const beat = BEATS.find((b) => b.id === snap.beat.id);
-  if (!beat) throw new Error("render:The beat for this take is unavailable.");
+  const beat = { ...(BEATS.find((b) => b.id === snap.beat.id) ?? { producer: "", genre: "", mood: "", duration: "" }), ...snap.beat, bpm: take.bpm };
   if (!snap.audioBlob?.size) throw new Error("render:The take isn't loaded yet.");
   let src = engine.reviewSources(take.id);
   if (!src) { await engine.prepareReview(snap.takeId, snap.audioBlob, { ...beat, audioPath: snap.beat.audioPath }); src = engine.reviewSources(snap.takeId); }

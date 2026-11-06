@@ -93,6 +93,9 @@ export class SoloAudioEngine {
   private source: AudioBufferSourceNode | null = null;
   private clicks: OscillatorNode[] = [];
   private generation = 0;
+  private beatJob = 0;
+  private reviewJob = 0;
+  private bufferPath: string | null = null;
   private micJob: Promise<void> | null = null;
   private micHeadphones: boolean | null = null;
   /** Headphone-mode vocal polish between mic gain and capture: rumble filter + gentle leveling. */
@@ -183,7 +186,8 @@ export class SoloAudioEngine {
   async loadBeat(beat: Beat) {
     const c = this.context; if (!c) throw new Error("Audio is not ready.");
     if (!beat.audioPath) throw new Error("This beat has no playable audio. Choose another beat.");
-    if (this.bufferId === beat.id && this.buffer) return this.buffer;
+    const job = ++this.beatJob;
+    if (this.bufferId === beat.id && this.bufferPath === beat.audioPath && this.buffer) return this.buffer;
     const gen = this.generation;
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 20000);
     try {
@@ -192,9 +196,9 @@ export class SoloAudioEngine {
       const response = await fetch(url, { signal: controller.signal });
       if (!response.ok) throw new Error("Couldn't download the beat. Try again.");
       const buffer = await bounded(c.decodeAudioData(await response.arrayBuffer()), "Beat decoding timed out. Choose another beat.", 20000);
-      if (gen !== this.generation) throw new Error("Recording flow closed.");
+      if (gen !== this.generation || job !== this.beatJob) throw new Error("Beat request cancelled.");
       if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) throw new Error("The full beat audio is invalid. Choose another beat.");
-      this.buffer = buffer; this.bufferId = beat.id; return buffer;
+      this.buffer = buffer; this.bufferId = beat.id; this.bufferPath = beat.audioPath; return buffer;
     } catch (e) {
       if (e instanceof DOMException && e.name === "EncodingError") throw new Error("This beat couldn't be decoded. Choose another beat.");
       if (e instanceof DOMException && e.name === "AbortError") throw new Error("Beat loading timed out. Try again.");
@@ -303,19 +307,20 @@ export class SoloAudioEngine {
     } catch { throw Object.assign(new Error("The recorded audio couldn't be decoded. Try again."), { result }); }
     return result;
   }
-  private review: { takeId: string; voice: AudioBuffer } | null = null;
+  private review: { takeId: string; voice: AudioBuffer; beat: AudioBuffer } | null = null;
   private reviewNodes: { sources: AudioBufferSourceNode[]; voice: { source: AudioBufferSourceNode; envelope: GainNode } | null; gain: GainNode; beatGain: GainNode; limiter: DynamicsCompressorNode; end: number } | null = null;
   /** Decodes the take's voice once per take; the beat buffer is reused from recording. */
   async prepareReview(takeId: string, blob: Blob, beat: Beat) {
     if (!this.context || this.context.state === "closed") await this.resume();
     const c = this.context; if (!c) throw new Error("Audio is not ready."); const gen = this.generation;
-    await this.loadBeat(beat);
+    const job = ++this.reviewJob;
+    const beatBuffer = await this.loadBeat(beat);
     if (this.review?.takeId !== takeId) {
       const voice = await bounded(c.decodeAudioData(await blob.arrayBuffer()), "The take couldn't be loaded. Try again.", 15000);
-      if (gen !== this.generation) throw new Error("Recording flow closed.");
-      this.review = { takeId, voice };
+      if (gen !== this.generation || job !== this.reviewJob) throw new Error("Review request cancelled.");
+      this.review = { takeId, voice, beat: beatBuffer };
     }
-    return { voiceDuration: this.review.voice.duration, beatDuration: this.buffer?.duration ?? 0 };
+    return { voiceDuration: this.review.voice.duration, beatDuration: this.review.beat.duration };
   }
   /** One clock for both sources: schedules voice and beat on the same AudioContext start time. Returns timeline origin. */
   playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }, gains: { voice: number; beat: number } = { voice: .9, beat: .7 }, headphones = true) {
@@ -329,7 +334,7 @@ export class SoloAudioEngine {
     const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
     const sources: AudioBufferSourceNode[] = [];
     if (headphones) {
-      const beat = c.createBufferSource(); beat.buffer = this.buffer; beat.loop = true; beat.connect(beatGain);
+      const beat = c.createBufferSource(); beat.buffer = r.beat; beat.loop = true; beat.connect(beatGain);
       beat.start(when, plan.beatOffset); beat.stop(end); sources.push(beat);
     }
     this.reviewNodes = { sources, voice: null, gain, beatGain, limiter, end };
@@ -370,13 +375,13 @@ export class SoloAudioEngine {
     n.gain.gain.setTargetAtTime(gains.voice, c.currentTime, .01); n.beatGain.gain.setTargetAtTime(gains.beat, c.currentTime, .01);
   }
   /** Decoded sources of the current take for offline export (never modified). */
-  reviewSources(takeId: string) { return this.review?.takeId === takeId && this.buffer ? { voice: this.review.voice, beat: this.buffer } : null; }
+  reviewSources(takeId: string) { return this.review?.takeId === takeId ? { voice: this.review.voice, beat: this.review.beat } : null; }
   decode(data: ArrayBuffer) { if (!this.context) throw new Error("Audio is not ready."); return this.context.decodeAudioData(data); }
   stopReview() {
     const n = this.reviewNodes; this.reviewNodes = null; if (!n) return;
     n.sources.forEach((s) => { try { s.stop(); } catch { /* not started */ } s.disconnect(); }); n.voice?.envelope.disconnect(); n.gain.disconnect(); n.beatGain.disconnect(); n.limiter.disconnect();
   }
-  discardReview() { this.stopReview(); this.review = null; }
+  discardReview() { this.reviewJob++; this.stopReview(); this.review = null; }
   /** Releases only the microphone; AudioContext and decoded beat stay for future Review playback. */
   releaseMic() { this.clearMic(); this.releaseCamera(); }
   setMix(mix: { beat: number; voice: number; mic: number }, headphones: boolean) {
@@ -413,9 +418,9 @@ export class SoloAudioEngine {
     this.micSource = null; this.micGain = null; this.micAnalyser = null; this.monitorGain = null;
   }
   dispose() {
-    this.generation++; this.discardReview(); this.cancelCapture(); this.stopPlayback(); this.stopClicks(); this.clearMic(); this.releaseCamera(); this.session = null;
+    this.generation++; this.beatJob++; this.discardReview(); this.cancelCapture(); this.stopPlayback(); this.stopClicks(); this.clearMic(); this.releaseCamera(); this.session = null;
     this.beatGain?.disconnect(); this.beatAnalyser?.disconnect(); this.beatMonitorGain?.disconnect(); this.voiceBus?.disconnect(); this.voiceBus = null;
-    const c = this.context; this.context = null; this.buffer = null; this.bufferId = null;
+    const c = this.context; this.context = null; this.buffer = null; this.bufferId = null; this.bufferPath = null;
     if (c) { c.onstatechange = null; void c.close().catch(() => {}); }
     this.onState("idle");
   }

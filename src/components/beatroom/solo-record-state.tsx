@@ -48,7 +48,9 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
   useEffect(() => {
     engine.onState = setLifecycle;
     engine.onDisconnect = () => setError("Your microphone disconnected. Reconnect it and tap Try again.");
-    if (!active) { engine.dispose(); setError(null); resetSession(); }
+    // Audio ownership can change during internal navigation; finalized drafts do not.
+    // Only account changes or explicitly accepted exits end the session.
+    if (!active) { engine.dispose(); setError(null); }
     const devices = navigator.mediaDevices;
     const change = () => { if (activeRef.current && engine.mic && !engine.mic.active) engine.onDisconnect(); };
     devices?.addEventListener("devicechange", change);
