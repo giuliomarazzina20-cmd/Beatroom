@@ -83,10 +83,10 @@ export type BeatState = { beat: string; playing: boolean; host: string; rev: num
 /** Room control messages (recording consent / indicator). */
 export type Ctl = { from: string; t: "rec-ask" | "rec-ok" | "rec-no" | "rec-on" | "rec-off" | "turn" | "leave" | "beat-req" | "beat-no"; name?: string; to?: string };
 
-type Signal = { from: string; to: string; sid?: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean; hello?: boolean };
+type Signal = { from: string; to: string; sid?: string; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; cam?: boolean; mic?: boolean; hello?: boolean };
 
 export type PeerState = "connecting" | "connected" | "reconnecting" | "failed";
-export type Peer = { video: MediaStream | null; audio: MediaStream | null; cam: boolean; failed: boolean; state: PeerState };
+export type Peer = { video: MediaStream | null; audio: MediaStream | null; cam: boolean; mic?: boolean; failed: boolean; state: PeerState };
 const MAX_PEERS = 2; // rooms hold up to 3 people (me + 2), direct mesh connections
 
 /** Voice: Opus at a generous bitrate, high network priority (music app, keep the voice clean). */
@@ -112,7 +112,7 @@ type Conn = { pc: RTCPeerConnection; v: RTCRtpSender | null; a: RTCRtpSender | n
  * or stay broken, and coming back to the app re-checks everything.
  * Camera/mic tracks are swapped with replaceTrack, never renegotiated.
  */
-export function useRoom(room: string | undefined, me: string, _other: string | undefined, _host: boolean, local: MediaStream | null, mic: MediaStream | null = null) {
+export function useRoom(room: string | undefined, me: string, _other: string | undefined, _host: boolean, local: MediaStream | null, mic: MediaStream | null = null, muted = false) {
   const [peers, setPeers] = useState<Record<string, Peer>>({});
   const [present, setPresent] = useState<Set<string>>(new Set());
   const [gone, setGone] = useState<Set<string>>(new Set());
@@ -122,6 +122,8 @@ export function useRoom(room: string | undefined, me: string, _other: string | u
   const ctlFns = useRef(new Set<(p: Ctl) => void>());
   const localRef = useRef(local); localRef.current = local;
   const micRef = useRef(mic); micRef.current = mic;
+  const mutedRef = useRef(muted); mutedRef.current = muted;
+  const microphoneOn = () => !mutedRef.current && !!micRef.current?.getAudioTracks().some((t) => t.enabled && t.readyState === "live");
   const pcs = useRef(new Map<string, Conn>());
   const sigRef = useRef<((to: string, s: Omit<Signal, "from" | "to">) => void) | null>(null);
   useEffect(() => {
@@ -185,9 +187,9 @@ export function useRoom(room: string | undefined, me: string, _other: string | u
     /** Offerer: brand-new connection. */
     const offer = (n: string) => {
       const e = make(n, true, Math.random().toString(36).slice(2));
-      void (async () => { try { const o = await e.pc.createOffer(); await e.pc.setLocalDescription(o); sig(n, { sid: e.sid, sdp: o, cam: !!localRef.current }); } catch (err) { console.warn("[room] offer", err); patch(n, { failed: true, state: "failed" }); } })();
+      void (async () => { try { const o = await e.pc.createOffer(); await e.pc.setLocalDescription(o); sig(n, { sid: e.sid, sdp: o, cam: !!localRef.current, mic: microphoneOn() }); } catch (err) { console.warn("[room] offer", err); patch(n, { failed: true, state: "failed" }); } })();
     };
-    const connectTo = (n: string) => { if (me < n) offer(n); else sig(n, { hello: true, cam: !!localRef.current }); };
+    const connectTo = (n: string) => { if (me < n) offer(n); else sig(n, { hello: true, cam: !!localRef.current, mic: microphoneOn() }); };
     // Watchdog: rebuild connections that never connected or stay broken; mark them failed after a while
     const firstBad = new Map<string, number>();
     const dog = window.setInterval(() => {
@@ -226,6 +228,7 @@ export function useRoom(room: string | undefined, me: string, _other: string | u
       const n = p.from;
       try {
         if (typeof p.cam === "boolean") patch(n, { cam: p.cam });
+        if (typeof p.mic === "boolean") patch(n, { mic: p.mic });
         if (p.hello) {
           // the other side has no working connection: the offerer starts a fresh one
           if (me < n) offer(n);
@@ -245,7 +248,7 @@ export function useRoom(room: string | undefined, me: string, _other: string | u
             }
             await attach(e);
             const q = pending.get(n) ?? []; pending.delete(n); for (const c0 of q) await pc.addIceCandidate(c0).catch(() => {});
-            const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig(n, { sid: e.sid, sdp: a });
+            const a = await pc.createAnswer(); await pc.setLocalDescription(a); sig(n, { sid: e.sid, sdp: a, mic: microphoneOn() });
           } else {
             if (!e || e.sid !== p.sid || e.pc.signalingState !== "have-local-offer") return;
             await e.pc.setRemoteDescription(p.sdp);
@@ -281,6 +284,14 @@ export function useRoom(room: string | undefined, me: string, _other: string | u
     pcs.current.forEach((e, n) => { void e.v?.replaceTrack(t).catch(() => {}); sigRef.current?.(n, { cam: !!t }); });
   }, [local]);
   useEffect(() => { const t = mic?.getAudioTracks()[0] ?? null; pcs.current.forEach((e) => { void e.a?.replaceTrack(t).catch(() => {}); void tuneAudio(e.a); }); }, [mic]);
+  // Informational state only: preserve existing tracks, mute handling and audio routing.
+  useEffect(() => {
+    const publish = () => pcs.current.forEach((_, n) => sigRef.current?.(n, { mic: microphoneOn() }));
+    const tracks = mic?.getAudioTracks() ?? [];
+    publish();
+    tracks.forEach((t) => t.addEventListener("ended", publish));
+    return () => tracks.forEach((t) => t.removeEventListener("ended", publish));
+  }, [mic, muted]);
   const sendBeat = useCallback((b: BeatState) => { beatRef.current = b; void chRef.current?.send({ type: "broadcast", event: "beat", payload: b }); }, []);
   const sendCtl = useCallback((p: Omit<Ctl, "from">) => { void chRef.current?.send({ type: "broadcast", event: "ctl", payload: { ...p, from: me } }); }, [me]);
   const onCtl = useCallback((fn: (p: Ctl) => void) => { ctlFns.current.add(fn); return () => { ctlFns.current.delete(fn); }; }, []);

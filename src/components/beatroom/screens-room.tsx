@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, Mic, MicOff, Video, VideoOff, SwitchCamera, Music2, LogOut, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
+import { Users, Shuffle, X, Search, SwitchCamera, Music2, LogOut, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -18,6 +18,7 @@ import { CallBeatTitle } from "./call-beat-title";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 import { SessionRecordings, playbackDelta } from "./session-recordings";
 import { SessionEnd } from "./session-end";
+import { CallDeviceIcon } from "./call-device-icon";
 
 const LS = { perm: "br_perm_ok" };
 /** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
@@ -254,7 +255,7 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">{found === SIMON_NAME ? "Simon accepted" : "Freestyler found"}</p>
           <div className="animate-pulse-ring rounded-full"><Avatar name={found} photo={prof?.avatar_url ?? null} size={128} active /></div>
           <p className="font-display text-3xl font-bold">{prof?.display_name ?? found}</p>
-          <p className="text-sm text-muted-foreground">{found === SIMON_NAME ? "Bot · camera off · microphone off" : `@${found}`}</p>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">{found === SIMON_NAME ? <>Bot<span className="h-4 w-4"><CallDeviceIcon device="camera" off indicator /></span><span className="h-4 w-4"><CallDeviceIcon device="microphone" off indicator /></span></> : `@${found}`}</div>
           <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Wave playing bars={4} tall={12} />Entering Beat Room…</div>
         </div>
       )}
@@ -417,7 +418,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const [video, setVideo] = useState(false);
   const cam = useCamera(video);
   const mic = useMic(!!cfg.room || !!cfg.bot, muted);
-  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream);
+  const rtc = useRoom(cfg.room, s.me.username, other, !!cfg.host, cam.stream, mic.stream, muted);
   // Up to 3 people: anyone who joins later is added; anyone who leaves is removed at once
   // (1-to-1 keeps the other person so the end-of-session flow still runs)
   const peerKey = Object.keys(rtc.peers).sort().join(",");
@@ -639,8 +640,9 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       const pr = rtc.peers[ps[i]!];
       if (pr?.video && pr.cam) return <VideoEl stream={pr.video} />;
     }
-    const msg = i === 0 ? (!video ? "Camera off" : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
-      : cfg.bot ? "Bot · camera off · microphone off" : rtc.gone.has(ps[i]!) ? "Left the room · waiting to rejoin" : !rtc.present.has(ps[i]!) ? "Joining…" : rtc.peers[ps[i]!]?.failed ? "Connection lost · retrying…" : rtc.peers[ps[i]!]?.state === "reconnecting" ? "Reconnecting…" : rtc.peers[ps[i]!]?.state !== "connected" ? "Connecting…" : rtc.peers[ps[i]!]?.cam === false ? "Connected · camera off" : "Connecting video…";
+    const participant = ps[i] ?? "";
+    const msg = i === 0 ? (!video ? null : cam.error ? CAM_MSG[cam.error] : "Starting camera…")
+      : cfg.bot ? "Bot" : rtc.gone.has(participant) ? "Left the room · waiting to rejoin" : !rtc.present.has(participant) ? "Joining…" : rtc.peers[participant]?.failed ? "Connection lost · retrying…" : rtc.peers[participant]?.state === "reconnecting" ? "Reconnecting…" : rtc.peers[participant]?.state !== "connected" ? "Connecting…" : rtc.peers[participant]?.cam === false ? null : "Connecting video…";
     return <div className="absolute inset-0 grid place-items-center bg-surface p-3"><div className="flex flex-col items-center gap-2 text-center"><Avatar name={ps[i]!} photo={photoOf(s, ps[i]!, i)} size={72} /><span className="max-w-[16rem] text-xs text-muted-foreground">{msg}</span>
       {i === 0 && video && cam.error && <>{cam.error === "denied" && <span className="max-w-[16rem] text-[11px] text-muted-foreground">{camHelp()}</span>}<Button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); cam.retry(); }} className="pointer-events-auto relative z-10 rounded-full" variant="secondary">Try again</Button></>}</div></div>;
   };
@@ -685,14 +687,24 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
     setReqPending(true); rtc.sendCtl({ t: "beat-req", to: bsRef.current.host });
     requestT.current = window.setTimeout(() => { actions.release("request"); setReqPending(false); }, 20000);
   };
-  const view = (p: string, label: boolean) => {
+  const badge = (p: string, main = false) => {
+    const i = ps.indexOf(p);
+    const cameraOff = i === 0 ? !video : cfg.bot ? true : rtc.peers[p]?.cam === false;
+    const microphoneOff = i === 0 ? muted : cfg.bot ? true : rtc.peers[p]?.mic === false;
+    return <div data-participant-status={p} className={`pointer-events-none absolute left-2 ${main ? "bottom-28" : "bottom-2"} flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full bg-background/50 px-2 py-1 text-[11px] font-semibold backdrop-blur`}>
+      <span className="min-w-0 truncate">{i === 0 ? "You" : p}</span>
+      {(cameraOff || microphoneOff) && <span className="flex shrink-0 items-center gap-1.5">
+        {cameraOff && <span className="h-4 w-4"><CallDeviceIcon device="camera" off indicator /></span>}
+        {microphoneOff && <span className="h-4 w-4"><CallDeviceIcon device="microphone" off indicator /></span>}
+      </span>}
+    </div>;
+  };
+  const view = (p: string, main = false) => {
     const i = ps.indexOf(p);
     return (
       <>
-        {video || (cfg.bot && i !== 0) || (i !== 0 && rtc.peers[p]?.video && rtc.peers[p]?.cam) ? feed(i) : (
-          <div className="absolute inset-0 grid place-items-center bg-surface"><Avatar name={p} photo={photoOf(s, p, i)} size={label ? 96 : 56} /></div>
-        )}
-        {(label || (i === 0 && muted)) && <span className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1 truncate rounded-full bg-background/50 px-2 py-0.5 text-[11px] font-semibold backdrop-blur">{i === 0 && muted && <MicOff className="h-3 w-3 text-primary" />}{label ? (i === 0 ? "You" : p) : null}</span>}
+        {feed(i)}
+        {badge(p, main)}
       </>
     );
   };
@@ -761,13 +773,13 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       {Object.entries(rtc.peers).map(([nm, pr]) => pr.audio && <RemoteAudio key={nm} stream={pr.audio} />)}
       <div className="absolute inset-0" data-call-video onClick={(e) => { if ((e.target as HTMLElement).closest("button, input")) return; if (panel || menu) { setPanel(false); setMenu(null); return; } setCtrl((c) => !c); }}>
         {mainName ? (
-          <div className="absolute inset-0">{mainVideo ? <VideoEl stream={mainVideo} pip /> : view(mainName, false)}</div>
+          <div className="absolute inset-0">{mainVideo ? <><VideoEl stream={mainVideo} pip />{badge(mainName, true)}</> : view(mainName, true)}</div>
         ) : (
           <div className="absolute inset-0 grid grid-rows-2 gap-1 lg:grid-cols-2 lg:grid-rows-1">
             {remotes.map((p, i) => {
               const stream = rtc.peers[p]?.cam ? rtc.peers[p]?.video : null;
               return <div key={p} className="relative overflow-hidden bg-surface animate-in fade-in duration-150">
-                {stream ? <VideoEl stream={stream} pip={i === 0} /> : view(p, true)}
+                {stream ? <><VideoEl stream={stream} pip={i === 0} />{badge(p, i === remotes.length - 1)}</> : view(p, i === remotes.length - 1)}
               </div>;
             })}
           </div>
@@ -805,11 +817,11 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
       </div>
 
       <div data-call-primary className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-center justify-between px-7 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] sm:mx-auto sm:max-w-md">
-        <IBtn primary label={video ? "Turn camera off" : "Turn camera on"} on={!video} onClick={() => setVideo((v) => !v)}>{video ? <Video /> : <VideoOff />}</IBtn>
+        <IBtn primary label={video ? "Turn off camera" : "Turn on camera"} on={!video} onClick={() => setVideo((v) => !v)}><span className="h-6 w-6"><CallDeviceIcon device="camera" off={!video} /></span></IBtn>
         <Button variant="glass" size="icon" aria-label="Beat panel" title="Beat panel" aria-expanded={panel} onClick={() => { setPanel((v) => !v); setMenu(null); }} className="call-logo grid h-[72px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-full p-0.5">
           <img src={monochrome.url} alt="Beatroom" draggable={false} className={`call-vinyl block h-full w-full rounded-full object-cover object-center ${beatOn ? "" : "call-vinyl-paused"}`} />
         </Button>
-        <IBtn primary label={muted ? "Unmute microphone" : "Mute microphone"} on={muted} onClick={() => { mic.stream?.getAudioTracks().forEach((t) => { t.enabled = muted; }); setMuted((m) => !m); }}>{muted ? <MicOff /> : <Mic />}</IBtn>
+        <IBtn primary label={muted ? "Turn on microphone" : "Turn off microphone"} on={muted} onClick={() => { mic.stream?.getAudioTracks().forEach((t) => { t.enabled = muted; }); setMuted((m) => !m); }}><span className="h-6 w-6"><CallDeviceIcon device="microphone" off={muted} /></span></IBtn>
       </div>
 
       {isPublic && !panel && !menu && <ChatOverlay msgs={chat.msgs} className="absolute bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] right-3 z-10" />}

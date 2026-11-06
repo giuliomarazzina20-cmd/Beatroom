@@ -1,3 +1,8 @@
+# Prompt 20 — call device indicators
+- [x] Replace normal off text with shared light device/red-slash icons; retain names, bot identity, connection/permission messages and existing controls. All main/grid/PiP video paths include passive status.
+- [x] Add microphone status metadata to existing room signals for join/rejoin and mute changes; no audio capture/routing/recording changes.
+- [ ] Verify local toggles, remote updates and mobile readability; run regression tests.
+
 # Prompt 19 — beat selection and retained takes
 - [x] Removed destructive inactive-audio session reset: audio resources dispose without deleting finalized drafts; accepted exits/account changes still reset. Ordinary direct Record Another loss was not reproduced before the fix; verified hazardous non-solo overlay return no longer erases media. Record Another/Retake clear stack atomically rather than potentially revealing historical screens. Retake target remains scoped even on changed beat. Captured metadata/gains/arrays copied; Review owns its beat buffer and rejects canceled late decodes; beat loads validate source version and latest request.
 - [x] Compact separate ≥44px Play/Select with checkmark and Selected label, immediate close/no auto-start, stale preview invalidation. Next-take Ready emphasizes Choose next beat and Review session count, keeps preferences behind Recording settings, collapsed on return. Existing initial setup and English styling preserved.
