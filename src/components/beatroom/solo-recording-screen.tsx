@@ -57,7 +57,7 @@ export function SoloRecordingScreen() {
     catch (e) { failure = e instanceof Error ? e.message : "Recording failed."; capture = (e as { result?: SoloCaptureResult }).result ?? null; }
     engine.releaseMic();
     if (!mounted.current) return;
-    const take = buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } });
+    const take = buildSoloTake({ session, capture, error: failure, beat: { id: beat.id, title: beat.title, audioPath: beat.audioPath ?? null, producer: beat.producer, duration: beat.duration, genre: beat.genre, mood: beat.mood }, words, voicePeaks: [...peaks.current], headphones: settings.headphones, gains: { mic: mix.mic, voiceMonitor: settings.headphones ? mix.voice : 0, beatMonitor: mix.beat } });
     // A failed retake never displaces the previous take; the session keeps what was already valid.
     addTake(take, retakeId);
     if (interruption) setError(take.status === "ready" ? interruption : `${interruption} No playable performance was recovered. Your previous takes are still here.`);
@@ -167,7 +167,7 @@ export const SAVE_ERROR = SAVE_TAKE_ERROR;
 export function SoloReviewScreen() {
   const s = useStore();
   const { engine, take, takes, patchTake, removeTake, openReview, setRetakeId, resetSession, update: updateSettings } = useSoloRecord();
-  const beat = take ? BEATS.find((b) => b.id === take.beat.id) : undefined;
+  const beat = take ? { ...(BEATS.find((b) => b.id === take.beat.id) ?? { producer: "", genre: "", mood: "", duration: "" }), ...take.beat, bpm: take.bpm } : undefined;
   const ready = take?.status === "ready" && !!take.audio;
   const length = take?.musicalDuration ?? 0;
   const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
@@ -496,7 +496,7 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
       <ul className="mt-4 space-y-3">
         {takes.map((t) => {
           const ready = validSoloTake(t);
-          const producer = BEATS.find((b) => b.id === t.beat.id)?.producer;
+          const producer = t.beat.producer ?? BEATS.find((b) => b.id === t.beat.id)?.producer;
           const duration = t.edit ? t.edit.trimEnd - t.edit.trimStart : t.musicalDuration;
           return <li key={t.id} data-take-id={t.id} className="min-w-0 rounded-lg border border-border bg-surface p-4">
             <div className="mb-3 flex items-center justify-between gap-3">

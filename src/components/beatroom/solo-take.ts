@@ -25,7 +25,7 @@ export type SoloTake = {
   error: string | null;
   audio: { blob: Blob; mime: string; fileDuration: number | null; decodable: boolean } | null;
   video?: { blob: Blob; mime: string } | null;
-  beat: { id: string; title: string; audioPath: string | null };
+  beat: { id: string; title: string; audioPath: string | null; producer?: string; duration?: string; genre?: string; mood?: string };
   bpm: number; bars: number; words: string[];
   /** Real musical time played (stops early when Stop is pressed); not derived from bars. */
   musicalDuration: number;
@@ -90,7 +90,7 @@ export function buildSoloTake(input: {
     status: ok ? "ready" : "failed",
     error: ok ? null : error ?? (duration === 0 ? "Recording stopped before the beat started. Record another take." : "No audio was captured."),
     audio: capture?.blob?.size ? { blob: capture.blob, mime: capture.mime ?? capture.blob.type, fileDuration: capture.fileDuration || null, decodable: ok } : null,
-    video: capture?.video ?? null, beat: input.beat, bpm: session.bpm, bars: session.bars, words: input.words,
+    video: capture?.video ?? null, beat: { ...input.beat }, bpm: session.bpm, bars: session.bars, words: [...input.words],
     musicalDuration: duration,
     timing: {
       beatStartAt: session.startAt, countInAt: session.countInAt,
@@ -99,7 +99,7 @@ export function buildSoloTake(input: {
       alignmentOffsetMs: { value: null, kind: "unknown", method: "not measured; input latency unavailable" },
       calibrationMs: session.calibrationMs, calibrationApplied: false, stoppedAt,
     },
-    gains: input.gains, headphones: input.headphones ?? true, voicePeaks: input.voicePeaks ?? null, beatPeaks: session.peaks.length ? session.peaks : null,
+    gains: { ...input.gains }, headphones: input.headphones ?? true, voicePeaks: input.voicePeaks ? [...input.voicePeaks] : null, beatPeaks: session.peaks.length ? [...session.peaks] : null,
   };
 }
 
