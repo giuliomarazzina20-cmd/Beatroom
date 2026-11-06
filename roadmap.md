@@ -1,3 +1,8 @@
+# Prompt 19 — beat selection and retained takes
+- [ ] Diagnose and fix Record Another navigation/state lifetime; preserve finalized media, IDs and edits.
+- [ ] Compact distinct Play/Select controls, immediate selection and simplified next-take preparation.
+- [ ] Verify independent audio/video takes, cancellation/errors/double taps, selected Save all inputs and mobile/desktop; report device limits.
+
 # Prompt 18 — integrated Record QA
 - [x] Capture audit: spontaneous recorder stop/context suspension previously left Recording active; mute/end/error now stop immediately, freeze the clock boundary and finalize through the existing one-shot path. Count-in-only media rejected. No unsafe Resume. Camera-denied instructions and audio-only fallback added. Cleared pending render jobs cannot repopulate a new session cache.
 - [x] SUPERATE: authenticated Linux Chromium 147, synthetic microphone/camera, desktop 1280×1800 and mobile emulation 390×844. Actual 126.084s published beat auto-finalized to 02:06, released mic/camera and played in Review; count-in Stop rejected; suspension and unexpected recorder stop preserved playable partial takes plus previous takes. Three independent audio/video takes on two beats, names/selection, bulk private Save and protection of one unselected take verified. First long-run save readback saw only one row; repeat short run verified both selected rows saved and the keep/discard prompt, so no unproven queue change made.
