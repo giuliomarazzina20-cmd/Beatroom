@@ -54,6 +54,28 @@ describe("solo interruption recovery", () => {
 });
 
 describe("Solo Ready rules", () => {
+  it("Review retains its own beat buffer when the next beat replaces the engine preview", async () => {
+    const engine = new SoloAudioEngine();
+    const a = { duration: 20 } as AudioBuffer, b = { duration: 30 } as AudioBuffer, voice = { duration: 4 } as AudioBuffer;
+    engine.context = { state: "running", decodeAudioData: async () => voice } as unknown as AudioContext;
+    vi.spyOn(engine, "loadBeat").mockResolvedValue(a);
+    await engine.prepareReview("take-a", new Blob(["voice-a"]), { id: "a", audioPath: "a.mp3", title: "A", producer: "a", bpm: 90, duration: "0:20", genre: "", mood: "" });
+    engine.buffer = b;
+    expect(engine.reviewSources("take-a")).toEqual({ voice, beat: a });
+  });
+  it("a canceled Review decode cannot overwrite a newer take", async () => {
+    const engine = new SoloAudioEngine(); let resolveOld: ((v: AudioBuffer) => void) | undefined;
+    const oldVoice = new Promise<AudioBuffer>((resolve) => { resolveOld = resolve; });
+    const voice = { duration: 3 } as AudioBuffer, beat = { duration: 10 } as AudioBuffer;
+    engine.context = { state: "running", decodeAudioData: vi.fn().mockReturnValueOnce(oldVoice).mockResolvedValue(voice) } as unknown as AudioContext;
+    vi.spyOn(engine, "loadBeat").mockResolvedValue(beat);
+    const b = { id: "a", audioPath: "a.mp3", title: "A", producer: "a", bpm: 90, duration: "0:10", genre: "", mood: "" };
+    const old = engine.prepareReview("old", new Blob(["old"]), b); const rejected = expect(old).rejects.toThrow("Review request cancelled.");
+    await Promise.resolve(); await Promise.resolve(); engine.discardReview();
+    await engine.prepareReview("new", new Blob(["new"]), b);
+    resolveOld?.({ duration: 5 } as AudioBuffer); await rejected;
+    expect(engine.reviewSources("old")).toBeNull(); expect(engine.reviewSources("new")?.voice).toBe(voice);
+  });
   it("defaults to audio, full beat, count-in and prompts, no headphone assumption", () => {
     expect(SOLO_DEFAULTS).toEqual({ beatId: null, countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null });
   });

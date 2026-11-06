@@ -6,6 +6,14 @@ const session: SoloTimeline = { startAt: 10, bpm: 120, bars: 8, duration: 16, en
 const base = { session, beat: { id: "db:1", title: "T", audioPath: "p/b/x.mp3" }, words: [], gains: { mic: 1, voiceMonitor: 0, beatMonitor: 1 } };
 
 describe("Solo take capture", () => {
+  it("snapshots source metadata, gains and peaks independently of the next capture", () => {
+    const beat = { ...base.beat, producer: "producer-a" }, words = ["first"], voicePeaks = [.2];
+    const timeline = { ...session, peaks: [.5] }, gains = { ...base.gains };
+    const t = buildSoloTake({ ...base, session: timeline, beat, words, voicePeaks, gains, capture: { blob: new Blob(["voice-a"]), stoppedAt: 15 }, error: null });
+    beat.audioPath = "beat-b.mp3"; beat.producer = "producer-b"; words[0] = "next"; voicePeaks[0] = .9; timeline.peaks[0] = .8; gains.mic = 2;
+    expect(t.beat.audioPath).toBe("p/b/x.mp3"); expect(t.beat.producer).toBe("producer-a");
+    expect(t.words).toEqual(["first"]); expect(t.voicePeaks).toEqual([.2]); expect(t.beatPeaks).toEqual([.5]); expect(t.gains.mic).toBe(1);
+  });
   it("a decodable count-in-only recording is not a valid performance", () => {
     const take = buildSoloTake({ ...base, capture: { blob: new Blob(["audio"]), fileDuration: 1, stoppedAt: 9 }, error: null });
     expect(take.status).toBe("failed"); expect(take.musicalDuration).toBe(0);
