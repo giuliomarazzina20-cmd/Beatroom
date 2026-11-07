@@ -143,53 +143,71 @@ function RealProfile({ name }: { name: string }) {
   const on = s.following.has(name);
   const isBuddy = s.buddies.some((b) => b.name === name);
   const followsMe = s.myFollowers.includes(name);
-  const [fs, setFs] = useState<{ mins: number; n: number } | null>(null);
+  const [fs, setFs] = useState<{ mins: number } | null | "err">(null);
+  const [section, setSection] = useState<"f" | "p">("f");
   useEffect(() => {
     if (!p) return;
     let off = false;
-    supabase.from("freestyles").select("secs").eq("user_id", p.id).eq("visibility", "public").then(({ data }) => {
-      if (off || !data) return;
+    setFs(null);
+    supabase.from("freestyles").select("secs").eq("user_id", p.id).eq("visibility", "public").then(({ data, error }) => {
+      if (off) return;
+      if (error || !data) { setFs("err"); return; }
       const secs = data.reduce((a, r) => a + ((r as { secs: number }).secs ?? 0), 0);
-      setFs({ mins: Math.round(secs / 60), n: data.length });
+      setFs({ mins: Math.round(secs / 60) });
     });
     return () => { off = true; };
   }, [p?.id]);
-  const fsLabel = fs ? (fs.mins >= 60 ? `${Math.floor(fs.mins / 60)} h` : `${fs.mins} min`) : "…";
   if (!r || !p) return null;
+  const beats = BEATS.filter((b) => isDbBeat(b) && b.producerId === p.id);
+  const both = p.role === "both";
+  const showBeats = p.role === "producer" || (both && section === "p");
+  const showPosts = p.role === "freestyler" || (both && section === "f");
   return (
     <Screen onBack={s.pop}>
-      <div className="flex flex-col items-center px-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_220px] lg:items-center lg:gap-8">
-        <div className="flex flex-col items-center lg:flex-row lg:items-center lg:gap-5">
-          <Avatar name={p.display_name} photo={p.avatar_url} size={92} active />
-          <div className="flex flex-col items-center lg:items-start">
-            <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{p.display_name}</h1>
-            <p className="text-sm text-muted-foreground">@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
-            <RoleBadge role={p.role} />
-            {p.bio && <p className="mt-2 text-center text-sm lg:text-left">{p.bio}</p>}
-            {(() => { const ig = normalizeInstagram(p.instagram); return ig ? (
-              <a href={instagramHref(ig)} target="_blank" rel="noopener noreferrer" className="press mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-semibold">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
-                @{ig}
-              </a>) : null; })()}
-            <div className="mt-2 flex flex-wrap justify-center gap-1.5">{p.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
+      <div className="px-5 md:px-8">
+        <div className="mx-auto flex max-w-3xl items-center gap-4">
+          <Avatar name={p.display_name} photo={p.avatar_url} size={84} active className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-display text-xl font-bold leading-tight tracking-tight" title={p.display_name}>{p.display_name}</h1>
+            <p className="truncate text-sm text-muted-foreground" title={`@${p.username}`}>@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
+            <div className="mt-2 flex rounded-2xl border border-border bg-surface py-2">
+              <Stat v={r.followers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} />
+              <Stat v={r.following.length} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} />
+              <Stat v={r.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} />
+            </div>
           </div>
         </div>
-        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={r.followers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} /><Stat v={r.following.length} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} /><Stat v={r.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} /><Stat v={fsLabel} l="Freestyle" red /><Stat v={fs?.n ?? "…"} l="Sessions" />
-        </div>
-        <div className="mt-4 flex w-full flex-col gap-2">
-          <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
-          {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
-            : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
-            : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+        <div className="mx-auto mt-3 max-w-3xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <RoleBadge role={p.role} />
+            {(() => { const ig = normalizeInstagram(p.instagram); return ig ? (
+              <a href={instagramHref(ig)} target="_blank" rel="noopener noreferrer" className="press inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
+                @{ig}
+              </a>) : null; })()}
+          </div>
+          {p.bio && <p className="mt-2 line-clamp-3 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90" title={p.bio}>{p.bio}</p>}
+          {fs === "err"
+            ? <p className="mt-2 text-xs text-muted-foreground">Freestyle time unavailable</p>
+            : fs && <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(fs.mins)}</p>}
+          <div className="mt-3 flex flex-col gap-2 sm:max-w-xs">
+            <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
+            {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
+              : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
+              : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+          </div>
         </div>
       </div>
-      {p.role !== "freestyler" && (() => { const pb = BEATS.filter((b) => isDbBeat(b) && b.producerId === p.id); return <>
-        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Beats · {pb.length}</h2>
-        {pb.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{pb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
-      </>; })()}
-      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Posts</h2>
-      <div className="px-4 pb-40"><FreestylePosts author={p.id} /></div>
+      {both && <div className="pt-6 lg:pt-8"><ProfileSectionTabs value={section} onChange={setSection} /></div>}
+      {showBeats && <>
+        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Beats · {beats.length}</h2>
+        {beats.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
+      </>}
+      {showPosts && <>
+        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Posts</h2>
+        <div className="px-4"><FreestylePosts author={p.id} /></div>
+      </>}
+      <div className="pb-40" />
     </Screen>
   );
 }
