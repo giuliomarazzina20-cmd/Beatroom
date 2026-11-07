@@ -64,6 +64,13 @@
       "when": 1793829999236,
       "tag": "0008_align_published_freestyle_media_access",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794041940950,
+      "tag": "0009_follows_no_self_follow",
+      "breakpoints": true
     }
   ]
 }
