@@ -341,15 +341,19 @@ export default function BeatRoomApp() {
     toggleFollow: (n) => {
       const p = byUser.get(n);
       if (p && uid) {
+        if (p.id === uid) return; // never follow yourself
+        if (followLock.has(p.id)) return; // ignore double taps / concurrent requests
+        followLock.add(p.id);
+        const done = () => followLock.delete(p.id);
         const on = follows.some((f) => f.follower_id === uid && f.following_id === p.id);
         if (on) {
           setFollows((f) => f.filter((x) => !(x.follower_id === uid && x.following_id === p.id)));
-          supabase.from("follows").delete().eq("follower_id", uid).eq("following_id", p.id).then(({ error }) => { if (error) { toast("Couldn't unfollow. Try again."); refreshSocial(uid); } });
+          supabase.from("follows").delete().eq("follower_id", uid).eq("following_id", p.id).then(({ error }) => { done(); if (error) { toast("Couldn't unfollow. Try again."); refreshSocial(uid); } });
         } else {
           setFollows((f) => [...f, { follower_id: uid, following_id: p.id }]);
           const mutual = follows.some((f) => f.follower_id === p.id && f.following_id === uid);
           toast(mutual ? `You and ${n} are now Buddies` : `Now following ${n}`);
-          supabase.from("follows").insert({ follower_id: uid, following_id: p.id }).then(({ error }) => { if (error) { toast("Couldn't follow. Try again."); refreshSocial(uid); } });
+          supabase.from("follows").insert({ follower_id: uid, following_id: p.id }).then(({ error }) => { done(); if (error) { toast("Couldn't follow. Try again."); refreshSocial(uid); } });
         }
         return;
       }
