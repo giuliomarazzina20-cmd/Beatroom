@@ -31,7 +31,7 @@ export type Scr =
   | { k: "user"; name: string }
   | { k: "producer"; name: string }
   | { k: "edit" }
-  | { k: "follows"; mode: "followers" | "following" | "buddies"; name?: string }
+  | { k: "follows"; mode: "followers" | "following" | "buddies" | "mutual"; name?: string }
   | { k: "session"; s: Session }
   | { k: "solo-recording" }
   | { k: "solo-review" }

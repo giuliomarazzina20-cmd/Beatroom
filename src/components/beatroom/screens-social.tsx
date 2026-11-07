@@ -12,7 +12,7 @@ import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Book
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABEL, type Role } from "./social";
+import { ROLE_LABEL, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
@@ -135,14 +135,60 @@ function ProfileSectionTabs({ value, onChange }: { value: "f" | "p"; onChange: (
   );
 }
 
+/** Follow / Following / Buddy button with an Unfollow menu. State is relative to the signed-in visitor. */
+function RelationButton({ name }: { name: string }) {
+  const s = useStore();
+  const on = s.following.has(name);
+  const followsMe = s.myFollowers.includes(name);
+  const isBuddy = on && followsMe;
+  const [menu, setMenu] = useState(false);
+  const label = isBuddy ? "Buddy ✓" : on ? "Following" : followsMe ? "Follow back" : "Follow";
+  return (
+    <>
+      <button onClick={() => { if (on) setMenu(true); else s.toggleFollow(name); }} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{label}</button>
+      {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">You follow each other</p>
+        : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
+        : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+      {menu && <Sheet onClose={() => setMenu(false)} title={`@${name}`}>
+        <div className="space-y-2">
+          <button onClick={() => { setMenu(false); s.toggleFollow(name); }} className="press w-full rounded-2xl border border-primary/50 bg-primary/10 py-3.5 font-semibold text-primary">Unfollow</button>
+          <button onClick={() => setMenu(false)} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">Cancel</button>
+          <p className="px-1 pt-1 text-center text-xs text-muted-foreground">Only your follow is removed. Their follow stays unchanged.</p>
+        </div>
+      </Sheet>}
+    </>
+  );
+}
+
+/** "Followed by @a, @b and N others" — people the visitor follows who follow this profile's owner. */
+function FollowedBy({ ownerId, ownerName }: { ownerId: string; ownerName: string }) {
+  const s = useStore();
+  const [data, setData] = useState<RelPage | null>(null);
+  const followingVersion = [...s.following].sort().join(",");
+  useEffect(() => {
+    if (!s.uid || s.uid === ownerId) { setData(null); return; }
+    let off = false;
+    mutualConnections(s.uid, ownerId).then((d) => { if (!off) setData(d); }).catch(() => { if (!off) setData(null); });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.uid, ownerId, followingVersion]);
+  if (!data || !data.total) return null;
+  const shown = data.rows.slice(0, 2).map((p) => "@" + p.username);
+  const others = data.total - shown.length;
+  const label = shown.length === 1 ? shown[0] : `${shown[0]}${others > 0 ? ", " : " and "}${shown[1]}`;
+  return (
+    <button onClick={() => s.push({ k: "follows", mode: "mutual", name: ownerName })} className="press mt-2 flex items-center gap-2 text-left">
+      <span className="flex -space-x-2">{data.rows.slice(0, 3).map((p) => <Avatar key={p.id} name={p.display_name} photo={p.avatar_url} size={22} className="ring-2 ring-background" />)}</span>
+      <span className="text-xs text-muted-foreground">Followed by <span className="font-semibold text-foreground">{label}</span>{others > 0 ? ` and ${others} other${others > 1 ? "s" : ""}` : ""}</span>
+    </button>
+  );
+}
+
 /** Profile of a real Beat Room account */
 function RealProfile({ name }: { name: string }) {
   const s = useStore();
   const r = s.real(name);
   const p = r?.profile;
-  const on = s.following.has(name);
-  const isBuddy = s.buddies.some((b) => b.name === name);
-  const followsMe = s.myFollowers.includes(name);
   const [fs, setFs] = useState<{ mins: number } | null | "err">(null);
   const [section, setSection] = useState<"f" | "p">("f");
   useEffect(() => {
@@ -190,11 +236,9 @@ function RealProfile({ name }: { name: string }) {
           {fs === "err"
             ? <p className="mt-2 text-xs text-muted-foreground">Freestyle time unavailable</p>
             : fs && <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(fs.mins)}</p>}
+          <FollowedBy ownerId={p.id} ownerName={p.username} />
           <div className="mt-3 flex flex-col gap-2 sm:max-w-xs">
-            <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
-            {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
-              : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
-              : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+            <RelationButton name={name} />
           </div>
         </div>
       </div>
@@ -491,17 +535,50 @@ export function QrModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies"; name?: string | undefined }) {
+export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies" | "mutual"; name?: string | undefined }) {
   const s = useStore();
-  const owner = name ? s.real(name) : null;
-  const list = [...new Set(name ? owner?.[mode] ?? [] : mode === "followers" ? s.myFollowers : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name))];
-  const sub = name ? `@${name}` : mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
+  const ownerId = name ? s.real(name)?.profile.id : s.uid;
+  const [rows, setRows] = useState<Profile[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [state, setState] = useState<"loading" | "err" | "ok">("loading");
+  const [more, setMore] = useState(false);
+  const req = useRef(0);
+  const load = async (page: number) => {
+    if (!ownerId) return;
+    const token = ++req.current;
+    if (page === 0) setState("loading"); else setMore(true);
+    try {
+      const d = mode === "mutual"
+        ? (s.uid && ownerId !== s.uid ? await mutualConnections(s.uid, ownerId) : { rows: [], total: 0 })
+        : await listRelations(ownerId, mode, page);
+      if (token !== req.current) return; // a newer profile/mode superseded this response
+      setRows((r) => (page === 0 ? d.rows : [...r, ...d.rows.filter((x) => !r.some((y) => y.id === x.id))]));
+      setTotal(d.total);
+      setState("ok");
+    } catch {
+      if (token !== req.current) return;
+      setState("err");
+    } finally {
+      if (token === req.current) setMore(false);
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setRows([]); setTotal(null); void load(0); }, [ownerId, mode, s.uid]);
+  const title = mode === "followers" ? "Followers" : mode === "following" ? "Following" : mode === "buddies" ? "Buddies" : "Followed by";
+  const sub = mode === "mutual" ? `People you follow who follow @${name}.`
+    : name ? `@${name}${total !== null ? ` · ${total}` : ""}`
+    : mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
+  const empty = mode === "followers" ? "No followers yet." : mode === "following" ? "Not following anyone yet." : mode === "buddies" ? "No Buddies yet. When you follow each other, they show up here." : "No mutual connections yet.";
+  const hasMore = total !== null && rows.length < total;
   return (
-    <Screen onBack={s.pop} title={mode === "followers" ? "Followers" : mode === "following" ? "Following" : "Buddies"} sub={sub}>
+    <Screen onBack={s.pop} title={title} sub={sub}>
       <div className="px-5 pb-10 pt-3 md:grid md:grid-cols-2 md:gap-x-8">
-        {!list.length && <p className="py-6 text-sm text-muted-foreground">No {mode} yet.</p>}
-        {list.map((n) => { const r = s.real(n); if (r) return <UserRow key={n} name={n} info={`${ROLE_LABEL[r.profile.role]}${s.buddies.some((b) => b.name === n) ? " · Buddy" : ""}`} />; if (n === s.me.username) return <UserRow key={n} name={n} info={ROLE_LABEL[s.me.role ?? "freestyler"]} />; const isP = PRODUCERS.some((p) => p.name === n); const u = userByName(n); return <UserRow key={n} name={n} producer={isP} info={isP ? "Producer" : `${u.genres[0]} · ${u.city}`} />; })}
+        {state === "loading" && <p role="status" className="py-6 text-sm text-muted-foreground">Loading…</p>}
+        {state === "err" && <div role="alert" className="py-6"><p className="text-sm text-muted-foreground">Couldn't load this list.</p><Button variant="ghost" onClick={() => void load(0)}>Try again</Button></div>}
+        {state === "ok" && !rows.length && <p className="py-6 text-sm text-muted-foreground">{empty}</p>}
+        {rows.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}
       </div>
+      {hasMore && <div className="px-5 pb-10"><Button variant="outline" disabled={more} onClick={() => void load(Math.floor(rows.length / REL_PAGE))}>{more ? "Loading…" : `Load more (${rows.length} of ${total})`}</Button></div>}
     </Screen>
   );
 }

@@ -224,3 +224,12 @@
 - [x] Profilo proprio: rimossi Sessions/generi, bio 3 righe, riga "X min freestyle", mantenuti Edit/Saved/Downloads/impostazioni
 - [x] Edit profile: anteprima bio a 3 righe, testo completo conservato
 - [x] Verifiche: 167 test, build OK, browser mobile+desktop (proprio, freestyler, both); NON ESEGUITE: dispositivi reali, bio emoji/lunghe su device
+
+## Prompt 22 — relazioni sociali (fatto)
+- [x] Vincolo DB anti self-follow (CHECK follower_id<>following_id), verificato con insert respinto 23514
+- [x] Lock anti doppio-tap/concorrenza su follow/unfollow; rollback ottimistico esistente mantenuto
+- [x] Pulsante profilo: Follow/Follow back/Following/Buddy con menu Unfollow+Cancel
+- [x] Riga "Followed by @a, @b and N others" (intersezione following visitatore ∩ followers proprietario), apre lista mutual
+- [x] Liste Followers/Following/Buddies paginate lato server (30/pagina, count esatto, Load more, Retry, empty states)
+- [x] Verifiche: 167 test, typecheck, build OK; browser: ciclo unfollow/re-follow senza duplicati (119→119), lista @mola "· 7" corretta
+- NON ESEGUITE: dispositivi reali, liste >30 con Load more (nessun account ha abbastanza relazioni), sessione scaduta
