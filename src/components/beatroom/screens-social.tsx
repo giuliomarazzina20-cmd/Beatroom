@@ -350,7 +350,6 @@ export function ProfileScreen() {
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
   const mins = Math.round(s.mySessions.reduce((a, x) => a + x.secs, 0) / 60);
-  const hours = mins >= 60 ? `${Math.floor(mins / 60)} h` : `${mins} min`;
   const P = s.mode === "producer";
   const profileRef = useRef<HTMLDivElement>(null);
   const previousMode = useRef(s.mode);
@@ -522,6 +521,10 @@ export function EditProfile() {
       <div className="space-y-4 px-5 pb-40 pt-4">
         <AvatarPicker photo={m.photo} name={m.name} onPick={(photo) => setM((x) => ({ ...x, photo }))} />
         {field("Name", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
+        {m.bio.trim() && <div className="rounded-2xl border border-border bg-surface/50 px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Preview · shown in up to 3 lines</p>
+          <p className="mt-1 line-clamp-3 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90">{m.bio}</p>
+        </div>}
         <label className="block"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">City</span>
           <input value={m.city ?? ""} onChange={(e) => setM({ ...m, city: e.target.value })} className="mt-1 w-full min-w-0 max-w-full rounded-2xl bg-surface px-4 py-3 text-base outline-none" /></label>
         <div><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">I use Beat Room as</span><RolePicker value={m.role ?? "freestyler"} onChange={(role) => setM({ ...m, role })} /></div>
