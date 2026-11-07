@@ -419,10 +419,10 @@ export function ProfileScreen() {
               </div>
               <button onClick={() => s.push({ k: "edit" })} className="press mb-1 hidden shrink-0 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold sm:block">Edit profile</button>
             </div>
-            {s.me.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90">{s.me.bio}</p>}
-            {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-purple/35 bg-purple/12 px-3 py-1 text-xs font-semibold text-purple-light">{g}</span>)}</div>}
-            <div data-profile-mode-content className={`mt-4 grid ${P ? "grid-cols-6" : "grid-cols-5"} divide-x divide-border rounded-2xl bg-background/60 py-2.5`}>
-              {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
+            {s.me.bio && <p className="mt-3 line-clamp-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90" title={s.me.bio}>{s.me.bio}</p>}
+            {!P && <p data-profile-mode-content className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(mins)}</p>}
+            <div data-profile-mode-content className={`mt-4 grid ${P ? "grid-cols-6" : "grid-cols-3"} divide-x divide-border rounded-2xl bg-background/60 py-2.5`}>
+              {P && <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></>}
               <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
               <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
               <Stat v={new Set(s.buddies.map((b) => b.name)).size} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
