@@ -189,9 +189,6 @@ function RealProfile({ name }: { name: string }) {
   const s = useStore();
   const r = s.real(name);
   const p = r?.profile;
-  const on = s.following.has(name);
-  const isBuddy = s.buddies.some((b) => b.name === name);
-  const followsMe = s.myFollowers.includes(name);
   const [fs, setFs] = useState<{ mins: number } | null | "err">(null);
   const [section, setSection] = useState<"f" | "p">("f");
   useEffect(() => {
@@ -538,17 +535,50 @@ export function QrModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies"; name?: string | undefined }) {
+export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies" | "mutual"; name?: string | undefined }) {
   const s = useStore();
-  const owner = name ? s.real(name) : null;
-  const list = [...new Set(name ? owner?.[mode] ?? [] : mode === "followers" ? s.myFollowers : mode === "following" ? [...s.following] : s.buddies.map((b) => b.name))];
-  const sub = name ? `@${name}` : mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
+  const ownerId = name ? s.real(name)?.profile.id : s.uid;
+  const [rows, setRows] = useState<Profile[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [state, setState] = useState<"loading" | "err" | "ok">("loading");
+  const [more, setMore] = useState(false);
+  const req = useRef(0);
+  const load = async (page: number) => {
+    if (!ownerId) return;
+    const token = ++req.current;
+    if (page === 0) setState("loading"); else setMore(true);
+    try {
+      const d = mode === "mutual"
+        ? (s.uid && ownerId !== s.uid ? await mutualConnections(s.uid, ownerId) : { rows: [], total: 0 })
+        : await listRelations(ownerId, mode, page);
+      if (token !== req.current) return; // a newer profile/mode superseded this response
+      setRows((r) => (page === 0 ? d.rows : [...r, ...d.rows.filter((x) => !r.some((y) => y.id === x.id))]));
+      setTotal(d.total);
+      setState("ok");
+    } catch {
+      if (token !== req.current) return;
+      setState("err");
+    } finally {
+      if (token === req.current) setMore(false);
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setRows([]); setTotal(null); void load(0); }, [ownerId, mode, s.uid]);
+  const title = mode === "followers" ? "Followers" : mode === "following" ? "Following" : mode === "buddies" ? "Buddies" : "Followed by";
+  const sub = mode === "mutual" ? `People you follow who follow @${name}.`
+    : name ? `@${name}${total !== null ? ` · ${total}` : ""}`
+    : mode === "followers" ? "People who follow you." : mode === "following" ? "People you follow." : "You follow each other: you can invite each other to a Beat Room.";
+  const empty = mode === "followers" ? "No followers yet." : mode === "following" ? "Not following anyone yet." : mode === "buddies" ? "No Buddies yet. When you follow each other, they show up here." : "No mutual connections yet.";
+  const hasMore = total !== null && rows.length < total;
   return (
-    <Screen onBack={s.pop} title={mode === "followers" ? "Followers" : mode === "following" ? "Following" : "Buddies"} sub={sub}>
+    <Screen onBack={s.pop} title={title} sub={sub}>
       <div className="px-5 pb-10 pt-3 md:grid md:grid-cols-2 md:gap-x-8">
-        {!list.length && <p className="py-6 text-sm text-muted-foreground">No {mode} yet.</p>}
-        {list.map((n) => { const r = s.real(n); if (r) return <UserRow key={n} name={n} info={`${ROLE_LABEL[r.profile.role]}${s.buddies.some((b) => b.name === n) ? " · Buddy" : ""}`} />; if (n === s.me.username) return <UserRow key={n} name={n} info={ROLE_LABEL[s.me.role ?? "freestyler"]} />; const isP = PRODUCERS.some((p) => p.name === n); const u = userByName(n); return <UserRow key={n} name={n} producer={isP} info={isP ? "Producer" : `${u.genres[0]} · ${u.city}`} />; })}
+        {state === "loading" && <p role="status" className="py-6 text-sm text-muted-foreground">Loading…</p>}
+        {state === "err" && <div role="alert" className="py-6"><p className="text-sm text-muted-foreground">Couldn't load this list.</p><Button variant="ghost" onClick={() => void load(0)}>Try again</Button></div>}
+        {state === "ok" && !rows.length && <p className="py-6 text-sm text-muted-foreground">{empty}</p>}
+        {rows.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}
       </div>
+      {hasMore && <div className="px-5 pb-10"><Button variant="outline" disabled={more} onClick={() => void load(Math.floor(rows.length / REL_PAGE))}>{more ? "Loading…" : `Load more (${rows.length} of ${total})`}</Button></div>}
     </Screen>
   );
 }
