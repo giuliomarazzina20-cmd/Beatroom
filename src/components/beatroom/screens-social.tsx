@@ -239,11 +239,9 @@ function RealProfile({ name }: { name: string }) {
           {fs === "err"
             ? <p className="mt-2 text-xs text-muted-foreground">Freestyle time unavailable</p>
             : fs && <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(fs.mins)}</p>}
+          <FollowedBy ownerId={p.id} ownerName={p.username} />
           <div className="mt-3 flex flex-col gap-2 sm:max-w-xs">
-            <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
-            {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
-              : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
-              : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+            <RelationButton name={name} />
           </div>
         </div>
       </div>
