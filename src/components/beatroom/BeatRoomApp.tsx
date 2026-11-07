@@ -32,6 +32,8 @@ import { POST_QUERY, useQueryClient } from "./freestyle-posts";
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review", "solo-session"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+/** In-flight follow/unfollow targets: one request per pair, so double taps and retries never duplicate a relation. */
+const followLock = new Set<string>();
 
 export default function BeatRoomApp() {
   const queryClient = useQueryClient();
