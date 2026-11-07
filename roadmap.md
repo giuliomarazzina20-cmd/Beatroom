@@ -217,3 +217,10 @@
 - [x] After full success: toast + Home; unselected unsaved takes ask keep/discard first; video takes never saved as audio-only
 - [x] 9 new tests (snapshot freeze, speaker zeroing, key reuse, order/concurrency, failure isolation, auth abort, video message, retry identity)
 - [ ] Real iPhone/Android check (needs user device)
+
+## Prompt 21 — struttura profilo (fatto)
+- [x] Header profilo visitato: avatar+nome, 3 contatori (Followers/Following/Buddies), bio max 3 righe, riga tempo freestyle, niente generi/Sessions/Posts count
+- [x] Sezioni per ruolo reale: freestyler=solo post, producer=solo beat, both=selettore unico Freestyler/Producer con icone
+- [x] Profilo proprio: rimossi Sessions/generi, bio 3 righe, riga "X min freestyle", mantenuti Edit/Saved/Downloads/impostazioni
+- [x] Edit profile: anteprima bio a 3 righe, testo completo conservato
+- [x] Verifiche: 167 test, build OK, browser mobile+desktop (proprio, freestyler, both); NON ESEGUITE: dispositivi reali, bio emoji/lunghe su device

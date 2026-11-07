@@ -8,7 +8,7 @@ import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2 } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
@@ -118,6 +118,23 @@ function RoleBadge({ role }: { role: Role }) {
   return <span className="inline-block shrink-0 rounded-full border border-purple/40 bg-purple/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-purple-light">{ROLE_LABEL[role]}</span>;
 }
 
+/** Compact freestyle-time line: "0 min freestyle", "1 min freestyle", "45 min freestyle", "6 h 20 min freestyle". */
+export function fsTimeLabel(mins: number): string {
+  if (mins < 60) return `${mins} min freestyle`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} h ${m} min freestyle` : `${h} h freestyle`;
+}
+
+/** Single Freestyler/Producer section selector used on profiles with both roles. */
+function ProfileSectionTabs({ value, onChange }: { value: "f" | "p"; onChange: (v: "f" | "p") => void }) {
+  return (
+    <div className="mx-5 flex gap-1 rounded-full border border-border bg-surface p-1 text-sm font-semibold sm:max-w-md lg:mx-auto" role="tablist">
+      <button role="tab" aria-selected={value === "f"} onClick={() => onChange("f")} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200 ${value === "f" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}><LayoutGrid className="h-4 w-4" />Freestyler</button>
+      <button role="tab" aria-selected={value === "p"} onClick={() => onChange("p")} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200 ${value === "p" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}><Music2 className="h-4 w-4" />Producer</button>
+    </div>
+  );
+}
+
 /** Profile of a real Beat Room account */
 function RealProfile({ name }: { name: string }) {
   const s = useStore();
@@ -126,53 +143,71 @@ function RealProfile({ name }: { name: string }) {
   const on = s.following.has(name);
   const isBuddy = s.buddies.some((b) => b.name === name);
   const followsMe = s.myFollowers.includes(name);
-  const [fs, setFs] = useState<{ mins: number; n: number } | null>(null);
+  const [fs, setFs] = useState<{ mins: number } | null | "err">(null);
+  const [section, setSection] = useState<"f" | "p">("f");
   useEffect(() => {
     if (!p) return;
     let off = false;
-    supabase.from("freestyles").select("secs").eq("user_id", p.id).eq("visibility", "public").then(({ data }) => {
-      if (off || !data) return;
+    setFs(null);
+    supabase.from("freestyles").select("secs").eq("user_id", p.id).eq("visibility", "public").then(({ data, error }) => {
+      if (off) return;
+      if (error || !data) { setFs("err"); return; }
       const secs = data.reduce((a, r) => a + ((r as { secs: number }).secs ?? 0), 0);
-      setFs({ mins: Math.round(secs / 60), n: data.length });
+      setFs({ mins: Math.round(secs / 60) });
     });
     return () => { off = true; };
   }, [p?.id]);
-  const fsLabel = fs ? (fs.mins >= 60 ? `${Math.floor(fs.mins / 60)} h` : `${fs.mins} min`) : "…";
   if (!r || !p) return null;
+  const beats = BEATS.filter((b) => isDbBeat(b) && b.producerId === p.id);
+  const both = p.role === "both";
+  const showBeats = p.role === "producer" || (both && section === "p");
+  const showPosts = p.role === "freestyler" || (both && section === "f");
   return (
     <Screen onBack={s.pop}>
-      <div className="flex flex-col items-center px-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_220px] lg:items-center lg:gap-8">
-        <div className="flex flex-col items-center lg:flex-row lg:items-center lg:gap-5">
-          <Avatar name={p.display_name} photo={p.avatar_url} size={92} active />
-          <div className="flex flex-col items-center lg:items-start">
-            <h1 className="mt-3 font-display text-2xl font-bold lg:mt-0">{p.display_name}</h1>
-            <p className="text-sm text-muted-foreground">@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
-            <RoleBadge role={p.role} />
-            {p.bio && <p className="mt-2 text-center text-sm lg:text-left">{p.bio}</p>}
-            {(() => { const ig = normalizeInstagram(p.instagram); return ig ? (
-              <a href={instagramHref(ig)} target="_blank" rel="noopener noreferrer" className="press mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-semibold">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
-                @{ig}
-              </a>) : null; })()}
-            <div className="mt-2 flex flex-wrap justify-center gap-1.5">{p.genres.map((g) => <Chip key={g} purple>{g}</Chip>)}</div>
+      <div className="px-5 md:px-8">
+        <div className="mx-auto flex max-w-3xl items-center gap-4">
+          <Avatar name={p.display_name} photo={p.avatar_url} size={84} active className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-display text-xl font-bold leading-tight tracking-tight" title={p.display_name}>{p.display_name}</h1>
+            <p className="truncate text-sm text-muted-foreground" title={`@${p.username}`}>@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
+            <div className="mt-2 flex rounded-2xl border border-border bg-surface py-2">
+              <Stat v={r.followers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} />
+              <Stat v={r.following.length} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} />
+              <Stat v={r.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} />
+            </div>
           </div>
         </div>
-        <div className="mt-5 flex w-full rounded-2xl border border-border bg-surface py-3 lg:mt-0">
-          <Stat v={r.followers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} /><Stat v={r.following.length} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} /><Stat v={r.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} /><Stat v={fsLabel} l="Freestyle" red /><Stat v={fs?.n ?? "…"} l="Sessions" />
-        </div>
-        <div className="mt-4 flex w-full flex-col gap-2">
-          <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
-          {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
-            : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
-            : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+        <div className="mx-auto mt-3 max-w-3xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <RoleBadge role={p.role} />
+            {(() => { const ig = normalizeInstagram(p.instagram); return ig ? (
+              <a href={instagramHref(ig)} target="_blank" rel="noopener noreferrer" className="press inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
+                @{ig}
+              </a>) : null; })()}
+          </div>
+          {p.bio && <p className="mt-2 line-clamp-3 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90" title={p.bio}>{p.bio}</p>}
+          {fs === "err"
+            ? <p className="mt-2 text-xs text-muted-foreground">Freestyle time unavailable</p>
+            : fs && <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(fs.mins)}</p>}
+          <div className="mt-3 flex flex-col gap-2 sm:max-w-xs">
+            <button onClick={() => s.toggleFollow(name)} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{on ? "Following" : followsMe ? "Follow back" : "Follow"}</button>
+            {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">Buddy ✓ you follow each other</p>
+              : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
+              : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+          </div>
         </div>
       </div>
-      {p.role !== "freestyler" && (() => { const pb = BEATS.filter((b) => isDbBeat(b) && b.producerId === p.id); return <>
-        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Beats · {pb.length}</h2>
-        {pb.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{pb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
-      </>; })()}
-      <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-10">Posts</h2>
-      <div className="px-4 pb-40"><FreestylePosts author={p.id} /></div>
+      {both && <div className="pt-6 lg:pt-8"><ProfileSectionTabs value={section} onChange={setSection} /></div>}
+      {showBeats && <>
+        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Beats · {beats.length}</h2>
+        {beats.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
+      </>}
+      {showPosts && <>
+        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Posts</h2>
+        <div className="px-4"><FreestylePosts author={p.id} /></div>
+      </>}
+      <div className="pb-40" />
     </Screen>
   );
 }
@@ -315,7 +350,6 @@ export function ProfileScreen() {
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
   const mins = Math.round(s.mySessions.reduce((a, x) => a + x.secs, 0) / 60);
-  const hours = mins >= 60 ? `${Math.floor(mins / 60)} h` : `${mins} min`;
   const P = s.mode === "producer";
   const profileRef = useRef<HTMLDivElement>(null);
   const previousMode = useRef(s.mode);
@@ -384,10 +418,10 @@ export function ProfileScreen() {
               </div>
               <button onClick={() => s.push({ k: "edit" })} className="press mb-1 hidden shrink-0 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold sm:block">Edit profile</button>
             </div>
-            {s.me.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90">{s.me.bio}</p>}
-            {s.me.genres.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{s.me.genres.map((g) => <span key={g} className="rounded-full border border-purple/35 bg-purple/12 px-3 py-1 text-xs font-semibold text-purple-light">{g}</span>)}</div>}
-            <div data-profile-mode-content className={`mt-4 grid ${P ? "grid-cols-6" : "grid-cols-5"} divide-x divide-border rounded-2xl bg-background/60 py-2.5`}>
-              {P ? <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></> : <><Stat v={hours} l="Freestyle" red /><Stat v={s.mySessions.length} l="Sessions" /></>}
+            {s.me.bio && <p className="mt-3 line-clamp-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90" title={s.me.bio}>{s.me.bio}</p>}
+            {!P && <p data-profile-mode-content className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(mins)}</p>}
+            <div data-profile-mode-content className={`mt-4 grid ${P ? "grid-cols-6" : "grid-cols-3"} divide-x divide-border rounded-2xl bg-background/60 py-2.5`}>
+              {P && <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></>}
               <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
               <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
               <Stat v={new Set(s.buddies.map((b) => b.name)).size} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
@@ -487,6 +521,10 @@ export function EditProfile() {
       <div className="space-y-4 px-5 pb-40 pt-4">
         <AvatarPicker photo={m.photo} name={m.name} onPick={(photo) => setM((x) => ({ ...x, photo }))} />
         {field("Name", "name")}{field("Username", "username")}{field("Bio", "bio", true)}
+        {m.bio.trim() && <div className="rounded-2xl border border-border bg-surface/50 px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Preview · shown in up to 3 lines</p>
+          <p className="mt-1 line-clamp-3 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/90">{m.bio}</p>
+        </div>}
         <label className="block"><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">City</span>
           <input value={m.city ?? ""} onChange={(e) => setM({ ...m, city: e.target.value })} className="mt-1 w-full min-w-0 max-w-full rounded-2xl bg-surface px-4 py-3 text-base outline-none" /></label>
         <div><span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">I use Beat Room as</span><RolePicker value={m.role ?? "freestyler"} onChange={(role) => setM({ ...m, role })} /></div>
