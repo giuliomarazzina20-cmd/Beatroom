@@ -12,7 +12,7 @@ import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Book
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABEL, type Role } from "./social";
+import { ROLE_LABEL, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
@@ -132,6 +132,55 @@ function ProfileSectionTabs({ value, onChange }: { value: "f" | "p"; onChange: (
       <button role="tab" aria-selected={value === "f"} onClick={() => onChange("f")} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200 ${value === "f" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}><LayoutGrid className="h-4 w-4" />Freestyler</button>
       <button role="tab" aria-selected={value === "p"} onClick={() => onChange("p")} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200 ${value === "p" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}><Music2 className="h-4 w-4" />Producer</button>
     </div>
+  );
+}
+
+/** Follow / Following / Buddy button with an Unfollow menu. State is relative to the signed-in visitor. */
+function RelationButton({ name }: { name: string }) {
+  const s = useStore();
+  const on = s.following.has(name);
+  const followsMe = s.myFollowers.includes(name);
+  const isBuddy = on && followsMe;
+  const [menu, setMenu] = useState(false);
+  const label = isBuddy ? "Buddy ✓" : on ? "Following" : followsMe ? "Follow back" : "Follow";
+  return (
+    <>
+      <button onClick={() => { if (on) setMenu(true); else s.toggleFollow(name); }} className={`press w-full rounded-full py-3 font-semibold ${on ? "bg-surface-2" : "bg-primary"}`}>{label}</button>
+      {isBuddy ? <p className="rounded-full bg-purple/20 py-2.5 text-center text-sm font-semibold text-purple-light">You follow each other</p>
+        : followsMe && !on ? <p className="text-center text-xs text-muted-foreground">Follows you. Follow back to become Buddies.</p>
+        : on ? <p className="text-center text-xs text-muted-foreground">You'll be Buddies when they follow you back.</p> : null}
+      {menu && <Sheet onClose={() => setMenu(false)} title={`@${name}`}>
+        <div className="space-y-2">
+          <button onClick={() => { setMenu(false); s.toggleFollow(name); }} className="press w-full rounded-2xl border border-primary/50 bg-primary/10 py-3.5 font-semibold text-primary">Unfollow</button>
+          <button onClick={() => setMenu(false)} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">Cancel</button>
+          <p className="px-1 pt-1 text-center text-xs text-muted-foreground">Only your follow is removed. Their follow stays unchanged.</p>
+        </div>
+      </Sheet>}
+    </>
+  );
+}
+
+/** "Followed by @a, @b and N others" — people the visitor follows who follow this profile's owner. */
+function FollowedBy({ ownerId, ownerName }: { ownerId: string; ownerName: string }) {
+  const s = useStore();
+  const [data, setData] = useState<RelPage | null>(null);
+  const followingVersion = [...s.following].sort().join(",");
+  useEffect(() => {
+    if (!s.uid || s.uid === ownerId) { setData(null); return; }
+    let off = false;
+    mutualConnections(s.uid, ownerId).then((d) => { if (!off) setData(d); }).catch(() => { if (!off) setData(null); });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.uid, ownerId, followingVersion]);
+  if (!data || !data.total) return null;
+  const shown = data.rows.slice(0, 2).map((p) => "@" + p.username);
+  const others = data.total - shown.length;
+  const label = shown.length === 1 ? shown[0] : `${shown[0]}${others > 0 ? ", " : " and "}${shown[1]}`;
+  return (
+    <button onClick={() => s.push({ k: "follows", mode: "mutual", name: ownerName })} className="press mt-2 flex items-center gap-2 text-left">
+      <span className="flex -space-x-2">{data.rows.slice(0, 3).map((p) => <Avatar key={p.id} name={p.display_name} photo={p.avatar_url} size={22} className="ring-2 ring-background" />)}</span>
+      <span className="text-xs text-muted-foreground">Followed by <span className="font-semibold text-foreground">{label}</span>{others > 0 ? ` and ${others} other${others > 1 ? "s" : ""}` : ""}</span>
+    </button>
   );
 }
 
