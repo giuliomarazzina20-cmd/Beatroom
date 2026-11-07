@@ -8,7 +8,7 @@ import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2 } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
@@ -116,6 +116,23 @@ function Stat({ v, l, onClick, red }: { v: string | number; l: string; onClick?:
 
 function RoleBadge({ role }: { role: Role }) {
   return <span className="inline-block shrink-0 rounded-full border border-purple/40 bg-purple/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-purple-light">{ROLE_LABEL[role]}</span>;
+}
+
+/** Compact freestyle-time line: "0 min freestyle", "1 min freestyle", "45 min freestyle", "6 h 20 min freestyle". */
+export function fsTimeLabel(mins: number): string {
+  if (mins < 60) return `${mins} min freestyle`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} h ${m} min freestyle` : `${h} h freestyle`;
+}
+
+/** Single Freestyler/Producer section selector used on profiles with both roles. */
+function ProfileSectionTabs({ value, onChange }: { value: "f" | "p"; onChange: (v: "f" | "p") => void }) {
+  return (
+    <div className="mx-5 flex gap-1 rounded-full border border-border bg-surface p-1 text-sm font-semibold sm:max-w-md lg:mx-auto" role="tablist">
+      <button role="tab" aria-selected={value === "f"} onClick={() => onChange("f")} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200 ${value === "f" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}><LayoutGrid className="h-4 w-4" />Freestyler</button>
+      <button role="tab" aria-selected={value === "p"} onClick={() => onChange("p")} className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200 ${value === "p" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}><Music2 className="h-4 w-4" />Producer</button>
+    </div>
+  );
 }
 
 /** Profile of a real Beat Room account */
