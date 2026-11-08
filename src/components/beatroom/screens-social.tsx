@@ -393,7 +393,19 @@ export function ProfileScreen() {
   const savedS = allSessions.filter((x) => s.savedSessions.has(x.id));
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const dl = BEATS.filter((b) => s.downloads.has(b.id));
-  const mins = Math.round(s.mySessions.reduce((a, x) => a + x.secs, 0) / 60);
+  // Verified participation time from the backend total; null while loading, "err" on failure (never shown as 0)
+  const [myFs, setMyFs] = useState<{ mins: number } | null | "err">(null);
+  useEffect(() => {
+    if (!s.uid) return;
+    let off = false;
+    supabase.from("profiles").select("freestyle_seconds").eq("id", s.uid).maybeSingle().then(({ data, error }) => {
+      if (off) return;
+      if (error || !data) { setMyFs("err"); return; }
+      setMyFs({ mins: Math.floor(((data as { freestyle_seconds: number | null }).freestyle_seconds ?? 0) / 60) });
+    });
+    return () => { off = true; };
+  }, [s.uid]);
+  const mins = myFs && myFs !== "err" ? myFs.mins : 0;
   const P = s.mode === "producer";
   const profileRef = useRef<HTMLDivElement>(null);
   const previousMode = useRef(s.mode);
