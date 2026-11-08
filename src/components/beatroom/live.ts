@@ -28,6 +28,23 @@ export async function loadMyPrivateLives(uid: string): Promise<(LiveRow & { host
   return rows.flatMap((r) => { const u = ps?.find((p) => p.id === r.host_id)?.username; return u ? [{ ...r, host_username: u }] : []; });
 }
 
+const TIME_HEARTBEAT_MS = 15000;
+/**
+ * Participant heartbeat for verified freestyle time. The backend credits at most 45s per
+ * call, only while the session is active and another participant is present; reconnects,
+ * second devices and retries never double-count. Recording/saving is irrelevant here.
+ */
+export function useFreestyleTime(room: string | undefined, on: boolean) {
+  useEffect(() => {
+    if (!room || !on) return;
+    const beat = () => void supabase.rpc("session_heartbeat", { _room: room }).then(({ error }) => { if (error) console.warn("[time]", error.message); });
+    beat();
+    const i = window.setInterval(beat, TIME_HEARTBEAT_MS);
+    window.addEventListener("pagehide", beat);
+    return () => { clearInterval(i); window.removeEventListener("pagehide", beat); };
+  }, [room, on]);
+}
+
 /** Host only: keeps the session row alive while the call is open, removes it on leave. */
 export function useLiveRow(room: string | undefined, host: boolean, uid: string | null, d: { title: string; participants: string[]; participantIds: string[]; beat: string; vis: "public" | "private"; viewers: number }) {
   const dRef = useRef(d); dRef.current = d;

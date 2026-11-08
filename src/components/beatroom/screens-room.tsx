@@ -4,7 +4,7 @@ import { Users, Shuffle, X, Search, SwitchCamera, Music2, LogOut, ShieldCheck, C
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
-import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
+import { useFreestyleTime, useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
 import { startRecording, type Rec, type Tile } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
