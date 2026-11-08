@@ -71,6 +71,13 @@
       "when": 1794041940950,
       "tag": "0009_follows_no_self_follow",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794141104264,
+      "tag": "0010_freestyle_time_tracking",
+      "breakpoints": true
     }
   ]
 }
