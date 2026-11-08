@@ -195,11 +195,11 @@ function RealProfile({ name }: { name: string }) {
     if (!p) return;
     let off = false;
     setFs(null);
-    supabase.from("freestyles").select("secs").eq("user_id", p.id).eq("visibility", "public").then(({ data, error }) => {
+    // Verified participation time, credited server-side during shared sessions (Prompt 23)
+    supabase.from("profiles").select("freestyle_seconds").eq("id", p.id).maybeSingle().then(({ data, error }) => {
       if (off) return;
       if (error || !data) { setFs("err"); return; }
-      const secs = data.reduce((a, r) => a + ((r as { secs: number }).secs ?? 0), 0);
-      setFs({ mins: Math.round(secs / 60) });
+      setFs({ mins: Math.floor(((data as { freestyle_seconds: number | null }).freestyle_seconds ?? 0) / 60) });
     });
     return () => { off = true; };
   }, [p?.id]);
