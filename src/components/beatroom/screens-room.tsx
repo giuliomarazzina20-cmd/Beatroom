@@ -4,7 +4,7 @@ import { Users, Shuffle, X, Search, SwitchCamera, Music2, LogOut, ShieldCheck, C
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
-import { useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
+import { useFreestyleTime, useLiveBroadcast, useLiveRow, useRoomVisibility } from "./live";
 import { startRecording, type Rec, type Tile } from "./recorder";
 import { useStore, type SessionCfg, type Summary } from "./store";
 import { useRoom, type BeatState } from "./realtime";
@@ -436,6 +436,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const announced = useRef(false);
   useEffect(() => { if (isPublic && cfg.host && cfg.room && !announced.current) { announced.current = true; s.lobby.sendLive(cfg.room); } }, [isPublic]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewers = useLiveBroadcast(cfg.room, s.me.username, isPublic, cam.stream, mic.stream, bs);
+  // Verified participation time: credited server-side while another real participant is present
+  useFreestyleTime(cfg.room, !!cfg.room && !cfg.bot);
   useLiveRow(cfg.room, !!cfg.host, s.uid, { title: `${ps.join(" vs ")}`, participants: ps, participantIds: [s.uid ?? "", ...ps.slice(1).map((u) => s.profiles.find((p) => p.username === u)?.id ?? "")].filter(Boolean), beat: bs.beat, vis: cfg.vis ?? "private", viewers });
   // Real recording: beat + my mic + remote voice, mixed on this device. Needs the others' consent.
   const [rec, setRec] = useState<"off" | "asking" | "on" | "saving">("off");

@@ -282,6 +282,41 @@ export type Database = {
           },
         ]
       }
+      freestyle_time_segments: {
+        Row: {
+          ended_at: string
+          id: string
+          room_id: string
+          seconds: number
+          started_at: string
+          user_id: string
+        }
+        Insert: {
+          ended_at: string
+          id?: string
+          room_id: string
+          seconds: number
+          started_at: string
+          user_id: string
+        }
+        Update: {
+          ended_at?: string
+          id?: string
+          room_id?: string
+          seconds?: number
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freestyle_time_segments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       freestyles: {
         Row: {
           audio_mime: string | null
@@ -467,6 +502,7 @@ export type Database = {
           city: string
           created_at: string
           display_name: string
+          freestyle_seconds: number
           genres: string[]
           id: string
           instagram: string
@@ -479,6 +515,7 @@ export type Database = {
           city?: string
           created_at?: string
           display_name: string
+          freestyle_seconds?: number
           genres?: string[]
           id: string
           instagram?: string
@@ -491,6 +528,7 @@ export type Database = {
           city?: string
           created_at?: string
           display_name?: string
+          freestyle_seconds?: number
           genres?: string[]
           id?: string
           instagram?: string
@@ -570,6 +608,32 @@ export type Database = {
           },
         ]
       }
+      session_presence: {
+        Row: {
+          last_seen: string
+          room_id: string
+          user_id: string
+        }
+        Insert: {
+          last_seen?: string
+          room_id: string
+          user_id: string
+        }
+        Update: {
+          last_seen?: string
+          room_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_presence_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -614,6 +678,7 @@ export type Database = {
         }
         Returns: string
       }
+      session_heartbeat: { Args: { _room: string }; Returns: number }
     }
     Enums: {
       user_role: "freestyler" | "producer" | "both"
