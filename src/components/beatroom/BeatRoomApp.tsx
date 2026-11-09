@@ -7,6 +7,7 @@ import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mod
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
+import { PostFeedScreen } from "./post-grid";
 import { RecScreen } from "./screens-rec";
 import { SoloRecordingScreen, SoloReviewScreen, SoloSessionScreen } from "./solo-recording-screen";
 import { SoloRecordProvider } from "./solo-record-state";
@@ -509,6 +510,7 @@ export default function BeatRoomApp() {
       case "edit": return <EditProfile />;
       case "follows": return <FollowsScreen mode={s.mode} name={s.name} />;
       case "session": return <SessionPlayer s={s.s} />;
+      case "post-feed": return <PostFeedScreen authorId={s.author} postId={s.postId} />;
       case "solo-recording": return <SoloRecordingScreen />;
       case "solo-review": return <SoloReviewScreen />;
       case "solo-session": return <SoloSessionScreen active={active} />;

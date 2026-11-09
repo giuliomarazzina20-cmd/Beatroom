@@ -1,20 +1,20 @@
 import { instagramHref, normalizeInstagram } from "./instagram";
 import { useFreestylePosts } from "./freestyle-posts";
-import { FREESTYLE_COLUMNS, toSession, type FreestyleRecord } from "./freestyle-record";
+import { PostGrid, SessionMediaControls, SessionMediaVisual, useSessionMedia } from "./post-grid";
 import { supabase } from "@/integrations/supabase/client";
-import { recordingUrl, isVideoMime } from "./recorder";
+import { isVideoMime } from "./recorder";
 import { RecordingDownload } from "./recording-download";
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Pause, RotateCcw, RotateCw, Volume2, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABEL, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
-import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Wave, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
+import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
   return (
@@ -249,7 +249,7 @@ function RealProfile({ name }: { name: string }) {
       </>}
       {showPosts && <>
         <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Posts</h2>
-        <div className="px-4"><FreestylePosts author={p.id} /></div>
+        <div className="mx-auto max-w-3xl px-4 md:px-8 lg:px-0"><PostGrid authorId={p.id} authorName={p.username} /></div>
       </>}
       <div className="pb-40" />
     </Screen>
@@ -495,7 +495,7 @@ export function ProfileScreen() {
       <div data-profile-mode-content className="mx-auto grid max-w-5xl grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 [&>p]:col-span-full">
         {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
         {P && t === 1 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
-        {!P && t === 0 && (pubs.length ? pubs.map((x) => <SessionCard key={x.id} s={x} />) : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.goTab("rec")} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Record a freestyle</button></div>)}
+        {!P && t === 0 && (pubs.length ? <div className="col-span-full"><PostGrid authorId={s.uid ?? ""} authorName={s.me.username} /></div> : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.goTab("rec")} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Record a freestyle</button></div>)}
         {!P && t === 1 && (
           <>
             {privs.length > 0 && <>
@@ -630,90 +630,24 @@ export function EditProfile() {
 }
 
 export function SessionPlayer({ s: initial }: { s: Session }) {
-  const [x, setRecording] = useState(initial);
   const s = useStore();
+  const m = useSessionMedia(initial);
+  const x = m.x;
   const b = BEATS.find((b) => b.id === x.beat);
   const author = x.ownerId === s.uid ? { username: s.me.username, display_name: s.me.name, avatar_url: s.me.photo } : s.profiles.find((p) => p.id === x.ownerId);
   const desk = useIsDesktop();
-  const ref = useRef<HTMLVideoElement>(null);
-  const isVid = isVideoMime(x.mime);
-  const [t, setT] = useState(0);
-  const [dur, setDur] = useState(x.secs);
-  const [on, setOn] = useState(false);
-  const [vol, setVol] = useState(80);
-  const [drag, setDrag] = useState<number | null>(null);
-  const [st, setSt] = useState<"loading" | "ready" | "none" | "error">(x.audioPath ? "loading" : "none");
   useEffect(() => { s.setPlaying(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [attempt, setAttempt] = useState(0);
-  const renewed = useRef(false);
-  const resumeAt = useRef(0);
-  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    let off = false;
-    setSt("loading"); setOn(false);
-    const a = ref.current;
-    const timer = setTimeout(() => { if (!off) setSt("error"); }, 20000);
-    loadTimer.current = timer;
-    void (async () => {
-      const { data, error } = await supabase.from("freestyles").select(FREESTYLE_COLUMNS).eq("id", initial.id).maybeSingle();
-      if (off) return;
-      if (error || !data?.audio_path) { setSt("error"); clearTimeout(timer); return; }
-      const current = toSession(data as FreestyleRecord); setRecording(current);
-      const url = await recordingUrl(data.audio_path);
-      if (off) return;
-      if (!url || !a) { setSt("error"); clearTimeout(timer); return; }
-      a.src = url; a.load();
-    })().catch(() => { if (!off) { setSt("error"); clearTimeout(timer); } });
-    return () => { off = true; clearTimeout(timer); if (a) { a.pause(); a.removeAttribute("src"); a.load(); } };
-  }, [initial.id, attempt]);
-  useEffect(() => { if (ref.current) ref.current.volume = vol / 100; }, [vol]);
-  // Browser-recorded WebM has no duration header: probe the end once so seeking works everywhere
-  const onMeta = (a: HTMLMediaElement) => {
-    if (loadTimer.current) clearTimeout(loadTimer.current);
-    if (Number.isFinite(a.duration) && a.duration > 0) { setDur(a.duration); if (resumeAt.current > 0) a.currentTime = Math.min(resumeAt.current, a.duration - .05); setSt("ready"); return; }
-    const fix = () => { a.removeEventListener("timeupdate", fix); if (Number.isFinite(a.duration) && a.duration > 0) setDur(a.duration); a.currentTime = 0; setSt("ready"); };
-    a.addEventListener("timeupdate", fix); a.currentTime = 1e7;
-  };
-  const toggle = () => { const a = ref.current; if (!a || st !== "ready") return; if (a.paused) void a.play().catch(() => setSt("error")); else a.pause(); };
-  const seekTo = (v: number) => { const a = ref.current; if (!a || st !== "ready") return; const to = Math.max(0, Math.min(dur - 0.05, v)); a.currentTime = to; setT(to); };
-  const shown = drag ?? t;
-  const pct = dur ? Math.min(100, (shown / dur) * 100) : 0;
-  const media = { ref, preload: "auto", playsInline: true, onLoadedMetadata: (e: React.SyntheticEvent<HTMLVideoElement>) => onMeta(e.currentTarget), onDurationChange: (e: React.SyntheticEvent<HTMLVideoElement>) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); },
-    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => setT(e.currentTarget.currentTime), onPlay: (e: React.SyntheticEvent<HTMLVideoElement>) => { document.querySelectorAll("audio,video").forEach((node) => { if (node instanceof HTMLMediaElement && node !== e.currentTarget) node.pause(); }); setOn(true); }, onPause: () => setOn(false), onEnded: () => setOn(false), onError: () => { setOn(false); if (!renewed.current) { renewed.current = true; resumeAt.current = ref.current?.currentTime ?? 0; setAttempt((n) => n + 1); } else setSt("error"); } };
   return (
     <Screen onBack={s.pop}>
-      {!isVid && <audio {...media} ref={ref as unknown as React.Ref<HTMLAudioElement>} className="hidden" />}
+      {!m.isVid && <audio {...m.media} ref={m.ref as unknown as React.Ref<HTMLAudioElement>} className="hidden" />}
       <div className="flex flex-col items-center px-6 pb-40 pt-2 lg:mx-auto lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:pt-8">
-        <div className="flex w-full flex-col items-center">{isVid ? (
-          <video {...media} onClick={toggle} className="aspect-[9/16] max-h-[60dvh] w-auto max-w-full rounded-3xl bg-surface object-contain" />
-        ) : <div className="relative">
-          <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? x.title} size={desk ? 380 : 260} rounded="rounded-3xl" big />
-          <div className="absolute inset-x-0 bottom-4 flex justify-center"><Wave playing={on} bars={24} tall={32} /></div>
-        </div>}
+        <div className="flex w-full flex-col items-center">
+        <SessionMediaVisual m={m} size={desk ? 380 : 260} />
         <h1 className="mt-6 max-w-full break-words text-center font-display text-2xl font-bold">{x.title}</h1>
         <p className="mt-1 flex items-center justify-center gap-2 text-center text-sm text-muted-foreground">{author && <><Avatar name={author.display_name} photo={author.avatar_url} size={28} />@{author.username}</>}{x.participants.length > 1 && ` · ${x.participants.join(", ")}`}</p>
         </div><div className="flex w-full flex-col items-center">
         <p className="mt-1 text-xs text-muted-foreground">{b ? <>{b.title} — <button onClick={() => s.push({ k: "producer", name: b.producer.replace(/^@/, "") })} className="underline">{b.producer}</button></> : "Beat unavailable"} · {x.date}</p>
-        {st === "none" || st === "error" ? (
-          <div className="mt-7 text-center"><p role="alert" className="text-sm text-muted-foreground">This freestyle is unavailable or couldn’t be loaded.</p><Button variant="outline" className="mt-3" onClick={() => { renewed.current = false; setAttempt((n) => n + 1); }}>Try again</Button></div>
-        ) : (<>
-        <div className="relative mt-7 h-6 w-full">
-          <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-surface-2" />
-          <div className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary" style={{ width: `${pct}%` }} />
-          <div className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground" style={{ left: `${pct}%` }} />
-          <input type="range" aria-label="Seek" min={0} max={Math.max(1, dur)} step={0.1} value={shown} disabled={st !== "ready"}
-            onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={() => { if (drag !== null) { seekTo(drag); setDrag(null); } }} onKeyUp={() => { if (drag !== null) { seekTo(drag); setDrag(null); } }}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-        </div>
-        <div className="flex w-full justify-between text-xs tabular-nums text-muted-foreground"><span>{fmt(Math.floor(shown))}</span><span>{fmt(Math.round(dur))}</span></div>
-        <div className="mt-4 flex items-center gap-8">
-          <button aria-label="Back 10 seconds" onClick={() => seekTo(t - 10)} className="press relative grid place-items-center"><RotateCcw className="h-7 w-7" /><span className="absolute text-[9px] font-bold">10</span></button>
-          <button aria-label={on ? "Pause" : "Play"} disabled={st !== "ready"} onClick={toggle} className="press grid h-16 w-16 place-items-center rounded-full bg-primary disabled:opacity-50">{on ? <Pause className="h-7 w-7" fill="currentColor" /> : <Play className="h-7 w-7 translate-x-0.5" fill="currentColor" />}</button>
-          <button aria-label="Forward 10 seconds" onClick={() => seekTo(t + 10)} className="press relative grid place-items-center"><RotateCw className="h-7 w-7" /><span className="absolute text-[9px] font-bold">10</span></button>
-        </div>
-        {st === "loading" && <p className="mt-2 text-xs text-muted-foreground">Loading recording…</p>}
-        <div className="mt-6 flex w-full items-center gap-3"><Volume2 className="h-5 w-5 text-muted-foreground" /><input type="range" value={vol} onChange={(e) => setVol(Number(e.target.value))} className="flex-1 accent-[var(--purple)]" /></div>
-        </>)}
+        <SessionMediaControls m={m} />
         <div className="mt-5 flex w-full gap-2">
           <RecordingDownload recording={x} />
           <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Saved" : "Save"}</button>
