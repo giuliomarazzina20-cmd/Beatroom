@@ -1,8 +1,8 @@
 import { instagramHref, normalizeInstagram } from "./instagram";
 import { useFreestylePosts } from "./freestyle-posts";
-import { FREESTYLE_COLUMNS, toSession, type FreestyleRecord } from "./freestyle-record";
+import { PostGrid, SessionMediaControls, SessionMediaVisual, useSessionMedia } from "./post-grid";
 import { supabase } from "@/integrations/supabase/client";
-import { recordingUrl, isVideoMime } from "./recorder";
+import { isVideoMime } from "./recorder";
 import { RecordingDownload } from "./recording-download";
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
@@ -249,7 +249,7 @@ function RealProfile({ name }: { name: string }) {
       </>}
       {showPosts && <>
         <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Posts</h2>
-        <div className="px-4"><FreestylePosts author={p.id} /></div>
+        <div className="mx-auto max-w-3xl px-4 md:px-8 lg:px-0"><PostGrid authorId={p.id} authorName={p.username} /></div>
       </>}
       <div className="pb-40" />
     </Screen>
