@@ -234,10 +234,10 @@
 - [x] Verifiche: 167 test, typecheck, build OK; browser: ciclo unfollow/re-follow senza duplicati (119→119), lista @mola "· 7" corretta
 - NON ESEGUITE: dispositivi reali, liste >30 con Load more (nessun account ha abbastanza relazioni), sessione scaduta
 
-## Prompt 24 — griglia post profilo + feed verticale (in corso)
+## Prompt 24 — griglia post profilo + feed verticale (fatto)
 - [x] PostGrid 3 colonne (celle quadrate, cover beat, icona audio/video, durata, aria-label, skeleton, Retry, "No posts yet", Load more)
 - [x] PostFeedScreen: feed verticale del solo profilo, apertura posizionata sul post selezionato via ID (pagine extra finché non trovato), banner se eliminato
 - [x] Una sola riproduzione: solo il post attivo monta il player; attivare un altro post mette in pausa il player globale; niente autoplay
 - [x] useSessionMedia estratto e condiviso tra SessionPlayer e feed (stessa rilettura riga, URL firmato, sonda durata WebM)
 - [x] SessionPlayer rifattorizzato sul motore condiviso, layout invariato
-- [ ] Verifiche browser + test + build
+- [x] Verifiche: 179 test, typecheck, build OK; browser autenticato mobile+desktop (griglia, apertura per ID anche su ultima cella, play, switch attivo, back, nessun errore pagina)
