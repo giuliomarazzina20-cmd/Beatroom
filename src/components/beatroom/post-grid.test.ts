@@ -24,7 +24,7 @@ describe("locatePost", () => {
 
 describe("postAriaLabel", () => {
   it("labels an audio post with title, author and duration", () => {
-    expect(postAriaLabel(post("a", { mime: "audio/mp4" }), "weste")).toBe("Take a — Audio post by @weste, 1:35");
+    expect(postAriaLabel(post("a", { mime: "audio/mp4" }), "weste")).toBe("Take a — Audio post by @weste, 01:35");
   });
   it("labels a video post as video", () => {
     expect(postAriaLabel(post("a", { mime: "video/webm" }), "weste")).toContain("Video post by @weste");
