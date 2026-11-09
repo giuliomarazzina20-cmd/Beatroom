@@ -510,7 +510,7 @@ export default function BeatRoomApp() {
       case "edit": return <EditProfile />;
       case "follows": return <FollowsScreen mode={s.mode} name={s.name} />;
       case "session": return <SessionPlayer s={s.s} />;
-      case "post-feed": return <PostFeedScreen author={s.author} postId={s.postId} />;
+      case "post-feed": return <PostFeedScreen authorId={s.author} postId={s.postId} />;
       case "solo-recording": return <SoloRecordingScreen />;
       case "solo-review": return <SoloReviewScreen />;
       case "solo-session": return <SoloSessionScreen active={active} />;
