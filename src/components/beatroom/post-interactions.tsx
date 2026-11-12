@@ -169,6 +169,12 @@ function CommentsSheet({ id, onClose }: { id: string; onClose: () => void }) {
 
   return (
     <Sheet onClose={onClose} title="Comments">
+      {confirmDel && (
+        <div role="dialog" aria-label="Delete comment" className="mb-4 rounded-2xl border border-border bg-background p-4">
+          <p className="text-sm font-semibold">Delete this comment?</p>
+          <div className="mt-3 flex gap-2"><Button variant="ghost" className="flex-1" onClick={() => setConfirmDel(null)}>Cancel</Button><Button variant="destructive" className="flex-1" disabled={delBusy} onClick={() => void del(confirmDel)}>{delBusy ? "Deleting…" : "Delete"}</Button></div>
+        </div>
+      )}
       {unavailable && <p role="alert" className="mb-3 rounded-2xl border border-primary/40 bg-primary/10 p-3 text-sm font-semibold text-primary">This post is no longer available.</p>}
       {!unavailable && <>
         {q.isPending && <p role="status" className="py-4 text-sm text-muted-foreground">Loading comments…</p>}
@@ -204,12 +210,6 @@ function CommentsSheet({ id, onClose }: { id: string; onClose: () => void }) {
           {text.length > COMMENT_MAX - 100 && <p className="mt-1 text-right text-[11px] text-muted-foreground">{text.length}/{COMMENT_MAX}</p>}
         </div>
       </>}
-      {confirmDel && (
-        <div role="dialog" aria-label="Delete comment" className="mt-4 rounded-2xl border border-border bg-background p-4">
-          <p className="text-sm font-semibold">Delete this comment?</p>
-          <div className="mt-3 flex gap-2"><Button variant="ghost" className="flex-1" onClick={() => setConfirmDel(null)}>Cancel</Button><Button variant="destructive" className="flex-1" disabled={delBusy} onClick={() => void del(confirmDel)}>{delBusy ? "Deleting…" : "Delete"}</Button></div>
-        </div>
-      )}
     </Sheet>
   );
 }
