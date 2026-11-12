@@ -14,6 +14,7 @@ import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABEL, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
+import { ProducerBeatList } from "./producer-beats";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
@@ -204,7 +205,6 @@ function RealProfile({ name }: { name: string }) {
     return () => { off = true; };
   }, [p?.id]);
   if (!r || !p) return null;
-  const beats = BEATS.filter((b) => isDbBeat(b) && b.producerId === p.id);
   const both = p.role === "both";
   const showBeats = p.role === "producer" || (both && section === "p");
   const showPosts = p.role === "freestyler" || (both && section === "f");
@@ -243,14 +243,12 @@ function RealProfile({ name }: { name: string }) {
         </div>
       </div>
       {both && <div className="pt-6 lg:pt-8"><ProfileSectionTabs value={section} onChange={setSection} /></div>}
-      {showBeats && <>
-        <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Beats · {beats.length}</h2>
-        {beats.length ? <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div> : <p className="px-5 text-sm text-muted-foreground">No beats published yet.</p>}
-      </>}
-      {showPosts && <>
+      {/* Both sections stay mounted so switching keeps loaded pages and state */}
+      {(p.role !== "freestyler") && <div hidden={!showBeats}><ProducerBeatList producerId={p.id} /></div>}
+      {(p.role !== "producer") && <div hidden={!showPosts}>
         <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold lg:pt-8">Posts</h2>
         <div className="mx-auto max-w-3xl px-4 md:px-8 lg:px-0"><PostGrid authorId={p.id} authorName={p.username} /></div>
-      </>}
+      </div>}
       <div className="pb-40" />
     </Screen>
   );
