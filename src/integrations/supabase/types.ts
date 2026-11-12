@@ -282,6 +282,78 @@ export type Database = {
           },
         ]
       }
+      freestyle_comments: {
+        Row: {
+          body: string
+          created_at: string
+          freestyle_id: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          freestyle_id: string
+          id: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          freestyle_id?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freestyle_comments_freestyle_id_fkey"
+            columns: ["freestyle_id"]
+            isOneToOne: false
+            referencedRelation: "freestyles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freestyle_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      freestyle_likes: {
+        Row: {
+          created_at: string
+          freestyle_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          freestyle_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          freestyle_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freestyle_likes_freestyle_id_fkey"
+            columns: ["freestyle_id"]
+            isOneToOne: false
+            referencedRelation: "freestyles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freestyle_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       freestyle_time_segments: {
         Row: {
           ended_at: string
@@ -639,7 +711,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_view_freestyle: { Args: { _id: string }; Returns: boolean }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
+      freestyle_stats: {
+        Args: { _ids: string[] }
+        Returns: {
+          comments: number
+          freestyle_id: string
+          liked: boolean
+          likes: number
+        }[]
+      }
       invited_to_room: { Args: { _room: string }; Returns: boolean }
       notify: {
         Args: {
@@ -679,6 +761,13 @@ export type Database = {
         Returns: string
       }
       session_heartbeat: { Args: { _room: string }; Returns: number }
+      set_freestyle_like: {
+        Args: { _id: string; _liked: boolean }
+        Returns: {
+          liked: boolean
+          likes: number
+        }[]
+      }
     }
     Enums: {
       user_role: "freestyler" | "producer" | "both"

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { ROLE_LABEL, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
 import { ProducerBeatList } from "./producer-beats";
+import { PostActions } from "./post-interactions";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
@@ -646,7 +647,8 @@ export function SessionPlayer({ s: initial }: { s: Session }) {
         </div><div className="flex w-full flex-col items-center">
         <p className="mt-1 text-xs text-muted-foreground">{b ? <>{b.title} — <button onClick={() => s.push({ k: "producer", name: b.producer.replace(/^@/, "") })} className="underline">{b.producer}</button></> : "Beat unavailable"} · {x.date}</p>
         <SessionMediaControls m={m} />
-        <div className="mt-5 flex w-full gap-2">
+        <div className="mt-3"><PostActions id={x.id} big /></div>
+        <div className="mt-3 flex w-full gap-2">
           <RecordingDownload recording={x} />
           <button onClick={() => s.toggleSaveSession(x.id)} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Bookmark className={`h-4 w-4 ${s.savedSessions.has(x.id) ? "text-primary" : ""}`} fill={s.savedSessions.has(x.id) ? "currentColor" : "none"} />{s.savedSessions.has(x.id) ? "Saved" : "Save"}</button>
           <button onClick={s.openShare} className="press flex flex-1 items-center justify-center gap-2 rounded-full bg-surface py-3 text-sm font-semibold"><Share2 className="h-4 w-4" />Share</button>

@@ -8,6 +8,8 @@ import { useFreestylePosts } from "./freestyle-posts";
 import { isVideoMime, recordingUrl } from "./recorder";
 import { RecordingDownload } from "./recording-download";
 import { useStore } from "./store";
+import { PostActions, primePostStats } from "./post-interactions";
+import { useQueryClient } from "@tanstack/react-query";
 import { Avatar, Cover, Screen, Wave, beatIdx } from "./ui";
 
 /** Flattened index of a post inside loaded pages, "more" when later pages may hold it, "missing" when it no longer exists. */
@@ -181,6 +183,7 @@ function FeedItem({ post, active, onActivate }: { post: Session; active: boolean
           <span className="absolute bottom-2 right-2 rounded-full bg-background/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm">{fmt(post.secs)}</span>
         </button>
       )}
+      <div className="mt-2"><PostActions id={post.id} /></div>
     </article>
   );
 }
@@ -203,6 +206,10 @@ export function PostFeedScreen({ authorId, postId }: { authorId: string; postId:
   const q = useFreestylePosts(s.uid, authorId);
   const posts = [...new Map((q.data?.pages.flat() ?? []).map((x) => [x.id, x])).values()];
   const [activeId, setActiveId] = useState(postId);
+  const qc = useQueryClient();
+  const idsKey = posts.map((x) => x.id).join(",");
+  // One aggregated stats read per loaded page set
+  useEffect(() => { if (idsKey) void primePostStats(qc, idsKey.split(",")); }, [idsKey, qc]);
   const positioned = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const authorProfile = authorId === s.uid ? { username: s.me.username } : s.profiles.find((p) => p.id === authorId);
