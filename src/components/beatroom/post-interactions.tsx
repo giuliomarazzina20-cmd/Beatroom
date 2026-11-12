@@ -63,7 +63,7 @@ async function sendLike(qc: QueryClient, id: string, toast: (m: string) => void)
   } finally { f.running = false; }
 }
 
-export function LikeButton({ id, big }: { id: string; big?: boolean }) {
+export function LikeButton({ id, big }: { id: string; big?: boolean | undefined }) {
   const s = useStore(); const qc = useQueryClient(); const q = usePostStats(id);
   const st = q.data;
   const tap = () => {
@@ -83,7 +83,7 @@ export function LikeButton({ id, big }: { id: string; big?: boolean }) {
   );
 }
 
-export function CommentButton({ id, big }: { id: string; big?: boolean }) {
+export function CommentButton({ id, big }: { id: string; big?: boolean | undefined }) {
   const q = usePostStats(id); const [open, setOpen] = useState(false);
   const sz = big ? "h-6 w-6" : "h-5 w-5";
   return (
@@ -97,7 +97,7 @@ export function CommentButton({ id, big }: { id: string; big?: boolean }) {
 }
 
 /** Like + comment row, shared by the feed and the post detail. */
-export function PostActions({ id, big }: { id: string; big?: boolean }) {
+export function PostActions({ id, big }: { id: string; big?: boolean | undefined }) {
   const q = usePostStats(id);
   return (
     <div className="flex items-center gap-1">
