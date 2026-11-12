@@ -88,3 +88,23 @@ export async function mutualConnections(viewerId: string, ownerId: string): Prom
   if (error) throw error;
   return { rows: ((data ?? []) as unknown as { profiles: Profile }[]).map((r) => r.profiles).filter(Boolean), total: count ?? 0 };
 }
+
+/** Page size for a producer's published beats on their profile */
+export const PRODUCER_BEATS_PAGE = 20;
+const BEAT_COLS = "id,producer_id,title,cover_url,bpm,genre,mood,description,duration_secs,plays,uses,saves,created_at,audio_path,audio_mime_type";
+/** Published beats of one producer: newest publication first, id as stable tie-breaker. Inserting a row is publishing (no drafts exist). */
+export async function listProducerBeats(producerId: string, page: number, profiles: Profile[]): Promise<{ rows: Beat[]; more: boolean }> {
+  const from = page * PRODUCER_BEATS_PAGE;
+  const { data, error } = await supabase.from("beats").select(BEAT_COLS).eq("producer_id", producerId)
+    .order("created_at", { ascending: false }).order("id", { ascending: false })
+    .range(from, from + PRODUCER_BEATS_PAGE);
+  if (error) throw error;
+  const rows = (data ?? []) as BeatRow[];
+  return { rows: rows.slice(0, PRODUCER_BEATS_PAGE).map((r) => toBeat(r, profiles)), more: rows.length > PRODUCER_BEATS_PAGE };
+}
+/** Merge pages, dropping duplicates by id while keeping first occurrence order */
+export function mergeBeatPages(pages: { rows: Beat[] }[]): Beat[] {
+  const seen = new Set<string>(); const out: Beat[] = [];
+  for (const p of pages) for (const b of p.rows) if (!seen.has(b.id)) { seen.add(b.id); out.push(b); }
+  return out;
+}
