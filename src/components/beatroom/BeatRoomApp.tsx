@@ -12,6 +12,7 @@ import { RecScreen } from "./screens-rec";
 import { SoloRecordingScreen, SoloReviewScreen, SoloSessionScreen } from "./solo-recording-screen";
 import { SoloRecordProvider } from "./solo-record-state";
 import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
+import { parseNotificationGo } from "@/lib/notification-target";
 import { FullPlayer } from "./screens-player";
 import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
 import { BarChart3 } from "lucide-react";
@@ -198,8 +199,7 @@ export default function BeatRoomApp() {
     const open = (href: string) => {
       const go = new URL(href, window.location.origin).searchParams.get("go");
       if (!go) return;
-      const [k, ...rest] = go.split(":"); const v = rest.join(":");
-      setStack((x) => [...x, k === "invite" ? { k: "invite", id: v } : k === "user" ? { k: "user", name: v } : k === "beat" ? { k: "beat", id: v } : { k: "notifs" }] as Scr[]);
+      setStack((x) => [...x, parseNotificationGo(go)]);
       window.history.replaceState(null, "", "/");
     };
     const t = setTimeout(() => open(window.location.href), 300);
