@@ -8,7 +8,9 @@ export function notificationTarget(n: NotificationLink) {
   if (n.type === "direct_message") return n.actor_id ? { k: "chat" as const, userId: n.actor_id } : null;
   if (!n.entity_id) return null;
   if (n.type === "freestyle_like" || n.type === "freestyle_comment") {
-    return n.actor_id ? { k: "post-feed" as const, author: n.entity_id.split("|")[0], postId: n.entity_id.slice(n.entity_id.indexOf("|") + 1) } : null;
+    const split = n.entity_id.indexOf("|");
+    if (split < 1 || split === n.entity_id.length - 1) return null;
+    return { k: "post-feed" as const, author: n.entity_id.slice(0, split), postId: n.entity_id.slice(split + 1) };
   }
   if (n.type === "beatroom_invite") return { k: "invite" as const, id: n.entity_id };
   if (n.type === "new_follower" || n.type === "new_buddy" || n.type === "invite_declined") return { k: "user" as const, name: n.entity_id };
