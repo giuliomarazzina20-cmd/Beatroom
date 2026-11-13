@@ -40,53 +40,36 @@ export const REL_PAGE = 30;
 
 const PROFILE_COLS = "id,username,display_name,avatar_url,bio,city,role,genres,instagram";
 
-/** Paginated relation list with an exact server-side total. Stable order: newest first, id as tiebreaker. */
-export async function listRelations(userId: string, mode: RelMode, page: number): Promise<RelPage> {
-  const from = page * REL_PAGE, to = from + REL_PAGE - 1;
-  if (mode === "buddies") {
-    // Mutual follows: people the user follows who also follow back.
-    const { data: mine, error: e1 } = await supabase.from("follows").select("following_id").eq("follower_id", userId);
-    if (e1) throw e1;
-    const ids = (mine ?? []).map((r) => (r as { following_id: string }).following_id);
-    if (!ids.length) return { rows: [], total: 0 };
-    const { data, error, count } = await supabase
-      .from("follows")
-      .select(`follower_id, profiles!follows_follower_id_fkey(${PROFILE_COLS})`, { count: "exact" })
-      .eq("following_id", userId)
-      .in("follower_id", ids)
-      .order("created_at", { ascending: false })
-      .range(from, to);
-    if (error) throw error;
-    return { rows: ((data ?? []) as unknown as { profiles: Profile }[]).map((r) => r.profiles).filter(Boolean), total: count ?? 0 };
-  }
-  const col = mode === "followers" ? "follower_id" : "following_id";
-  const eq = mode === "followers" ? "following_id" : "follower_id";
-  const fk = mode === "followers" ? "follows_follower_id_fkey" : "follows_following_id_fkey";
-  const { data, error, count } = await supabase
-    .from("follows")
-    .select(`${col}, profiles!${fk}(${PROFILE_COLS})`, { count: "exact" })
-    .eq(eq, userId)
-    .order("created_at", { ascending: false })
-    .range(from, to);
+async function profilesFor(rows: { profile_id: string; total: number }[]): Promise<RelPage> {
+  const ids = rows.map((r) => r.profile_id);
+  if (!ids.length) return { rows: [], total: 0 };
+  const { data, error } = await supabase.from("profiles").select(PROFILE_COLS).in("id", ids);
   if (error) throw error;
-  return { rows: ((data ?? []) as unknown as { profiles: Profile }[]).map((r) => r.profiles).filter(Boolean), total: count ?? 0 };
+  const byId = new Map(((data ?? []) as Profile[]).map((p) => [p.id, p]));
+  return { rows: ids.map((id) => byId.get(id)).filter((p): p is Profile => !!p), total: Number(rows[0]?.total ?? 0) };
 }
 
-/** People the viewer follows who follow the profile owner ("Followed by…"). */
-export async function mutualConnections(viewerId: string, ownerId: string): Promise<RelPage> {
-  const { data: mine, error: e1 } = await supabase.from("follows").select("following_id").eq("follower_id", viewerId);
-  if (e1) throw e1;
-  const ids = (mine ?? []).map((r) => (r as { following_id: string }).following_id).filter((id) => id !== ownerId);
-  if (!ids.length) return { rows: [], total: 0 };
-  const { data, error, count } = await supabase
-    .from("follows")
-    .select(`follower_id, profiles!follows_follower_id_fkey(${PROFILE_COLS})`, { count: "exact" })
-    .eq("following_id", ownerId)
-    .in("follower_id", ids)
-    .order("created_at", { ascending: false })
-    .limit(50);
+/** Paginated relation list with an exact server-side total (server function; raw follow rows are only visible to the people involved). */
+export async function listRelations(userId: string, mode: RelMode, page: number): Promise<RelPage> {
+  const { data, error } = await supabase.rpc("list_profile_relations", { _user: userId, _mode: mode, _offset: page * REL_PAGE, _limit: REL_PAGE });
   if (error) throw error;
-  return { rows: ((data ?? []) as unknown as { profiles: Profile }[]).map((r) => r.profiles).filter(Boolean), total: count ?? 0 };
+  return profilesFor((data ?? []) as { profile_id: string; total: number }[]);
+}
+
+/** People the viewer follows who follow the profile owner ("Followed by…"); always scoped to the signed-in viewer. */
+export async function mutualConnections(_viewerId: string, ownerId: string): Promise<RelPage> {
+  const { data, error } = await supabase.rpc("followed_by_mutuals", { _owner: ownerId, _offset: 0, _limit: 50 });
+  if (error) throw error;
+  return profilesFor((data ?? []) as { profile_id: string; total: number }[]);
+}
+
+export type FollowStats = { followers: number; following: number; buddies: number };
+/** Aggregate follower/following/Buddy counts for profiles, without exposing individual follow rows. */
+export async function fetchFollowStats(ids: string[]): Promise<Map<string, FollowStats>> {
+  if (!ids.length) return new Map();
+  const { data, error } = await supabase.rpc("profile_follow_stats", { _ids: ids });
+  if (error) throw error;
+  return new Map((data ?? []).map((r) => [r.profile_id, { followers: r.followers, following: r.following, buddies: r.buddies }]));
 }
 
 /** Page size for a producer's published beats on their profile */

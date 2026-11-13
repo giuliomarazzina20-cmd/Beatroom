@@ -12,7 +12,8 @@ import { Search, QrCode, Pencil, Play, Bookmark, Share2, Check, Camera, Lock, Tr
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABEL, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
+import { useQuery } from "@tanstack/react-query";
+import { ROLE_LABEL, fetchFollowStats, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
 import { ProducerBeatList } from "./producer-beats";
 import { PostActions } from "./post-interactions";
@@ -50,13 +51,15 @@ function UserRow({ name, info, producer }: { name: string; info: string; produce
 function Ranking() {
   const s = useStore();
   const [rank, setRank] = useState<"f" | "p">("f");
+  const ids = s.profiles.map((p) => p.id);
+  const stats = useQuery({ queryKey: ["follow-stats", ids.join(",")], queryFn: () => fetchFollowStats(ids), enabled: ids.length > 0, staleTime: 30_000 });
   return (
     <>
       <div className="mb-3 flex gap-2">
         {([["f", "Freestyler"], ["p", "Producer"]] as const).map(([k, l]) => <button key={k} onClick={() => setRank(k)} className={`press rounded-full border px-4 py-1.5 text-xs font-semibold ${rank === k ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{l}</button>)}
       </div>
       {(() => {
-        const list = s.profiles.filter((p) => (rank === "f" ? p.role !== "producer" : p.role !== "freestyler")).map((p) => ({ p, n: s.real(p.username)?.followers.length ?? 0 })).sort((x, y) => y.n - x.n);
+        const list = s.profiles.filter((p) => (rank === "f" ? p.role !== "producer" : p.role !== "freestyler")).map((p) => ({ p, n: stats.data?.get(p.id)?.followers ?? 0 })).sort((x, y) => y.n - x.n);
         if (!list.length) return <p className="py-6 text-center text-sm text-muted-foreground">No accounts yet.</p>;
         return list.map(({ p, n }, i) => (
           <button key={p.id} onClick={() => s.push({ k: rank === "f" ? "user" : "producer", name: p.username })} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface-2 ${i < 3 ? "mb-1 border bg-surface " + (i === 0 ? "border-primary" : "border-border") : ""}`}>
@@ -193,6 +196,8 @@ function RealProfile({ name }: { name: string }) {
   const p = r?.profile;
   const [fs, setFs] = useState<{ mins: number } | null | "err">(null);
   const [section, setSection] = useState<"f" | "p">("f");
+  const followVersion = r ? `${r.followers.length}:${r.following.length}` : "";
+  const fstats = useQuery({ queryKey: ["follow-stats", p?.id ?? "", followVersion], queryFn: async () => (await fetchFollowStats([p!.id])).get(p!.id) ?? null, enabled: !!p });
   useEffect(() => {
     if (!p) return;
     let off = false;
@@ -218,9 +223,9 @@ function RealProfile({ name }: { name: string }) {
             <h1 className="truncate font-display text-xl font-bold leading-tight tracking-tight" title={p.display_name}>{p.display_name}</h1>
             <p className="truncate text-sm text-muted-foreground" title={`@${p.username}`}>@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
             <div className="mt-2 flex rounded-2xl border border-border bg-surface py-2">
-              <Stat v={r.followers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} />
-              <Stat v={r.following.length} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} />
-              <Stat v={r.buddies.length} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} />
+              <Stat v={fstats.data?.followers ?? "–"} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers", name })} />
+              <Stat v={fstats.data?.following ?? "–"} l="Following" onClick={() => s.push({ k: "follows", mode: "following", name })} />
+              <Stat v={fstats.data?.buddies ?? "–"} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies", name })} />
             </div>
           </div>
         </div>
