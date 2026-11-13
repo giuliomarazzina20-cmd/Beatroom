@@ -246,6 +246,135 @@ export type Database = {
           },
         ]
       }
+      dm_conversations: {
+        Row: {
+          created_at: string
+          id: string
+          last_message_at: string | null
+          last_preview: string | null
+          last_sender: string | null
+          last_seq: number | null
+          user_a: string
+          user_b: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_message_at?: string | null
+          last_preview?: string | null
+          last_sender?: string | null
+          last_seq?: number | null
+          user_a: string
+          user_b: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_message_at?: string | null
+          last_preview?: string | null
+          last_sender?: string | null
+          last_seq?: number | null
+          user_a?: string
+          user_b?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_conversations_user_a_fkey"
+            columns: ["user_a"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_conversations_user_b_fkey"
+            columns: ["user_b"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dm_messages: {
+        Row: {
+          body: string
+          conversation_id: string
+          created_at: string
+          id: string
+          kind: string
+          sender_id: string
+          seq: number
+        }
+        Insert: {
+          body: string
+          conversation_id: string
+          created_at?: string
+          id: string
+          kind?: string
+          sender_id: string
+          seq?: number
+        }
+        Update: {
+          body?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          sender_id?: string
+          seq?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "dm_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dm_reads: {
+        Row: {
+          conversation_id: string
+          last_read_seq: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          conversation_id: string
+          last_read_seq?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          conversation_id?: string
+          last_read_seq?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_reads_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "dm_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_reads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       follows: {
         Row: {
           created_at: string
@@ -713,6 +842,7 @@ export type Database = {
     Functions: {
       can_view_freestyle: { Args: { _id: string }; Returns: boolean }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
+      dm_conversation_with: { Args: { _other: string }; Returns: string }
       followed_by_mutuals: {
         Args: { _limit: number; _offset: number; _owner: string }
         Returns: {
@@ -730,12 +860,17 @@ export type Database = {
         }[]
       }
       invited_to_room: { Args: { _room: string }; Returns: boolean }
+      is_dm_participant: { Args: { _conv: string }; Returns: boolean }
       list_profile_relations: {
         Args: { _limit: number; _mode: string; _offset: number; _user: string }
         Returns: {
           profile_id: string
           total: number
         }[]
+      }
+      mark_dm_read: {
+        Args: { _conv: string; _seq: number }
+        Returns: undefined
       }
       notify: {
         Args: {
@@ -772,6 +907,18 @@ export type Database = {
       respond_invite: {
         Args: { _id: string; _status: string }
         Returns: string
+      }
+      send_dm: {
+        Args: { _body: string; _id: string; _to: string }
+        Returns: {
+          body: string
+          conversation_id: string
+          created_at: string
+          id: string
+          kind: string
+          sender_id: string
+          seq: number
+        }[]
       }
       send_invite: {
         Args: {

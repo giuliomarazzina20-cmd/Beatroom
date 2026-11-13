@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Send } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { useStore } from "./store";
+import { Avatar, Screen } from "./ui";
+
+export const DM_MAX = 2000;
+export const DM_PAGE = 30;
+export const INBOX_PAGE = 20;
+
+export type DmMessage = { id: string; seq: number; conversation_id: string; sender_id: string; kind: string; body: string; created_at: string };
+type Local = { id: string; body: string; status: "sending" | "failed" };
+
+/** Valid message body, or null when empty/whitespace or over the limit. */
+export function cleanDm(text: string): string | null {
+  return text.trim() && text.length <= DM_MAX ? text : null;
+}
+/** Merge confirmed messages by id, ordered by server sequence. */
+export function mergeDm(a: DmMessage[], b: DmMessage[]): DmMessage[] {
+  const m = new Map(a.map((x) => [x.id, x]));
+  for (const x of b) m.set(x.id, x);
+  return [...m.values()].sort((x, y) => x.seq - y.seq);
+}
+const dayLabel = (iso: string) => {
+  const d = new Date(iso), t = new Date();
+  const y = new Date(); y.setDate(t.getDate() - 1);
+  if (d.toDateString() === t.toDateString()) return "Today";
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === t.getFullYear() ? undefined : "numeric" });
+};
+const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" });
+const shortWhen = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? timeLabel(iso) : new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" }));
+
+/** Unsent drafts per account + recipient, kept across view changes in this tab. */
+const drafts = new Map<string, string>();
+
+function useOtherProfile(id: string) {
+  const s = useStore();
+  const known = s.profiles.find((p) => p.id === id);
+  const q = useQuery({
+    queryKey: ["dm-profile", id], enabled: !known,
+    queryFn: async () => { const { data } = await supabase.from("profiles").select("id,username,display_name,avatar_url").eq("id", id).maybeSingle(); return data ?? null; },
+  });
+  return known ?? q.data ?? null;
+}
+
+type Conv = { id: string; user_a: string; user_b: string; last_message_at: string; last_seq: number; last_sender: string | null; last_preview: string | null };
+
+/** Inbox: conversations with at least one confirmed message, newest first. */
+export function MessagesScreen() {
+  const s = useStore(); const qc = useQueryClient(); const uid = s.uid ?? "";
+  const q = useInfiniteQuery({
+    queryKey: ["dm-inbox", uid], enabled: !!uid, initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const from = pageParam * INBOX_PAGE;
+      const { data, error } = await supabase.from("dm_conversations").select("id,user_a,user_b,last_message_at,last_seq,last_sender,last_preview")
+        .not("last_message_at", "is", null).order("last_message_at", { ascending: false }).order("id", { ascending: false }).range(from, from + INBOX_PAGE);
+      if (error) throw error;
+      const rows = (data ?? []) as Conv[];
+      const page = rows.slice(0, INBOX_PAGE);
+      const reads = page.length ? await supabase.from("dm_reads").select("conversation_id,last_read_seq").in("conversation_id", page.map((c) => c.id)) : { data: [] };
+      const rmap = new Map(((reads.data ?? []) as { conversation_id: string; last_read_seq: number }[]).map((r) => [r.conversation_id, r.last_read_seq]));
+      return { rows: page.map((c) => ({ ...c, unread: c.last_sender !== uid && (rmap.get(c.id) ?? 0) < c.last_seq })), more: rows.length > INBOX_PAGE };
+    },
+    getNextPageParam: (l, all) => (l.more ? all.length : undefined),
+    refetchOnWindowFocus: true,
+  });
+  useEffect(() => {
+    if (!uid) return;
+    const ch = supabase.channel(`dm-inbox-${uid}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "dm_conversations" }, () => { void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] }); })
+      .subscribe();
+    return () => { void supabase.removeChannel(ch); };
+  }, [uid, qc]);
+  const rows = [...new Map((q.data?.pages ?? []).flatMap((p) => p.rows).map((c) => [c.id, c])).values()];
+  return (
+    <Screen onBack={s.pop} title="Messages">
+      <div className="mx-auto max-w-2xl px-3 pb-40 pt-3">
+        {q.isPending && <div role="status" aria-label="Loading conversations" className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-surface" />)}</div>}
+        {q.isError && !rows.length && <div role="alert" className="px-2 py-6"><p className="text-sm text-muted-foreground">Couldn't load messages.</p><Button variant="ghost" onClick={() => void q.refetch()}>Retry</Button></div>}
+        {q.isSuccess && !rows.length && <p className="px-2 py-10 text-center text-sm text-muted-foreground">No messages yet</p>}
+        {rows.map((c) => <InboxRow key={c.id} c={c} />)}
+        {q.isFetchNextPageError && <div role="alert" className="px-2 pt-2"><p className="text-sm text-muted-foreground">Couldn't load more.</p><Button variant="ghost" onClick={() => void q.fetchNextPage()}>Retry</Button></div>}
+        {q.hasNextPage && !q.isFetchNextPageError && <Button variant="outline" className="mt-3 w-full" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
+      </div>
+    </Screen>
+  );
+}
+
+function InboxRow({ c }: { c: Conv & { unread: boolean } }) {
+  const s = useStore();
+  const otherId = c.user_a === s.uid ? c.user_b : c.user_a;
+  const p = useOtherProfile(otherId);
+  return (
+    <button onClick={() => s.push({ k: "chat", userId: otherId })} className="press flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface">
+      <Avatar name={p?.display_name ?? "?"} photo={p?.avatar_url ?? null} size={48} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <p className={`min-w-0 truncate text-sm ${c.unread ? "font-bold" : "font-semibold"}`}>{p ? <>{p.display_name} <span className="font-normal text-muted-foreground">@{p.username}</span></> : "Unavailable profile"}</p>
+          <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{shortWhen(c.last_message_at)}</span>
+        </div>
+        <p className={`truncate text-xs ${c.unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{c.last_sender === s.uid ? "You: " : ""}{c.last_preview}</p>
+      </div>
+      {c.unread && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
+    </button>
+  );
+}
+
+/** One-to-one text conversation. The conversation is only created by the first sent message. */
+export function ChatScreen({ userId, active = true }: { userId: string; active?: boolean }) {
+  const s = useStore(); const qc = useQueryClient();
+  const uid = s.uid ?? "";
+  const other = useOtherProfile(userId);
+  const draftKey = `${uid}:${userId}`;
+  const [text, setTextState] = useState(() => drafts.get(draftKey) ?? "");
+  const setText = (v: string) => { setTextState(v); if (v) drafts.set(draftKey, v); else drafts.delete(draftKey); };
+  const [conv, setConv] = useState<string | null | undefined>(undefined);
+  const [msgs, setMsgs] = useState<DmMessage[]>([]);
+  const [local, setLocal] = useState<Local[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [hasOlder, setHasOlder] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
+  const sendKey = useRef<string>(crypto.randomUUID());
+  const scroller = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const stickNext = useRef(true);
+  const prepend = useRef<number | null>(null);
+  const readSeq = useRef(0);
+  const maxSeq = msgs.length ? msgs[msgs.length - 1]!.seq : 0;
+  const maxSeqRef = useRef(0); maxSeqRef.current = maxSeq;
+
+  // Resolve existing conversation and latest page (never creates one)
+  const load = useCallback(async () => {
+    setState("loading");
+    const r = await supabase.rpc("dm_conversation_with", { _other: userId });
+    if (r.error) { setState("error"); return; }
+    const id = (r.data as string | null) ?? null;
+    setConv(id);
+    if (!id) { setMsgs([]); setHasOlder(false); setState("ready"); return; }
+    const { data, error } = await supabase.from("dm_messages").select("*").eq("conversation_id", id).order("seq", { ascending: false }).limit(DM_PAGE + 1);
+    if (error) { setState("error"); return; }
+    const rows = (data ?? []) as DmMessage[];
+    stickNext.current = true;
+    setMsgs((m) => mergeDm(m, rows.slice(0, DM_PAGE)));
+    setHasOlder(rows.length > DM_PAGE);
+    setState("ready");
+  }, [userId]);
+  useEffect(() => { void load(); }, [load]);
+
+  // Catch up on anything missed (reconnect / back to foreground)
+  const catchUp = useCallback(async () => {
+    if (!conv) { if (conv === null) void load(); return; }
+    const { data } = await supabase.from("dm_messages").select("*").eq("conversation_id", conv).gt("seq", maxSeqRef.current).order("seq", { ascending: true }).limit(200);
+    if (data?.length) { if (!atBottom.current) setNewBelow(true); else stickNext.current = true; setMsgs((m) => mergeDm(m, data as DmMessage[])); }
+  }, [conv, load]);
+  useEffect(() => {
+    const vis = () => { if (document.visibilityState === "visible") void catchUp(); };
+    document.addEventListener("visibilitychange", vis); window.addEventListener("online", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", vis); };
+  }, [catchUp]);
+
+  // Realtime: only this conversation; RLS limits events to participants
+  useEffect(() => {
+    if (!conv) return;
+    const ch = supabase.channel(`dm-${conv}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "dm_messages", filter: `conversation_id=eq.${conv}` }, (p) => {
+        const m = p.new as DmMessage;
+        if (m.conversation_id !== conv) return;
+        if (m.sender_id === uid || atBottom.current) stickNext.current = true; else setNewBelow(true);
+        setMsgs((x) => mergeDm(x, [m]));
+        setLocal((l) => l.filter((y) => y.id !== m.id));
+      })
+      .subscribe((st) => { if (st === "SUBSCRIBED") void catchUp(); });
+    return () => { void supabase.removeChannel(ch); };
+  }, [conv, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Scroll handling: keep position when prepending, stick to bottom only when appropriate
+  useLayoutEffect(() => {
+    const el = scroller.current; if (!el) return;
+    if (prepend.current !== null) { el.scrollTop = el.scrollHeight - prepend.current; prepend.current = null; return; }
+    if (stickNext.current) { el.scrollTop = el.scrollHeight; stickNext.current = false; atBottom.current = true; setNewBelow(false); }
+  }, [msgs, local]);
+  const onScroll = () => {
+    const el = scroller.current; if (!el) return;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (atBottom.current) setNewBelow(false);
+    markRead();
+  };
+  // Read position: only when visible, at the bottom and moving forward
+  const markRead = useCallback(() => {
+    if (!conv || document.visibilityState !== "visible" || !atBottom.current) return;
+    const seq = maxSeqRef.current;
+    if (seq <= readSeq.current) return;
+    readSeq.current = seq;
+    void supabase.rpc("mark_dm_read", { _conv: conv, _seq: seq }).then(() => { void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] }); });
+  }, [conv, qc, uid]);
+  useEffect(() => { markRead(); }, [maxSeq, markRead]);
+
+  const older = async () => {
+    if (!conv || olderBusy || !msgs.length) return;
+    setOlderBusy(true);
+    const { data, error } = await supabase.from("dm_messages").select("*").eq("conversation_id", conv).lt("seq", msgs[0]!.seq).order("seq", { ascending: false }).limit(DM_PAGE + 1);
+    setOlderBusy(false);
+    if (error) { s.toast("Couldn't load earlier messages."); return; }
+    const rows = (data ?? []) as DmMessage[];
+    prepend.current = scroller.current ? scroller.current.scrollHeight - scroller.current.scrollTop : null;
+    setMsgs((m) => mergeDm(m, rows.slice(0, DM_PAGE)));
+    setHasOlder(rows.length > DM_PAGE);
+  };
+
+  const deliver = async (id: string, body: string) => {
+    setLocal((l) => l.map((x) => (x.id === id ? { ...x, status: "sending" } : x)));
+    stickNext.current = true;
+    const { data, error } = await supabase.rpc("send_dm", { _to: userId, _id: id, _body: body });
+    const row = (data as DmMessage[] | null)?.[0];
+    if (error || !row) {
+      setLocal((l) => l.map((x) => (x.id === id ? { ...x, status: "failed" } : x)));
+      if (error?.code === "P0002") s.toast("This profile is no longer available.");
+      return;
+    }
+    if (!conv) setConv(row.conversation_id);
+    setMsgs((m) => mergeDm(m, [row]));
+    setLocal((l) => l.filter((x) => x.id !== id));
+    void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] });
+  };
+  const send = () => {
+    const body = cleanDm(text);
+    if (!body || !uid || userId === uid) return;
+    const id = sendKey.current; sendKey.current = crypto.randomUUID();
+    setLocal((l) => [...l, { id, body, status: "sending" }]);
+    setText("");
+    void deliver(id, body);
+  };
+
+  // Keyboard-safe full-screen frame following the visual viewport at normal zoom
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const v = window.visualViewport; if (!v) return;
+    const up = () => { const el = frame.current; if (!el || v.scale !== 1) return; el.style.height = `${v.height}px`; el.style.top = `${v.offsetTop}px`; if (atBottom.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; };
+    up(); v.addEventListener("resize", up); v.addEventListener("scroll", up);
+    return () => { v.removeEventListener("resize", up); v.removeEventListener("scroll", up); };
+  }, []);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => { setHost(document.body); }, []);
+
+  const confirmedIds = new Set(msgs.map((m) => m.id));
+  const pending = local.filter((l) => !confirmedIds.has(l.id));
+  const lastMine = [...msgs].reverse().find((m) => m.sender_id === uid);
+  const openProfile = () => other && s.push({ k: "user", name: other.username });
+
+  const ui = (
+    <div ref={frame} className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col bg-background safe-top">
+      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <button onClick={s.pop} aria-label="Back" className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        <button onClick={openProfile} disabled={!other} className="press flex min-w-0 items-center gap-2.5 text-left">
+          <Avatar name={other?.display_name ?? "?"} photo={other?.avatar_url ?? null} size={36} />
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold">{other?.display_name ?? "Unavailable profile"}</span>{other && <span className="block truncate text-[11px] text-muted-foreground">@{other.username}</span>}</span>
+        </button>
+      </header>
+      <div ref={scroller} onScroll={onScroll} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 [overflow-anchor:none]">
+        <div className="mx-auto max-w-2xl">
+          {state === "loading" && !msgs.length && <p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading…</p>}
+          {state === "error" && <div role="alert" className="py-6 text-center"><p className="text-sm text-muted-foreground">Couldn't load this conversation.</p><Button variant="ghost" onClick={() => void load()}>Retry</Button></div>}
+          {hasOlder && <div className="pb-3 text-center"><Button variant="ghost" size="sm" disabled={olderBusy} onClick={() => void older()}>{olderBusy ? "Loading…" : "Load earlier messages"}</Button></div>}
+          {state === "ready" && !msgs.length && !pending.length && <p className="py-10 text-center text-sm text-muted-foreground">Say hi to {other ? `@${other.username}` : "them"}.</p>}
+          {msgs.map((m, i) => {
+            const mine = m.sender_id === uid;
+            const newDay = i === 0 || new Date(msgs[i - 1]!.created_at).toDateString() !== new Date(m.created_at).toDateString();
+            return (
+              <div key={m.id}>
+                {newDay && <p className="py-2 text-center text-[11px] font-semibold text-muted-foreground">{dayLabel(m.created_at)}</p>}
+                <div className={`flex ${mine ? "justify-end" : "justify-start"} py-0.5`}>
+                  <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-surface text-foreground"}`}>
+                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p>
+                    <p className={`mt-0.5 text-right text-[10px] ${mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{timeLabel(m.created_at)}</p>
+                  </div>
+                </div>
+                {mine && lastMine?.id === m.id && !pending.length && <p className="pr-1 text-right text-[10px] text-muted-foreground">Sent</p>}
+              </div>
+            );
+          })}
+          {pending.map((l) => (
+            <div key={l.id} className="flex flex-col items-end py-0.5">
+              <div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary/60 px-3.5 py-2 text-sm text-primary-foreground"><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{l.body}</p></div>
+              {l.status === "sending"
+                ? <p className="pr-1 text-[10px] text-muted-foreground">Sending…</p>
+                : <button onClick={() => void deliver(l.id, l.body)} className="pr-1 text-[11px] font-semibold text-primary">Couldn't send. Retry</button>}
+            </div>
+          ))}
+        </div>
+      </div>
+      {newBelow && <button onClick={() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; setNewBelow(false); }} className="press absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow">New messages ↓</button>}
+      <div className="border-t border-border bg-background px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+        <div className="mx-auto flex max-w-2xl items-end gap-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={DM_MAX} rows={1} placeholder="Message…" aria-label="Message"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(min-width: 1024px)").matches) { e.preventDefault(); send(); } }}
+            className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-2xl bg-surface px-4 py-3 text-base outline-none placeholder:text-muted-foreground" />
+          <Button onClick={send} disabled={!cleanDm(text) || !uid} aria-label="Send" className="min-h-11 rounded-full px-4"><Send className="h-4 w-4" />Send</Button>
+        </div>
+        {text.length > DM_MAX - 200 && <p className="mx-auto max-w-2xl pt-1 text-right text-[11px] text-muted-foreground">{text.length}/{DM_MAX}</p>}
+      </div>
+    </div>
+  );
+  return host && active ? createPortal(ui, host) : null;
+}

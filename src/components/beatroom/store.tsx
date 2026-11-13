@@ -26,6 +26,8 @@ export type Scr =
   | { k: "genre"; g: string }
   | { k: "playlist"; id: string }
   | { k: "notifs" }
+  | { k: "messages" }
+  | { k: "chat"; userId: string }
   | { k: "lives" }
   | { k: "live"; id: string }
   | { k: "user"; name: string }
