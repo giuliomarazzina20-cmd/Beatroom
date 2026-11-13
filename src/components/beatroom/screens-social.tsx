@@ -243,8 +243,9 @@ function RealProfile({ name }: { name: string }) {
             ? <p className="mt-2 text-xs text-muted-foreground">Freestyle time unavailable</p>
             : fs && <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(fs.mins)}</p>}
           <FollowedBy ownerId={p.id} ownerName={p.username} />
-          <div className="mt-3 flex flex-col gap-2 sm:max-w-xs">
-            <RelationButton name={name} />
+          <div className="mt-3 flex items-start gap-2 sm:max-w-sm">
+            <div className="flex min-w-0 flex-1 flex-col gap-2"><RelationButton name={name} /></div>
+            {s.uid && p.id !== s.uid && <button onClick={() => s.push({ k: "chat", userId: p.id })} className="press shrink-0 rounded-full bg-surface-2 px-5 py-3 font-semibold">Message</button>}
           </div>
         </div>
       </div>

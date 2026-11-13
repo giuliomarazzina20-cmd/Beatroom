@@ -17,6 +17,7 @@ import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScre
 import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { MessagesScreen, ChatScreen } from "./dm";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { useLobby } from "./realtime";
 import { InviteScreen, respondInvite } from "./invite";
@@ -502,6 +503,8 @@ export default function BeatRoomApp() {
       case "genre": return <GenreScreen g={s.g} />;
       case "playlist": return <PlaylistScreen id={s.id} />;
       case "notifs": return <NotificationsScreen />;
+      case "messages": return <MessagesScreen />;
+      case "chat": return <ChatScreen key={s.userId} userId={s.userId} />;
       case "lives": return <LivesScreen />;
       case "live": return <LiveScreen id={s.id} />;
       case "watch": return <WatchScreen room={s.room} />;
