@@ -99,6 +99,13 @@
       "when": 1794554145936,
       "tag": "0013_direct_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794556125725,
+      "tag": "0014_beat_message_notifications",
+      "breakpoints": true
     }
   ]
 }

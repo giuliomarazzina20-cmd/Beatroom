@@ -1,3 +1,8 @@
+# Beat message notifications
+- [x] Notify recipients of new private messages and authors of post likes/comments through existing in-app/Web Push delivery, titled Beat message; preserve preferences and prevent self/retry duplicates.
+- [x] Verified insert triggers with rolled-back message/like/comment/self/retry cases (no real notifications sent), six automated tests, build OK, authenticated chat and selected-post deep links in Chromium.
+- [ ] Physical phone push delivery requires publishing updated push destinations and an enabled phone subscription; not tested on a physical device.
+
 # Prompt 20 — call device indicators
 - [x] Replace normal off text with shared light device/red-slash icons; retain names, bot identity, connection/permission messages and existing controls. All main/grid/PiP video paths include passive status.
 - [x] Add microphone status metadata to existing room signals for join/rejoin and mute changes; no audio capture/routing/recording changes.
