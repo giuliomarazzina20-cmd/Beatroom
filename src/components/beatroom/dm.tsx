@@ -110,7 +110,7 @@ function InboxRow({ c }: { c: Conv & { unread: boolean } }) {
 }
 
 /** One-to-one text conversation. The conversation is only created by the first sent message. */
-export function ChatScreen({ userId }: { userId: string }) {
+export function ChatScreen({ userId, active = true }: { userId: string; active?: boolean }) {
   const s = useStore(); const qc = useQueryClient();
   const uid = s.uid ?? "";
   const other = useOtherProfile(userId);
@@ -305,5 +305,5 @@ export function ChatScreen({ userId }: { userId: string }) {
       </div>
     </div>
   );
-  return host ? createPortal(ui, host) : null;
+  return host && active ? createPortal(ui, host) : null;
 }

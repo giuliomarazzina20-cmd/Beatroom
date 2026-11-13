@@ -504,7 +504,7 @@ export default function BeatRoomApp() {
       case "playlist": return <PlaylistScreen id={s.id} />;
       case "notifs": return <NotificationsScreen />;
       case "messages": return <MessagesScreen />;
-      case "chat": return <ChatScreen key={s.userId} userId={s.userId} />;
+      case "chat": return <ChatScreen key={s.userId} userId={s.userId} active={active} />;
       case "lives": return <LivesScreen />;
       case "live": return <LiveScreen id={s.id} />;
       case "watch": return <WatchScreen room={s.room} />;
