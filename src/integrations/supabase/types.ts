@@ -713,6 +713,13 @@ export type Database = {
     Functions: {
       can_view_freestyle: { Args: { _id: string }; Returns: boolean }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
+      followed_by_mutuals: {
+        Args: { _limit: number; _offset: number; _owner: string }
+        Returns: {
+          profile_id: string
+          total: number
+        }[]
+      }
       freestyle_stats: {
         Args: { _ids: string[] }
         Returns: {
@@ -723,6 +730,13 @@ export type Database = {
         }[]
       }
       invited_to_room: { Args: { _room: string }; Returns: boolean }
+      list_profile_relations: {
+        Args: { _limit: number; _mode: string; _offset: number; _user: string }
+        Returns: {
+          profile_id: string
+          total: number
+        }[]
+      }
       notify: {
         Args: {
           _actor: string
@@ -733,6 +747,15 @@ export type Database = {
           _type: string
         }
         Returns: undefined
+      }
+      profile_follow_stats: {
+        Args: { _ids: string[] }
+        Returns: {
+          buddies: number
+          followers: number
+          following: number
+          profile_id: string
+        }[]
       }
       record_beat_play: { Args: { _beat: string }; Returns: undefined }
       record_beat_use: { Args: { _beat: string }; Returns: undefined }

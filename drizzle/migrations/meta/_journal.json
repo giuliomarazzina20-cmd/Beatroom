@@ -85,6 +85,13 @@
       "when": 1794518643869,
       "tag": "0011_freestyle_likes_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794553971374,
+      "tag": "0012_restrict_follows_visibility",
+      "breakpoints": true
     }
   ]
 }
