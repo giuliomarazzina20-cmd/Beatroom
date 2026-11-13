@@ -92,6 +92,13 @@
       "when": 1794553971374,
       "tag": "0012_restrict_follows_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794554145936,
+      "tag": "0013_direct_messages",
+      "breakpoints": true
     }
   ]
 }
