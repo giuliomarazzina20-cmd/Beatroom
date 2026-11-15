@@ -18,7 +18,7 @@ import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScre
 import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { MessagesScreen, ChatScreen } from "./dm";
+import { MessagesScreen, ChatScreen, clearDmDrafts } from "./dm";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { useLobby } from "./realtime";
 import { InviteScreen, respondInvite } from "./invite";
@@ -64,6 +64,15 @@ export default function BeatRoomApp() {
   const toastT = useRef<number | undefined>(undefined);
 
   const [uid, setUid] = useState<string | null | undefined>(undefined);
+  const dmAccount = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (dmAccount.current !== undefined && dmAccount.current !== uid) {
+      clearDmDrafts();
+      queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("dm-") });
+      setStack((screens) => screens.filter((screen) => screen.k !== "chat" && screen.k !== "messages"));
+    }
+    dmAccount.current = uid;
+  }, [uid, queryClient]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [follows, setFollows] = useState<Follow[]>([]);
   const [needsProfile, setNeedsProfile] = useState(false);

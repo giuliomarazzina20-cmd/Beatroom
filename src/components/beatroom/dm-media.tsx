@@ -96,7 +96,7 @@ export function useDmAttachment(uid: string, to: string, onSent: (m: DmMessage) 
     return () => {
       mounted.current = false; generation.current++; controller.current?.abort();
       if (selectionRef.current) URL.revokeObjectURL(selectionRef.current.url);
-      if (op.current && !lock.current) void discard().catch(() => {});
+      if (op.current) { op.current.cancelled = true; void discard().catch(() => {}); }
     };
   }, [uid, to]); // eslint-disable-line react-hooks/exhaustive-deps
   const clearLocal = () => {
@@ -134,7 +134,7 @@ export function useDmAttachment(uid: string, to: string, onSent: (m: DmMessage) 
       const row = prepared?.[0];
       if (e || !row) throw new Error("Couldn't prepare this message. Your attachment and text are retained.");
       operation.path = row.path;
-      if (operation.cancelled || !mounted.current || generation.current !== g) { await discard(); return; }
+      if (operation.cancelled || !mounted.current || generation.current !== g) { await discard(); if (mounted.current && generation.current === g) clearLocal(); return; }
       if (row.status === "cancelled") throw new Error("This upload was cancelled. Remove the attachment and choose it again.");
       if (row.status !== "sent") {
         const { data: info } = await supabase.storage.from(DM_MEDIA_BUCKET).info(row.path);
@@ -143,10 +143,11 @@ export function useDmAttachment(uid: string, to: string, onSent: (m: DmMessage) 
           await uploadDmFile(row.path, selected.file, selected.info.mime, abort.signal, (p) => { if (mounted.current) setPercent(p); });
         }
       }
-      if (operation.cancelled || !mounted.current || generation.current !== g) { await discard(); return; }
+      if (operation.cancelled || !mounted.current || generation.current !== g) { await discard(); if (mounted.current && generation.current === g) clearLocal(); return; }
       setPhase("sending");
       const message = await confirmDmMedia({ data: { id: operation.id } });
       if (mounted.current && generation.current === g) { onSent(message); clearLocal(); }
+      else { selectionRef.current = null; }
       op.current = null;
     } catch (e) {
       if (operation.cancelled || !mounted.current) { try { await discard(); if (mounted.current) clearLocal(); } catch { if (mounted.current) { setPhase("failed"); setError("Cancellation wasn't confirmed. Retry Cancel when connected."); } } }

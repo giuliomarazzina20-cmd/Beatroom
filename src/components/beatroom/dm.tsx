@@ -37,6 +37,7 @@ const shortWhen = (iso: string) => (new Date(iso).toDateString() === new Date().
 
 /** Unsent drafts per account + recipient, kept across view changes in this tab. */
 const drafts = new Map<string, string>();
+export const clearDmDrafts = () => drafts.clear();
 
 function useOtherProfile(id: string) {
   const s = useStore();
