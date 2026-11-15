@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { checkMediaSize, DM_MEDIA_BUCKET, identifyMedia, type MediaInfo } from "@/lib/dm-media-validation";
-import { confirmDmMedia } from "@/lib/dm-media.functions";
+import { cleanupDmMedia, confirmDmMedia } from "@/lib/dm-media.functions";
 import { useStore } from "./store";
 import type { DmMessage } from "./dm";
 
@@ -110,6 +110,7 @@ export function useDmAttachment(uid: string, to: string, onSent: (m: DmMessage) 
   };
   const choose = async (file: File) => {
     if (lock.current) return;
+    void cleanupDmMedia().catch(() => {});
     const g = ++generation.current; lock.current = true; setPhase("preparing"); setError(null);
     try {
       await discard();

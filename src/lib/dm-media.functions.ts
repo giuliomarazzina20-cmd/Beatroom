@@ -3,6 +3,25 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { checkMediaSize, identifyMedia, DM_MEDIA_BUCKET } from "./dm-media-validation";
 
+/** Bounded cleanup on the sender's next attachment action, never on recipient playback. */
+export const cleanupDmMedia = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const cutoff = new Date(Date.now() - 86400000).toISOString();
+    const { data: operations } = await context.supabase.from("dm_media_operations").select("id,path,status,created_at").eq("sender_id", context.userId).neq("status", "sent").limit(20);
+    for (const operation of operations ?? []) {
+      if (operation.status !== "cancelled" && operation.created_at >= cutoff) continue;
+      const { data: status, error } = await context.supabase.rpc("cancel_dm_media", { _id: operation.id });
+      if (error || status !== "cancelled") continue;
+      // The cancellation lock excludes finalization; an additional confirmed-row check is defensive.
+      const { data: message } = await context.supabase.from("dm_messages").select("id").eq("id", operation.id).maybeSingle();
+      if (message) continue;
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.storage.from(DM_MEDIA_BUCKET).remove([operation.path]);
+    }
+    return { checked: true };
+  });
+
 /** Actor and object path come from the protected operation, never from the caller. */
 export const confirmDmMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
