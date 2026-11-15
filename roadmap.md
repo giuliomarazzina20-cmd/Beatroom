@@ -1,3 +1,7 @@
+# Prompt 28 — private chat photos and videos
+- [ ] Extend existing DM sending, private storage, preview, confirmed attachments, retry/cancel and authorized playback.
+- [ ] Verify test-account recipient readback, outsider denial, refresh, duplicate/retry/cancel paths and responsive UI; report physical-device gaps.
+
 # Beat message notifications
 - [x] Notify recipients of new private messages and authors of post likes/comments through existing in-app/Web Push delivery, titled Beat message; preserve preferences and prevent self/retry duplicates.
 - [x] Verified insert triggers with rolled-back message/like/comment/self/retry cases (no real notifications sent), six automated tests, build OK, authenticated chat and selected-post deep links in Chromium.
