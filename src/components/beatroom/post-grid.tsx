@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Mic, Pause, Play, RotateCcw, RotateCw, Video, Volume2 } from "lucide-react";
+import { Bookmark, Trash2, Mic, Pause, Play, RotateCcw, RotateCw, Video, Volume2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { BEATS, fmt, type Session } from "./data";
@@ -10,7 +10,7 @@ import { RecordingDownload } from "./recording-download";
 import { useStore } from "./store";
 import { PostActions, primePostStats } from "./post-interactions";
 import { useQueryClient } from "@tanstack/react-query";
-import { Avatar, Cover, Screen, Wave, beatIdx } from "./ui";
+import { Avatar, Cover, Modal, Screen, Wave, beatIdx } from "./ui";
 
 /** Flattened index of a post inside loaded pages, "more" when later pages may hold it, "missing" when it no longer exists. */
 export function locatePost(pages: { id: string }[][], postId: string, hasMore: boolean): number | "more" | "missing" {
@@ -161,6 +161,9 @@ function FeedItem({ post, active, onActivate }: { post: Session; active: boolean
   const author = post.ownerId === s.uid ? { username: s.me.username, display_name: s.me.name, avatar_url: s.me.photo } : s.profiles.find((p) => p.id === post.ownerId);
   const b = BEATS.find((b) => b.id === post.beat);
   const vid = isVideoMime(post.mime);
+  const mine = !!s.uid && post.ownerId === s.uid;
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
   const openAuthor = () => { if (author) s.push(author.username === s.me.username ? { k: "user", name: author.username } : (s.real(author.username)?.profile.role === "producer" ? { k: "producer", name: author.username } : { k: "user", name: author.username })); };
   return (
     <article data-feed-post={post.id} className="border-b border-border py-5 first:pt-1">
@@ -171,7 +174,16 @@ function FeedItem({ post, active, onActivate }: { post: Session; active: boolean
         </button>
         <button onClick={() => s.toggleSaveSession(post.id)} aria-label="Save" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(post.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(post.id) ? "currentColor" : "none"} /></button>
         <RecordingDownload recording={post} compact />
+        {mine && <button onClick={() => setConfirm(true)} aria-label="Delete post" className="press p-1 text-muted-foreground"><Trash2 className="h-5 w-5" /></button>}
       </header>
+      {confirm && <Modal onClose={() => !busy && setConfirm(false)}>
+        <h2 className="font-display text-xl font-bold">Delete this post?</h2>
+        <p className="mt-2 text-sm text-muted-foreground">The post and its recording will be removed from your profile and from public feeds. This can't be undone.</p>
+        <div className="mt-5 flex gap-2">
+          <button disabled={busy} onClick={() => setConfirm(false)} className="press flex-1 rounded-full bg-surface-2 py-3.5 font-semibold">Cancel</button>
+          <button disabled={busy} onClick={async () => { setBusy(true); const ok = await s.deleteSession(post.id); setBusy(false); if (ok) setConfirm(false); }} className="press flex-1 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Deleting…" : "Delete"}</button>
+        </div>
+      </Modal>}
       <h2 className="mt-3 break-words px-1 font-display text-lg font-bold">{post.title}</h2>
       <p className="mt-0.5 px-1 text-xs text-muted-foreground">{vid ? "Video" : "Audio"}{post.participants.length > 1 ? ` · ${post.participants.join(", ")}` : ""} · {b ? b.title : "Beat unavailable"}</p>
       {active ? <ActivePostPlayer post={post} /> : (
