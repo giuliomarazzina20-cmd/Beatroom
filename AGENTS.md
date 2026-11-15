@@ -11,6 +11,7 @@
 
 - `src/components/beatroom/` has its own AGENTS.md with all Beatroom architecture rules — read it before changing files there.
 - Social notifications originate from insert triggers and share notification-target.ts for in-app and push destinations — why: retries do not create extra events and notification taps agree across surfaces.
+- Private DM media uses sender-scoped stable operations, a separate private bucket, server-inspected metadata and atomic service-only finalization; cancellation locks the same operation, while playback signing remains participant-RLS scoped — why: incomplete uploads, retries and foreign files cannot become confirmed attachments.
 - Call device icons share a passive silhouette/red-slash component; remote mute metadata travels on existing room signals without changing media tracks — why: silence is not mute and every video layout must retain status.
 - Published freestyle reads share account-scoped paginated query keys; persistent take IDs reconcile uncertain writes, existing public visibility survives Save, and storage author-path validation keeps unshared media private — why: cross-account playback must not rely on local cards or widen access to drafts.
 - Solo browser interruptions stop capture at the audio-clock boundary and use the existing one-shot finalization; cleared render jobs cannot refill a later session cache — why: recover playable partial takes without silently drifting or retaining abandoned media.
