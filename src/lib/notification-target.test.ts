@@ -19,3 +19,12 @@ describe("social notification destinations", () => {
     expect(parseNotificationGo("invite:invite-id")).toEqual({ k: "invite", id: "invite-id" });
   });
 });
+import { describe as d2, it as i2, expect as e2 } from "vitest";
+import { notificationTarget as nt, notificationGo as ng, parseNotificationGo as pg } from "./notification-target";
+d2("group message notification", () => {
+  i2("opens the group chat", () => {
+    const n = { type: "group_message", entity_id: "g1", actor_id: "a" };
+    e2(nt(n)).toEqual({ k: "group", id: "g1" });
+    e2(pg(ng(n))).toEqual({ k: "group", id: "g1" });
+  });
+});
