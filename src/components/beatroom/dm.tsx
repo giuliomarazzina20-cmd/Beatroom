@@ -6,12 +6,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useStore } from "./store";
 import { Avatar, Screen } from "./ui";
+import { DmAttachmentPicker, DmAttachmentPreview, DmMediaMessage, useDmAttachment } from "./dm-media";
 
 export const DM_MAX = 2000;
 export const DM_PAGE = 30;
 export const INBOX_PAGE = 20;
 
-export type DmMessage = { id: string; seq: number; conversation_id: string; sender_id: string; kind: string; body: string; created_at: string };
+export type DmMessage = { id: string; seq: number; conversation_id: string; sender_id: string; kind: string; body: string; created_at: string; media_path?: string | null; media_duration?: number | null; media_width?: number | null; media_height?: number | null };
 type Local = { id: string; body: string; status: "sending" | "failed" };
 
 /** Valid message body, or null when empty/whitespace or over the limit. */
@@ -36,6 +37,7 @@ const shortWhen = (iso: string) => (new Date(iso).toDateString() === new Date().
 
 /** Unsent drafts per account + recipient, kept across view changes in this tab. */
 const drafts = new Map<string, string>();
+export const clearDmDrafts = () => drafts.clear();
 
 function useOtherProfile(id: string) {
   const s = useStore();
@@ -111,6 +113,11 @@ function InboxRow({ c }: { c: Conv & { unread: boolean } }) {
 
 /** One-to-one text conversation. The conversation is only created by the first sent message. */
 export function ChatScreen({ userId, active = true }: { userId: string; active?: boolean }) {
+  const s = useStore();
+  return <ChatConversation key={`${s.uid}:${userId}`} userId={userId} active={active} />;
+}
+
+function ChatConversation({ userId, active }: { userId: string; active: boolean }) {
   const s = useStore(); const qc = useQueryClient();
   const uid = s.uid ?? "";
   const other = useOtherProfile(userId);
@@ -130,7 +137,7 @@ export function ChatScreen({ userId, active = true }: { userId: string; active?:
   const stickNext = useRef(true);
   const prepend = useRef<number | null>(null);
   const readSeq = useRef(0);
-  const maxSeq = msgs.length ? msgs[msgs.length - 1]!.seq : 0;
+  const maxSeq = msgs.at(-1)?.seq ?? 0;
   const maxSeqRef = useRef(0); maxSeqRef.current = maxSeq;
 
   // Resolve existing conversation and latest page (never creates one)
@@ -159,9 +166,18 @@ export function ChatScreen({ userId, active = true }: { userId: string; active?:
   }, [conv, load]);
   useEffect(() => {
     const vis = () => { if (document.visibilityState === "visible") void catchUp(); };
+    const timer = active ? window.setInterval(vis, 10000) : null;
     document.addEventListener("visibilitychange", vis); window.addEventListener("online", vis);
-    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", vis); };
-  }, [catchUp]);
+    return () => { if (timer !== null) clearInterval(timer); document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", vis); };
+  }, [catchUp, active]);
+
+  // A recipient may already have an empty chat open when the first message creates its pair.
+  useEffect(() => {
+    if (conv !== null || !uid) return;
+    const ch = supabase.channel(`dm-new-${uid}-${userId}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "dm_conversations" }, () => { void load(); }).subscribe();
+    return () => { void supabase.removeChannel(ch); };
+  }, [conv, uid, userId, load]);
 
   // Realtime: only this conversation; RLS limits events to participants
   useEffect(() => {
@@ -203,7 +219,8 @@ export function ChatScreen({ userId, active = true }: { userId: string; active?:
   const older = async () => {
     if (!conv || olderBusy || !msgs.length) return;
     setOlderBusy(true);
-    const { data, error } = await supabase.from("dm_messages").select("*").eq("conversation_id", conv).lt("seq", msgs[0]!.seq).order("seq", { ascending: false }).limit(DM_PAGE + 1);
+    const first = msgs[0]; if (!first) return;
+    const { data, error } = await supabase.from("dm_messages").select("*").eq("conversation_id", conv).lt("seq", first.seq).order("seq", { ascending: false }).limit(DM_PAGE + 1);
     setOlderBusy(false);
     if (error) { s.toast("Couldn't load earlier messages."); return; }
     const rows = (data ?? []) as DmMessage[];
@@ -227,7 +244,16 @@ export function ChatScreen({ userId, active = true }: { userId: string; active?:
     setLocal((l) => l.filter((x) => x.id !== id));
     void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] });
   };
+  const attachment = useDmAttachment(uid, userId, (row) => {
+    stickNext.current = true;
+    setConv(row.conversation_id);
+    setMsgs((m) => mergeDm(m, [row]));
+    setText("");
+    void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] });
+  });
   const send = () => {
+    if (attachment.selection) { void attachment.send(text); return; }
+    if (attachment.busy) return;
     const body = cleanDm(text);
     if (!body || !uid || userId === uid) return;
     const id = sendKey.current; sendKey.current = crypto.randomUUID();
@@ -269,17 +295,19 @@ export function ChatScreen({ userId, active = true }: { userId: string; active?:
           {state === "ready" && !msgs.length && !pending.length && <p className="py-10 text-center text-sm text-muted-foreground">Say hi to {other ? `@${other.username}` : "them"}.</p>}
           {msgs.map((m, i) => {
             const mine = m.sender_id === uid;
-            const newDay = i === 0 || new Date(msgs[i - 1]!.created_at).toDateString() !== new Date(m.created_at).toDateString();
+            const previous = msgs[i - 1];
+            const newDay = !previous || new Date(previous.created_at).toDateString() !== new Date(m.created_at).toDateString();
             return (
               <div key={m.id}>
                 {newDay && <p className="py-2 text-center text-[11px] font-semibold text-muted-foreground">{dayLabel(m.created_at)}</p>}
                 <div className={`flex ${mine ? "justify-end" : "justify-start"} py-0.5`}>
                   <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-surface text-foreground"}`}>
-                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p>
+                    {m.kind !== "text" && <DmMediaMessage message={m} />}
+                    {m.body && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p>}
                     <p className={`mt-0.5 text-right text-[10px] ${mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{timeLabel(m.created_at)}</p>
                   </div>
                 </div>
-                {mine && lastMine?.id === m.id && !pending.length && <p className="pr-1 text-right text-[10px] text-muted-foreground">Sent</p>}
+                {mine && lastMine?.id === m.id && !pending.length && !attachment.busy && <p className="pr-1 text-right text-[10px] text-muted-foreground">Sent</p>}
               </div>
             );
           })}
@@ -295,11 +323,13 @@ export function ChatScreen({ userId, active = true }: { userId: string; active?:
       </div>
       {newBelow && <button onClick={() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; setNewBelow(false); }} className="press absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow">New messages ↓</button>}
       <div className="border-t border-border bg-background px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+        <DmAttachmentPreview attachment={attachment} />
         <div className="mx-auto flex max-w-2xl items-end gap-2">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={DM_MAX} rows={1} placeholder="Message…" aria-label="Message"
+          <DmAttachmentPicker attachment={attachment} />
+          <textarea value={text} disabled={attachment.busy || attachment.retrying} onChange={(e) => setText(e.target.value)} maxLength={DM_MAX} rows={1} placeholder="Message…" aria-label="Message"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(min-width: 1024px)").matches) { e.preventDefault(); send(); } }}
             className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-2xl bg-surface px-4 py-3 text-base outline-none placeholder:text-muted-foreground" />
-          <Button onClick={send} disabled={!cleanDm(text) || !uid} aria-label="Send" className="min-h-11 rounded-full px-4"><Send className="h-4 w-4" />Send</Button>
+          <Button onClick={send} disabled={attachment.busy || (!attachment.selection && !cleanDm(text)) || !uid} aria-label={attachment.retrying ? "Retry send" : "Send"} className="min-h-11 rounded-full px-3"><Send className="h-4 w-4" />{attachment.retrying ? "Retry" : "Send"}</Button>
         </div>
         {text.length > DM_MAX - 200 && <p className="mx-auto max-w-2xl pt-1 text-right text-[11px] text-muted-foreground">{text.length}/{DM_MAX}</p>}
       </div>
