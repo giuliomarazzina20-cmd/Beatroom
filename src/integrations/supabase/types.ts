@@ -294,6 +294,73 @@ export type Database = {
           },
         ]
       }
+      dm_media_operations: {
+        Row: {
+          body: string
+          conversation_id: string
+          created_at: string
+          filename: string
+          id: string
+          kind: string
+          mime: string
+          path: string
+          recipient_id: string
+          sender_id: string
+          size: number
+          status: string
+        }
+        Insert: {
+          body: string
+          conversation_id: string
+          created_at?: string
+          filename: string
+          id: string
+          kind: string
+          mime: string
+          path: string
+          recipient_id: string
+          sender_id: string
+          size: number
+          status?: string
+        }
+        Update: {
+          body?: string
+          conversation_id?: string
+          created_at?: string
+          filename?: string
+          id?: string
+          kind?: string
+          mime?: string
+          path?: string
+          recipient_id?: string
+          sender_id?: string
+          size?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_media_operations_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "dm_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_media_operations_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_media_operations_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dm_messages: {
         Row: {
           body: string
@@ -301,6 +368,12 @@ export type Database = {
           created_at: string
           id: string
           kind: string
+          media_duration: number | null
+          media_height: number | null
+          media_mime: string | null
+          media_path: string | null
+          media_size: number | null
+          media_width: number | null
           sender_id: string
           seq: number
         }
@@ -310,6 +383,12 @@ export type Database = {
           created_at?: string
           id: string
           kind?: string
+          media_duration?: number | null
+          media_height?: number | null
+          media_mime?: string | null
+          media_path?: string | null
+          media_size?: number | null
+          media_width?: number | null
           sender_id: string
           seq?: number
         }
@@ -319,6 +398,12 @@ export type Database = {
           created_at?: string
           id?: string
           kind?: string
+          media_duration?: number | null
+          media_height?: number | null
+          media_mime?: string | null
+          media_path?: string | null
+          media_size?: number | null
+          media_width?: number | null
           sender_id?: string
           seq?: number
         }
@@ -841,8 +926,39 @@ export type Database = {
     }
     Functions: {
       can_view_freestyle: { Args: { _id: string }; Returns: boolean }
+      cancel_dm_media: { Args: { _id: string }; Returns: string }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
       dm_conversation_with: { Args: { _other: string }; Returns: string }
+      finalize_dm_media: {
+        Args: {
+          _actor: string
+          _duration: number
+          _height: number
+          _id: string
+          _width: number
+        }
+        Returns: {
+          body: string
+          conversation_id: string
+          created_at: string
+          id: string
+          kind: string
+          media_duration: number | null
+          media_height: number | null
+          media_mime: string | null
+          media_path: string | null
+          media_size: number | null
+          media_width: number | null
+          sender_id: string
+          seq: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "dm_messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       followed_by_mutuals: {
         Args: { _limit: number; _offset: number; _owner: string }
         Returns: {
@@ -882,6 +998,38 @@ export type Database = {
           _type: string
         }
         Returns: undefined
+      }
+      prepare_dm_media: {
+        Args: {
+          _body: string
+          _ext: string
+          _filename: string
+          _id: string
+          _kind: string
+          _mime: string
+          _size: number
+          _to: string
+        }
+        Returns: {
+          body: string
+          conversation_id: string
+          created_at: string
+          filename: string
+          id: string
+          kind: string
+          mime: string
+          path: string
+          recipient_id: string
+          sender_id: string
+          size: number
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "dm_media_operations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       profile_follow_stats: {
         Args: { _ids: string[] }
