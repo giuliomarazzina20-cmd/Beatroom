@@ -19,6 +19,7 @@ import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { MessagesScreen, ChatScreen, clearDmDrafts } from "./dm";
+import { GroupChatScreen, NewGroupScreen } from "./group-chat";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { useLobby } from "./realtime";
 import { InviteScreen, respondInvite } from "./invite";
@@ -69,7 +70,7 @@ export default function BeatRoomApp() {
     if (dmAccount.current !== undefined && dmAccount.current !== uid) {
       clearDmDrafts();
       queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("dm-") });
-      setStack((screens) => screens.filter((screen) => screen.k !== "chat" && screen.k !== "messages"));
+      setStack((screens) => screens.filter((screen) => screen.k !== "chat" && screen.k !== "messages" && screen.k !== "group" && screen.k !== "new-group"));
     }
     dmAccount.current = uid;
   }, [uid, queryClient]);
@@ -522,6 +523,8 @@ export default function BeatRoomApp() {
       case "notifs": return <NotificationsScreen />;
       case "messages": return <MessagesScreen />;
       case "chat": return <ChatScreen key={s.userId} userId={s.userId} active={active} />;
+      case "new-group": return <NewGroupScreen />;
+      case "group": return <GroupChatScreen key={s.id} groupId={s.id} active={active} />;
       case "lives": return <LivesScreen />;
       case "live": return <LiveScreen id={s.id} />;
       case "watch": return <WatchScreen room={s.room} />;
