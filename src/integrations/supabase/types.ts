@@ -294,6 +294,128 @@ export type Database = {
           },
         ]
       }
+      dm_group_members: {
+        Row: {
+          group_id: string
+          joined_at: string
+          last_read_seq: number
+          user_id: string
+        }
+        Insert: {
+          group_id: string
+          joined_at?: string
+          last_read_seq?: number
+          user_id: string
+        }
+        Update: {
+          group_id?: string
+          joined_at?: string
+          last_read_seq?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "dm_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_group_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dm_group_messages: {
+        Row: {
+          body: string
+          created_at: string
+          group_id: string
+          id: string
+          kind: string
+          sender_id: string | null
+          seq: number
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          group_id: string
+          id: string
+          kind?: string
+          sender_id?: string | null
+          seq?: number
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          group_id?: string
+          id?: string
+          kind?: string
+          sender_id?: string | null
+          seq?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_group_messages_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "dm_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dm_group_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dm_groups: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          last_message_at: string
+          last_preview: string | null
+          last_sender: string | null
+          last_seq: number
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id: string
+          last_message_at?: string
+          last_preview?: string | null
+          last_sender?: string | null
+          last_seq?: number
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          last_message_at?: string
+          last_preview?: string | null
+          last_sender?: string | null
+          last_seq?: number
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dm_groups_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dm_media_operations: {
         Row: {
           body: string
@@ -925,9 +1047,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_group_members: {
+        Args: { _group: string; _members: string[] }
+        Returns: undefined
+      }
       can_view_freestyle: { Args: { _id: string }; Returns: boolean }
       cancel_dm_media: { Args: { _id: string }; Returns: string }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
+      create_dm_group: {
+        Args: { _id: string; _members: string[]; _name: string }
+        Returns: string
+      }
       dm_conversation_with: { Args: { _other: string }; Returns: string }
       finalize_dm_media: {
         Args: {
@@ -975,8 +1105,34 @@ export type Database = {
           likes: number
         }[]
       }
+      group_post: {
+        Args: {
+          _body: string
+          _group: string
+          _id: string
+          _kind: string
+          _sender: string
+        }
+        Returns: {
+          body: string
+          created_at: string
+          group_id: string
+          id: string
+          kind: string
+          sender_id: string | null
+          seq: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "dm_group_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       invited_to_room: { Args: { _room: string }; Returns: boolean }
       is_dm_participant: { Args: { _conv: string }; Returns: boolean }
+      is_group_member: { Args: { _group: string }; Returns: boolean }
+      leave_dm_group: { Args: { _group: string }; Returns: undefined }
       list_profile_relations: {
         Args: { _limit: number; _mode: string; _offset: number; _user: string }
         Returns: {
@@ -986,6 +1142,10 @@ export type Database = {
       }
       mark_dm_read: {
         Args: { _conv: string; _seq: number }
+        Returns: undefined
+      }
+      mark_group_read: {
+        Args: { _group: string; _seq: number }
         Returns: undefined
       }
       notify: {
@@ -1067,6 +1227,24 @@ export type Database = {
           sender_id: string
           seq: number
         }[]
+      }
+      send_group_dm: {
+        Args: { _body: string; _group: string; _id: string }
+        Returns: {
+          body: string
+          created_at: string
+          group_id: string
+          id: string
+          kind: string
+          sender_id: string | null
+          seq: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "dm_group_messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       send_invite: {
         Args: {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Send } from "lucide-react";
+import { ChevronLeft, Send, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useStore } from "./store";
@@ -78,17 +78,51 @@ export function MessagesScreen() {
     return () => { void supabase.removeChannel(ch); };
   }, [uid, qc]);
   const rows = [...new Map((q.data?.pages ?? []).flatMap((p) => p.rows).map((c) => [c.id, c])).values()];
+  const groups = useQuery({
+    queryKey: ["dm-groups", uid], enabled: !!uid, refetchOnWindowFocus: true,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("dm_group_members").select("last_read_seq, dm_groups(id,name,last_message_at,last_seq,last_sender,last_preview)").eq("user_id", uid);
+      if (error) throw error;
+      return ((data ?? []) as unknown as { last_read_seq: number; dm_groups: GroupRow | null }[]).filter((x) => x.dm_groups).map((x) => ({ ...(x.dm_groups as GroupRow), unread: x.dm_groups!.last_sender !== uid && x.last_read_seq < x.dm_groups!.last_seq }));
+    },
+  });
+  useEffect(() => {
+    if (!uid) return;
+    const ch = supabase.channel(`dm-groups-${uid}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "dm_groups" }, () => { void qc.invalidateQueries({ queryKey: ["dm-groups", uid] }); })
+      .subscribe();
+    return () => { void supabase.removeChannel(ch); };
+  }, [uid, qc]);
+  const items = [...rows.map((c) => ({ t: c.last_message_at, el: <InboxRow key={c.id} c={c} /> })), ...(groups.data ?? []).map((g) => ({ t: g.last_message_at, el: <GroupRowView key={g.id} g={g} /> }))].sort((a, b) => b.t.localeCompare(a.t));
   return (
-    <Screen onBack={s.pop} title="Messages">
+    <Screen onBack={s.pop} title="Messages" right={<Button size="sm" variant="outline" className="rounded-full" onClick={() => s.push({ k: "new-group" })}><Users className="h-4 w-4" />New group</Button>}>
       <div className="mx-auto max-w-2xl px-3 pb-40 pt-3">
         {q.isPending && <div role="status" aria-label="Loading conversations" className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-surface" />)}</div>}
         {q.isError && !rows.length && <div role="alert" className="px-2 py-6"><p className="text-sm text-muted-foreground">Couldn't load messages.</p><Button variant="ghost" onClick={() => void q.refetch()}>Retry</Button></div>}
-        {q.isSuccess && !rows.length && <p className="px-2 py-10 text-center text-sm text-muted-foreground">No messages yet</p>}
-        {rows.map((c) => <InboxRow key={c.id} c={c} />)}
+        {q.isSuccess && !items.length && <p className="px-2 py-10 text-center text-sm text-muted-foreground">No messages yet</p>}
+        {items.map((x) => x.el)}
         {q.isFetchNextPageError && <div role="alert" className="px-2 pt-2"><p className="text-sm text-muted-foreground">Couldn't load more.</p><Button variant="ghost" onClick={() => void q.fetchNextPage()}>Retry</Button></div>}
         {q.hasNextPage && !q.isFetchNextPageError && <Button variant="outline" className="mt-3 w-full" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
       </div>
     </Screen>
+  );
+}
+
+type GroupRow = { id: string; name: string; last_message_at: string; last_seq: number; last_sender: string | null; last_preview: string | null };
+function GroupRowView({ g }: { g: GroupRow & { unread: boolean } }) {
+  const s = useStore();
+  return (
+    <button onClick={() => s.push({ k: "group", id: g.id })} className="press flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><Users className="h-5 w-5" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <p className={`min-w-0 truncate text-sm ${g.unread ? "font-bold" : "font-semibold"}`}>{g.name}</p>
+          <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{shortWhen(g.last_message_at)}</span>
+        </div>
+        <p className={`truncate text-xs ${g.unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{g.last_sender === s.uid ? "You: " : ""}{g.last_preview}</p>
+      </div>
+      {g.unread && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
+    </button>
   );
 }
 
