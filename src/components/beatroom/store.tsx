@@ -82,7 +82,7 @@ export type Store = {
   deleteBeat: (b: Beat) => Promise<boolean>;
   /** Real audio player state */
   audio: { time: number; dur: number; err: boolean; loading: boolean; vol: number; seek: (t: number) => void; setVol: (v: number) => void };
-  mySessions: Session[]; deleteSession: (id: string) => Promise<boolean>; addSession: (s: Session, audio?: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
+  mySessions: Session[]; deleteSession: (id: string) => Promise<boolean>; setSessionVisibility: (id: string, v: "public" | "private") => Promise<boolean>; addSession: (s: Session, audio?: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
   recordRatings: (r: { sessionId: string; beat: Beat; beatValue: number; user?: string | undefined; userValue: number; countUse?: boolean }) => void;
   beatRating: (b: Beat) => { avg: number; count: number };
   userRating: (name: string) => { avg: number; count: number };

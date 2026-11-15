@@ -371,6 +371,7 @@ export function SessionCard({ s: x }: { s: Session }) {
         <div className="space-y-2">
           <button onClick={() => { setMenu(false); s.push({ k: "session", s: x }); }} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">Open</button>
           {isSaved && <button onClick={() => { s.toggleSaveSession(x.id); setMenu(false); s.toast("Removed from Saved"); }} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">Remove from Saved</button>}
+          {mine && <button onClick={async () => { if (await s.setSessionVisibility(x.id, x.visibility === "private" ? "public" : "private")) setMenu(false); }} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold">{x.visibility === "private" ? "Post publicly" : "Move to Saved (private)"}</button>}
           {mine && <button onClick={() => { setMenu(false); setConfirm(true); }} className="press w-full rounded-2xl border border-primary/50 bg-primary/10 py-3.5 font-semibold text-primary">Delete permanently</button>}
           {!mine && <p className="px-1 pt-1 text-center text-xs text-muted-foreground">Only the person who saved this freestyle can delete it.</p>}
         </div>
