@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Trash2, Mic, Pause, Play, RotateCcw, RotateCw, Video, Volume2 } from "lucide-react";
+import { Bookmark, Pencil, Mic, Pause, Play, RotateCcw, RotateCw, Video, Volume2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { BEATS, fmt, type Session } from "./data";
@@ -10,7 +10,7 @@ import { RecordingDownload } from "./recording-download";
 import { useStore } from "./store";
 import { PostActions, primePostStats } from "./post-interactions";
 import { useQueryClient } from "@tanstack/react-query";
-import { Avatar, Cover, Modal, Screen, Wave, beatIdx } from "./ui";
+import { Avatar, Cover, Modal, Sheet, Screen, Wave, beatIdx } from "./ui";
 
 /** Flattened index of a post inside loaded pages, "more" when later pages may hold it, "missing" when it no longer exists. */
 export function locatePost(pages: { id: string }[][], postId: string, hasMore: boolean): number | "more" | "missing" {
@@ -163,6 +163,7 @@ function FeedItem({ post, active, onActivate }: { post: Session; active: boolean
   const vid = isVideoMime(post.mime);
   const mine = !!s.uid && post.ownerId === s.uid;
   const [confirm, setConfirm] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const openAuthor = () => { if (author) s.push(author.username === s.me.username ? { k: "user", name: author.username } : (s.real(author.username)?.profile.role === "producer" ? { k: "producer", name: author.username } : { k: "user", name: author.username })); };
   return (
@@ -174,7 +175,13 @@ function FeedItem({ post, active, onActivate }: { post: Session; active: boolean
         </button>
         <button onClick={() => s.toggleSaveSession(post.id)} aria-label="Save" className="press p-1"><Bookmark className={`h-5 w-5 ${s.savedSessions.has(post.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.savedSessions.has(post.id) ? "currentColor" : "none"} /></button>
         <RecordingDownload recording={post} compact />
-        {mine && <button onClick={() => setConfirm(true)} aria-label="Delete post" className="press p-1 text-muted-foreground"><Trash2 className="h-5 w-5" /></button>}
+        {mine && <button onClick={() => setMenu(true)} aria-label="Edit post" className="press p-1 text-muted-foreground"><Pencil className="h-5 w-5" /></button>}
+      {menu && <Sheet onClose={() => !busy && setMenu(false)} title="Edit post">
+        <div className="space-y-2">
+          <button disabled={busy} onClick={async () => { setBusy(true); const ok = await s.setSessionVisibility(post.id, "private"); setBusy(false); if (ok) setMenu(false); }} className="press w-full rounded-2xl bg-surface-2 py-3.5 font-semibold disabled:opacity-60">{busy ? "Updating…" : "Move to Saved (private)"}</button>
+          <button disabled={busy} onClick={() => { setMenu(false); setConfirm(true); }} className="press w-full rounded-2xl border border-primary/50 bg-primary/10 py-3.5 font-semibold text-primary">Delete permanently</button>
+        </div>
+      </Sheet>}
       </header>
       {confirm && <Modal onClose={() => !busy && setConfirm(false)}>
         <h2 className="font-display text-xl font-bold">Delete this post?</h2>

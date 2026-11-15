@@ -465,6 +465,14 @@ export default function BeatRoomApp() {
       setSavedSessions((ss) => { if (!ss.has(id)) return ss; const n = new Set(ss); n.delete(id); return n; });
       toast("Freestyle deleted"); return true;
     },
+    setSessionVisibility: async (id, v) => {
+      if (!uid || !mySessions.some((z) => z.id === id)) { toast("You can only edit your own freestyles."); return false; }
+      const { data, error } = await supabase.from("freestyles").update({ visibility: v }).eq("id", id).eq("user_id", uid).select("id");
+      if (error || !data?.length) { console.error("[freestyles] visibility", error); toast("Couldn't update the freestyle. Try again."); return false; }
+      setMySessions((l) => l.map((z) => z.id === id ? { ...z, visibility: v } : z));
+      void queryClient.invalidateQueries({ queryKey: POST_QUERY });
+      toast(v === "public" ? "Posted publicly" : "Moved to Saved"); return true;
+    },
     addSession: async (x, au) => {
       if (!uid) return false;
       try {
