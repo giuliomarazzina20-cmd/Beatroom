@@ -165,9 +165,18 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
   }, [conv, load]);
   useEffect(() => {
     const vis = () => { if (document.visibilityState === "visible") void catchUp(); };
+    const timer = active ? window.setInterval(vis, 10000) : null;
     document.addEventListener("visibilitychange", vis); window.addEventListener("online", vis);
-    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", vis); };
-  }, [catchUp]);
+    return () => { if (timer !== null) clearInterval(timer); document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", vis); };
+  }, [catchUp, active]);
+
+  // A recipient may already have an empty chat open when the first message creates its pair.
+  useEffect(() => {
+    if (conv !== null || !uid) return;
+    const ch = supabase.channel(`dm-new-${uid}-${userId}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "dm_conversations" }, () => { void load(); }).subscribe();
+    return () => { void supabase.removeChannel(ch); };
+  }, [conv, uid, userId, load]);
 
   // Realtime: only this conversation; RLS limits events to participants
   useEffect(() => {
