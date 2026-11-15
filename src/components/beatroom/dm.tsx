@@ -307,7 +307,7 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
                     <p className={`mt-0.5 text-right text-[10px] ${mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{timeLabel(m.created_at)}</p>
                   </div>
                 </div>
-                {mine && lastMine?.id === m.id && !pending.length && <p className="pr-1 text-right text-[10px] text-muted-foreground">Sent</p>}
+                {mine && lastMine?.id === m.id && !pending.length && !attachment.busy && <p className="pr-1 text-right text-[10px] text-muted-foreground">Sent</p>}
               </div>
             );
           })}

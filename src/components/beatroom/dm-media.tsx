@@ -168,7 +168,7 @@ export function DmAttachmentPicker({ attachment }: { attachment: ReturnType<type
   const input = useRef<HTMLInputElement>(null);
   return <>
     <input ref={input} type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm,.jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void attachment.choose(file); }} />
-    <Button variant="ghost" size="icon" disabled={attachment.busy} aria-label="Attach photo or video" title="Attach photo or video" className="h-11 w-11 shrink-0" onClick={() => input.current?.click()}><Paperclip className="h-5 w-5" /></Button>
+    <Button variant="ghost" size="icon" disabled={attachment.busy} aria-label="Attach photo or video" title="Attach photo or video · up to 200 MB" className="h-11 w-11 shrink-0" onClick={() => input.current?.click()}><Paperclip className="h-5 w-5" /></Button>
   </>;
 }
 
