@@ -37,7 +37,7 @@ export const confirmDmMedia = createServerFn({ method: "POST" })
         width = dimensions.width; height = dimensions.height;
       } else {
         const { Input, UrlSource, ALL_FORMATS } = await import("mediabunny");
-        const input = new Input({ source: new UrlSource(signed.signedUrl, { fetchFn: (url, init) => fetch(url, { ...init, signal: controller.signal }), retryDelay: () => null }), formats: ALL_FORMATS });
+        const input = new Input({ source: new UrlSource(signed.signedUrl, { fetchFn: (url, init) => fetch(url, { ...init, signal: controller.signal }), getRetryDelay: () => null }), formats: ALL_FORMATS });
         try {
           const track = await input.getPrimaryVideoTrack();
           if (!track) throw new Error("This file has no video track.");

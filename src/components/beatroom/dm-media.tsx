@@ -52,9 +52,9 @@ async function uploadDmFile(path: string, file: File, mime: string, signal: Abor
     const x = new XMLHttpRequest();
     const abort = () => x.abort(); signal.addEventListener("abort", abort, { once: true });
     const finish = (error?: Error) => { signal.removeEventListener("abort", abort); if (error) reject(error); else resolve(); };
-    x.open("POST", `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/${DM_MEDIA_BUCKET}/${path}`);
+    x.open("POST", `${import.meta.env['VITE_SUPABASE_URL']}/storage/v1/object/${DM_MEDIA_BUCKET}/${path}`);
     x.setRequestHeader("Authorization", `Bearer ${token}`);
-    x.setRequestHeader("apikey", import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+    x.setRequestHeader("apikey", import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] as string);
     x.setRequestHeader("Content-Type", mime); x.setRequestHeader("x-upsert", "false");
     x.upload.onprogress = (e) => { if (e.lengthComputable) progress(Math.floor(e.loaded / e.total * 100)); };
     x.onload = () => finish(x.status >= 200 && x.status < 300 ? undefined : new Error(`Upload failed (${x.status}). Retry.`));
