@@ -134,6 +134,13 @@
       "when": 1794809809941,
       "tag": "0018_restore_public_beat_ratings_read",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794810059007,
+      "tag": "0019_restrict_audio_reads_to_owner_or_published_media",
+      "breakpoints": true
     }
   ]
 }
