@@ -20,6 +20,7 @@ test("supported video containers retain their actual MIME", () => {
   expect(identifyMedia(new TextEncoder().encode("0000ftypqt  0000"), "clip.mov", "video/quicktime").mime).toBe("video/quicktime");
   expect(identifyMedia(new TextEncoder().encode("0000ftypisom0000"), "clip.mp4", "video/mp4").kind).toBe("video");
 });
+import { describe, it } from "vitest";
 describe("voice messages", () => {
   const webm = new Uint8Array([26, 69, 223, 163, ...Array.from("....webm").map((c) => c.charCodeAt(0))]);
   it("accepts recorded audio/webm as a voice message", () => {
