@@ -1,5 +1,5 @@
 # Audio file security
-- [ ] Restrict only freestyle-audio and beat-audio reads to owner or matching published author-owned media; verify database access and mark the two selected findings fixed.
+- [x] Restrict only freestyle-audio and beat-audio reads to owner or matching published author-owned media; both selected findings marked fixed. Ten tests passed; signed-in Storage API allowed 49 authorized/public files and denied 15 foreign private recordings, published audio playback advanced, all 64 existing linked media author paths matched. No ratings or other permissions changed. Previously issued signed URLs remain valid until their original expiry.
 
 # Prompt 28 — private chat photos and videos
 - [x] Existing inbox/DM RPCs/realtime/ordered-ID merge and shared playback pause convention retained; separate private dm-media (200 MB), sender-owned prepare operations, bounded MIME/signature/metadata validation, service-only atomic finalize, 5-minute participant-RLS URLs. One file/send with caption, native picker, decoded local preview, photo dialog, explicit video controls, lazy signing and renewal, byte progress, retry/upload reuse, atomic cancellation and sender-scoped next-action orphan cleanup (pending >24h/cancelled). Account changes remove DM screens/cache/drafts. No conversion, recompression, extra notifications or E2EE added.
