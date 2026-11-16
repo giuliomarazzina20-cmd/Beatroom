@@ -230,7 +230,7 @@ export function DmMediaMessage({ message }: { message: DmMessage }) {
     document.querySelectorAll<HTMLMediaElement>("audio,video").forEach((other) => { if (other !== el) other.pause(); });
   };
   return <div ref={target} className="relative my-1 w-56 max-w-full overflow-hidden rounded-md bg-background text-foreground">
-    {error ? <div className={`flex ${message.kind === "voice" ? "h-16" : "h-40"} flex-col items-center justify-center gap-2 text-xs"><p>Media unavailable</p><Button variant="outline" size="sm" onClick={() => { expiredRetry.current = false; void refresh(); }}>Retry</Button></div>
+    {error ? <div className={`flex ${message.kind === "voice" ? "h-16" : "h-40"} flex-col items-center justify-center gap-2 text-xs`}><p>Media unavailable</p><Button variant="outline" size="sm" onClick={() => { expiredRetry.current = false; void refresh(); }}>Retry</Button></div>
       : !url ? <div role="status" aria-label="Loading attachment" className={`${message.kind === "voice" ? "h-14" : "h-40"} animate-pulse bg-surface`} />
       : message.kind === "voice" ? <div className="p-2"><VoicePlayer src={url} duration={message.media_duration ?? null} label="Voice message" onError={mediaError} /></div>
       : message.kind === "photo" ? <Button variant="ghost" className="block h-48 w-full p-0" aria-label="Open photo" onClick={() => setOpen(true)}><img src={url} alt="Shared photo" loading="lazy" onError={mediaError} className="h-full w-full object-contain" /></Button>
