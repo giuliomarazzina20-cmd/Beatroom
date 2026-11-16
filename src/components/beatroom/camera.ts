@@ -1,3 +1,4 @@
+import { registerMicOwner } from "./mic-registry";
 import { useEffect, useRef, useState } from "react";
 import { switchCameraStream, type Facing } from "./camera-switch";
 
@@ -102,7 +103,7 @@ export function useMic(on: boolean, muted: boolean) {
     let alive = true; let st: MediaStream | null = null;
     if (!navigator.mediaDevices?.getUserMedia) { setError("unsupported"); return; }
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false })
-      .then((s) => { if (!alive) { s.getTracks().forEach((t) => t.stop()); return; } st = s; setStream(s); })
+      .then((s) => { if (!alive) { s.getTracks().forEach((t) => t.stop()); return; } st = s; registerMicOwner(s); setStream(s); })
       .catch((e) => { if (alive) setError(classify(e)); });
     return () => { alive = false; st?.getTracks().forEach((t) => t.stop()); setStream(null); };
   }, [on]);

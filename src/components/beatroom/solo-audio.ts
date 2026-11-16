@@ -1,3 +1,4 @@
+import { registerMicOwner } from "./mic-registry";
 import { recMime } from "./recorder";
 import { audioUrl } from "./audio";
 import type { Beat } from "./data";
@@ -141,7 +142,7 @@ export class SoloAudioEngine {
     this.micJob = (async () => {
       try {
         const stream = await bounded(request, "Microphone permission is still waiting. Allow access, then tap Try again.");
-        this.mic = stream; this.micHeadphones = headphones;
+        this.mic = stream; registerMicOwner(stream); this.micHeadphones = headphones;
         this.micSource = c.createMediaStreamSource(stream); this.micGain = c.createGain();
         this.micAnalyser = this.analyser(c); this.monitorGain = c.createGain(); this.monitorGain.gain.value = 0;
         this.micSource.connect(this.micGain);

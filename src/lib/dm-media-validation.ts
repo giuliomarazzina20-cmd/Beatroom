@@ -1,6 +1,8 @@
 export const DM_MEDIA_BUCKET = "dm-media";
 export const DM_MEDIA_MAX = 200 * 1024 * 1024;
-export type MediaKind = "photo" | "video";
+export type MediaKind = "photo" | "video" | "voice";
+export const DM_VOICE_MAX = 10 * 1024 * 1024;
+export const DM_VOICE_SECONDS = 300;
 export type MediaInfo = { kind: MediaKind; mime: string; ext: string; width: number; height: number; duration: number | null };
 const formats: Record<string, { kind: MediaKind; mime: string; extensions: string[] }> = {
   jpeg: { kind: "photo", mime: "image/jpeg", extensions: ["jpg", "jpeg"] },
@@ -27,6 +29,13 @@ export function identifyMedia(bytes: Uint8Array, name: string, declared: string)
     if (brand === "qt  ") key = "mov";
     else if (["isom", "iso2", "mp41", "mp42", "avc1", "M4V ", "MSNV", "dash"].includes(brand)) key = "mp4";
   } else if (bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163 && ascii(0, Math.min(512, bytes.length)).includes("webm")) key = "webm";
+  const declaredAudio = declared.toLowerCase().startsWith("audio/");
+  if (declaredAudio) {
+    const ext = name.toLowerCase().split(".").pop() ?? "";
+    const voice = key === "webm" && ext === "webm" ? { kind: "voice" as const, mime: "audio/webm", ext } : (key === "mp4" || ascii(4, 8) === "ftyp") && ext === "m4a" ? { kind: "voice" as const, mime: "audio/mp4", ext } : null;
+    if (!voice || declared.toLowerCase().split(";")[0] !== voice.mime) throw new Error("Unsupported voice message format.");
+    return voice;
+  }
   const format = formats[key];
   const ext = name.toLowerCase().split(".").pop() ?? "";
   if (!format || !format.extensions.includes(ext)) throw new Error("Unsupported or mismatched file. Choose a JPEG, PNG, GIF, WebP, MP4, MOV or WebM file.");
