@@ -127,6 +127,13 @@
       "when": 1794809655080,
       "tag": "0017_tighten_ratings_demo_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794809809941,
+      "tag": "0018_restore_public_beat_ratings_read",
+      "breakpoints": true
     }
   ]
 }
