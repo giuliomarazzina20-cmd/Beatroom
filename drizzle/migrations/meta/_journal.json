@@ -120,6 +120,13 @@
       "when": 1794780555984,
       "tag": "0016_group_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794809655080,
+      "tag": "0017_tighten_ratings_demo_reads",
+      "breakpoints": true
     }
   ]
 }
