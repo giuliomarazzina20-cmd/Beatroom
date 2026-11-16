@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useStore } from "./store";
 import { Avatar, Screen } from "./ui";
 import { DmAttachmentPicker, DmAttachmentPreview, DmMediaMessage, useDmAttachment } from "./dm-media";
+import { useVoiceRecorder, VoiceRecordButton, VoiceRecordingBar } from "./dm-voice";
 
 export const DM_MAX = 2000;
 export const DM_PAGE = 30;
@@ -282,11 +283,15 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
     stickNext.current = true;
     setConv(row.conversation_id);
     setMsgs((m) => mergeDm(m, [row]));
-    setText("");
+    if (row.kind !== "voice") setText(""); // a voice send never consumes typed text
+    setVoiceNote(null);
     void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] });
   });
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const voice = useVoiceRecorder(`${uid}:${userId}`, (file, note) => { setVoiceNote(note); void attachment.choose(file); });
+  const isVoice = attachment.selection?.info.kind === "voice";
   const send = () => {
-    if (attachment.selection) { void attachment.send(text); return; }
+    if (attachment.selection) { void attachment.send(isVoice ? "" : text); return; }
     if (attachment.busy) return;
     const body = cleanDm(text);
     if (!body || !uid || userId === uid) return;
@@ -357,13 +362,16 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
       </div>
       {newBelow && <button onClick={() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; setNewBelow(false); }} className="press absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow">New messages ↓</button>}
       <div className="border-t border-border bg-background px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+        <VoiceRecordingBar voice={voice} />
+        {voiceNote && isVoice && <p className="mx-auto mb-1 max-w-2xl text-xs text-muted-foreground">{voiceNote}</p>}
         <DmAttachmentPreview attachment={attachment} />
         <div className="mx-auto flex max-w-2xl items-end gap-2">
           <DmAttachmentPicker attachment={attachment} />
+          <VoiceRecordButton voice={voice} disabled={attachment.busy || !!attachment.selection} />
           <textarea value={text} disabled={attachment.busy || attachment.retrying} onChange={(e) => setText(e.target.value)} maxLength={DM_MAX} rows={1} placeholder="Message…" aria-label="Message"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(min-width: 1024px)").matches) { e.preventDefault(); send(); } }}
             className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-2xl bg-surface px-4 py-3 text-base outline-none placeholder:text-muted-foreground" />
-          <Button onClick={send} disabled={attachment.busy || (!attachment.selection && !cleanDm(text)) || !uid} aria-label={attachment.retrying ? "Retry send" : "Send"} className="min-h-11 rounded-full px-3"><Send className="h-4 w-4" />{attachment.retrying ? "Retry" : "Send"}</Button>
+          <Button onClick={send} disabled={voice.state !== "idle" || attachment.busy || (!attachment.selection && !cleanDm(text)) || !uid} aria-label={attachment.retrying ? "Retry send" : isVoice ? "Send voice message" : "Send"} className="min-h-11 rounded-full px-3"><Send className="h-4 w-4" />{attachment.retrying ? "Retry" : "Send"}</Button>
         </div>
         {text.length > DM_MAX - 200 && <p className="mx-auto max-w-2xl pt-1 text-right text-[11px] text-muted-foreground">{text.length}/{DM_MAX}</p>}
       </div>

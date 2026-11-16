@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { checkMediaSize, identifyMedia, DM_MEDIA_BUCKET } from "./dm-media-validation";
+import { checkMediaSize, identifyMedia, DM_MEDIA_BUCKET, DM_VOICE_MAX, DM_VOICE_SECONDS } from "./dm-media-validation";
 
 /** Bounded cleanup on the sender's next attachment action, never on recipient playback. */
 export const cleanupDmMedia = createServerFn({ method: "POST" })
@@ -54,6 +54,18 @@ export const confirmDmMedia = createServerFn({ method: "POST" })
         const { imageSize } = await import("image-size");
         const dimensions = imageSize(bytes);
         width = dimensions.width; height = dimensions.height;
+      } else if (op.kind === "voice") {
+        const { Input, UrlSource, ALL_FORMATS } = await import("mediabunny");
+        const input = new Input({ source: new UrlSource(signed.signedUrl, { fetchFn: (url, init) => fetch(url, { ...init, signal: controller.signal }), getRetryDelay: () => null }), formats: ALL_FORMATS });
+        try {
+          if (await input.getPrimaryVideoTrack()) throw new Error("Voice messages can't contain video.");
+          const track = await input.getPrimaryAudioTrack();
+          if (!track || !["opus", "aac", "vorbis"].includes(String(track.codec))) throw new Error("Unsupported voice message audio.");
+          duration = await input.computeDuration();
+        } finally { input.dispose(); }
+        width = 1; height = 1;
+        if (!duration || !Number.isFinite(duration) || duration > DM_VOICE_SECONDS + 1) throw new Error("Voice messages can be up to 5 minutes.");
+        if (op.size > DM_VOICE_MAX) throw new Error("This voice message is too large.");
       } else {
         const { Input, UrlSource, ALL_FORMATS } = await import("mediabunny");
         const input = new Input({ source: new UrlSource(signed.signedUrl, { fetchFn: (url, init) => fetch(url, { ...init, signal: controller.signal }), getRetryDelay: () => null }), formats: ALL_FORMATS });
