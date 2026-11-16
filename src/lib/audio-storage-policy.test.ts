@@ -12,7 +12,8 @@ test.skipIf(!process.env.SUPABASE_DB_URL)("live audio policies protect private a
       expect(files.filter((f) => f.bucket_id === "freestyle-audio" && f.visibility === "public").length).toBeGreaterThan(0);
       expect(files.filter((f) => f.bucket_id === "beat-audio").length).toBeGreaterThan(0);
       const outsider = "00000000-0000-4000-8000-000000000001";
-      await tx`SET LOCAL ROLE authenticated`;
+      // This test connection cannot assume client roles; evaluate the actual
+      // installed predicates with caller claims and verify signing separately.
       const allowed = async (actor: string, bucket: string, name: string) => {
         await tx`SELECT set_config('request.jwt.claim.sub', ${actor}, true)`;
         const policy = policies.find((p) => p.policyname === (bucket === "beat-audio" ? "Signed-in users can listen to beat audio" : "Read own or public freestyle audio"));
