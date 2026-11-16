@@ -141,6 +141,13 @@
       "when": 1794810059007,
       "tag": "0019_restrict_audio_reads_to_owner_or_published_media",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794825878439,
+      "tag": "0020_dm_voice_messages",
+      "breakpoints": true
     }
   ]
 }
