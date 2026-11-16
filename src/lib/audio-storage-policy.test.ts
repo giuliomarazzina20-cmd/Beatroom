@@ -12,14 +12,14 @@ test.skipIf(!process.env.SUPABASE_DB_URL)("live audio policies protect private a
       expect(files.filter((f) => f.bucket_id === "freestyle-audio" && f.visibility === "public").length).toBeGreaterThan(0);
       expect(files.filter((f) => f.bucket_id === "beat-audio").length).toBeGreaterThan(0);
       const outsider = "00000000-0000-4000-8000-000000000001";
-      // This test connection cannot assume client roles; evaluate the actual
-      // installed predicates with caller claims and verify signing separately.
+      // This connection cannot access auth.uid() or assume client roles.
+      // Substitute only that identity function with a bound UUID parameter.
       const allowed = async (actor: string, bucket: string, name: string) => {
-        await tx`SELECT set_config('request.jwt.claim.sub', ${actor}, true)`;
         const policy = policies.find((p) => p.policyname === (bucket === "beat-audio" ? "Signed-in users can listen to beat audio" : "Read own or public freestyle audio"));
         if (!policy?.qual) throw new Error("Missing audio read policy");
         // Evaluate the installed policy itself, not a copied JavaScript permission model.
-        const result = await tx.unsafe(`SELECT (${policy.qual}) AS allowed FROM (SELECT $1::text AS name, $2::text AS bucket_id) objects`, [name, bucket]);
+        const predicate = policy.qual.replaceAll("auth.uid()", "$3::uuid");
+        const result = await tx.unsafe(`SELECT (${predicate}) AS allowed FROM (SELECT $1::text AS name, $2::text AS bucket_id) objects`, [name, bucket, actor || null]);
         return result[0]?.allowed;
       };
       for (const file of files) {
