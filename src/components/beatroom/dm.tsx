@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useStore } from "./store";
 import { Avatar, Screen } from "./ui";
 import { DmAttachmentPicker, DmAttachmentPreview, DmMediaMessage, useDmAttachment } from "./dm-media";
+import { SharedPostCard } from "./dm-post-share";
 import { useVoiceRecorder, VoiceRecordButton, VoiceRecordingBar } from "./dm-voice";
 
 export const DM_MAX = 2000;
@@ -341,8 +342,8 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
                 {newDay && <p className="py-2 text-center text-[11px] font-semibold text-muted-foreground">{dayLabel(m.created_at)}</p>}
                 <div className={`flex ${mine ? "justify-end" : "justify-start"} py-0.5`}>
                   <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-surface text-foreground"}`}>
-                    {m.kind !== "text" && <DmMediaMessage message={m} />}
-                    {m.body && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p>}
+                    {m.kind === "post" ? <SharedPostCard postId={m.body} /> : m.kind !== "text" && <DmMediaMessage message={m} />}
+                    {m.body && m.kind !== "post" && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p>}
                     <p className={`mt-0.5 text-right text-[10px] ${mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{timeLabel(m.created_at)}</p>
                   </div>
                 </div>

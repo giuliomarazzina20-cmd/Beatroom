@@ -1,3 +1,4 @@
+import { SharePostButton } from "./dm-post-share";
 import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Heart, Loader2, MessageCircle, Trash2 } from "lucide-react";
@@ -101,7 +102,7 @@ export function PostActions({ id, big }: { id: string; big?: boolean | undefined
   const q = usePostStats(id);
   return (
     <div className="flex items-center gap-1">
-      <LikeButton id={id} big={big} /><CommentButton id={id} big={big} />
+      <LikeButton id={id} big={big} /><CommentButton id={id} big={big} />{q.data !== null && <SharePostButton postId={id} big={big} />}
       {q.data === null && <span className="text-xs text-muted-foreground">Post no longer available</span>}
       {q.isError && <button onClick={() => void q.refetch()} className="text-xs font-semibold text-primary">Retry</button>}
     </div>
