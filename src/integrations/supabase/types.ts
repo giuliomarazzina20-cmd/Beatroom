@@ -1264,6 +1264,30 @@ export type Database = {
           likes: number
         }[]
       }
+      share_post_dm: {
+        Args: { _id: string; _post: string; _to: string }
+        Returns: {
+          body: string
+          conversation_id: string
+          created_at: string
+          id: string
+          kind: string
+          media_duration: number | null
+          media_height: number | null
+          media_mime: string | null
+          media_path: string | null
+          media_size: number | null
+          media_width: number | null
+          sender_id: string
+          seq: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "dm_messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
     }
     Enums: {
       user_role: "freestyler" | "producer" | "both"

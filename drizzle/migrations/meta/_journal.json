@@ -148,6 +148,13 @@
       "when": 1794825878439,
       "tag": "0020_dm_voice_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794912169870,
+      "tag": "0021_dm_post_share",
+      "breakpoints": true
     }
   ]
 }
