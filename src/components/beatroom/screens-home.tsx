@@ -1,6 +1,7 @@
 import { notifTarget, ago } from "./notifications";
 import { FreestylePosts } from "./screens-social";
 import { useEffect, useRef, useState } from "react";
+import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
@@ -12,6 +13,7 @@ const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minu
 export function HomeScreen() {
   const s = useStore();
   const unread = s.unread;
+  const dmUnread = totalUnread(useDmUnread(s.uid).data);
   const liveCount = LIVES.reduce((a, l) => a + l.participants.length, 0) * 13;
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const online = s.buddies.filter((b) => b.online);
@@ -24,7 +26,7 @@ export function HomeScreen() {
           <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-11 w-11 place-items-center rounded-full bg-surface">
             <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}
           </button>
-          <button aria-label="Messages" onClick={() => s.push({ k: "messages" })} className="press grid h-11 w-11 place-items-center rounded-full bg-surface"><Send className="h-5 w-5" /></button>
+          <button aria-label={dmUnread > 0 ? `Messages, ${badgeLabel(dmUnread)} unread` : "Messages"} onClick={() => s.push({ k: "messages" })} className="press relative grid h-11 w-11 place-items-center rounded-full bg-surface"><Send className="h-5 w-5" />{dmUnread > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground ring-2 ring-background">{badgeLabel(dmUnread)}</span>}</button>
         </div>
       </header>
 

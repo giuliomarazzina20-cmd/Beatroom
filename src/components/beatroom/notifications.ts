@@ -17,9 +17,9 @@ export async function markRead(uid: string, id?: string) {
   await q;
 }
 
-export function subscribeNotifications(uid: string, onChange: () => void) {
+export function subscribeNotifications(uid: string, onChange: (row: { id: string; type: string; actor_id: string | null; entity_id: string | null; title: string; body: string }) => void) {
   const ch = supabase.channel(`notifs-${uid}`)
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `recipient_id=eq.${uid}` }, onChange)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `recipient_id=eq.${uid}` }, (p) => onChange(p.new as never))
     .subscribe();
   return () => { supabase.removeChannel(ch); };
 }

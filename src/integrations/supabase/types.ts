@@ -1059,6 +1059,14 @@ export type Database = {
         Returns: string
       }
       dm_conversation_with: { Args: { _other: string }; Returns: string }
+      dm_unread_counts: {
+        Args: never
+        Returns: {
+          chat_id: string
+          chat_kind: string
+          unread: number
+        }[]
+      }
       finalize_dm_media: {
         Args: {
           _actor: string

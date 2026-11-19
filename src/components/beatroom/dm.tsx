@@ -8,6 +8,7 @@ import { useStore } from "./store";
 import { Avatar, Screen } from "./ui";
 import { DmAttachmentPicker, DmAttachmentPreview, DmMediaMessage, useDmAttachment } from "./dm-media";
 import { SharedPostCard } from "./dm-post-share";
+import { badgeLabel, unreadKey, useDmUnread } from "./dm-unread";
 import { useVoiceRecorder, VoiceRecordButton, VoiceRecordingBar } from "./dm-voice";
 
 export const DM_MAX = 2000;
@@ -112,6 +113,7 @@ export function MessagesScreen() {
 
 type GroupRow = { id: string; name: string; last_message_at: string; last_seq: number; last_sender: string | null; last_preview: string | null };
 function GroupRowView({ g }: { g: GroupRow & { unread: boolean } }) {
+  const n = useDmUnread(useStore().uid).data?.get(`group:${g.id}`) ?? 0;
   const s = useStore();
   return (
     <button onClick={() => s.push({ k: "group", id: g.id })} className="press flex w-full items-center gap-3 rounded-2xl p-2.5 text-left hover:bg-surface">
@@ -123,12 +125,13 @@ function GroupRowView({ g }: { g: GroupRow & { unread: boolean } }) {
         </div>
         <p className={`truncate text-xs ${g.unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{g.last_sender === s.uid ? "You: " : ""}{g.last_preview}</p>
       </div>
-      {g.unread && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
+      {(n > 0 || g.unread) && <span aria-label={`${n || 1} unread`} className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">{n ? badgeLabel(n) : "•"}</span>}
     </button>
   );
 }
 
 function InboxRow({ c }: { c: Conv & { unread: boolean } }) {
+  const n = useDmUnread(useStore().uid).data?.get(`dm:${c.id}`) ?? 0;
   const s = useStore();
   const otherId = c.user_a === s.uid ? c.user_b : c.user_a;
   const p = useOtherProfile(otherId);
@@ -142,7 +145,7 @@ function InboxRow({ c }: { c: Conv & { unread: boolean } }) {
         </div>
         <p className={`truncate text-xs ${c.unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{c.last_sender === s.uid ? "You: " : ""}{c.last_preview}</p>
       </div>
-      {c.unread && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}
+      {(n > 0 || c.unread) && <span aria-label={`${n || 1} unread`} className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">{n ? badgeLabel(n) : "•"}</span>}
     </button>
   );
 }
@@ -248,7 +251,7 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
     const seq = maxSeqRef.current;
     if (seq <= readSeq.current) return;
     readSeq.current = seq;
-    void supabase.rpc("mark_dm_read", { _conv: conv, _seq: seq }).then(() => { void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] }); });
+    void supabase.rpc("mark_dm_read", { _conv: conv, _seq: seq }).then(() => { void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] }); void qc.invalidateQueries({ queryKey: unreadKey(uid) }); });
   }, [conv, qc, uid]);
   useEffect(() => { markRead(); }, [maxSeq, markRead]);
 

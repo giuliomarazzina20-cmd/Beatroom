@@ -18,6 +18,7 @@ import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScre
 import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { DmUnreadSync, claimAlert } from "./dm-unread";
 import { MessagesScreen, ChatScreen, clearDmDrafts } from "./dm";
 import { GroupChatScreen, NewGroupScreen } from "./group-chat";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
@@ -45,6 +46,8 @@ export default function BeatRoomApp() {
   const [tab, setTab] = useState<Tab>("home");
   const [profileTab, setProfileTab] = useState(0);
   const [stack, setStack] = useState<Scr[]>([]);
+  const stackRef = useRef<Scr[]>([]); stackRef.current = stack;
+  const toastRef = useRef<(m: string) => void>(() => {});
   const [current, setCurrent] = useState<Beat | null>(null);
   const [playing, setPlaying] = useState(false);
   const [saved, setSaved] = useState<Set<string>>(new Set());
@@ -250,7 +253,15 @@ export default function BeatRoomApp() {
     if (uid === undefined) return;
     if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); setMySessions([]); setSaved(new Set()); setNotifs([]); return; }
     refreshSocial(uid);
-    const unsub = subscribeNotifications(uid, () => { loadNotifications(uid).then(setNotifs); });
+    const unsub = subscribeNotifications(uid, (row) => {
+      loadNotifications(uid).then(setNotifs);
+      // In-app message alert: skip the chat already on screen; one alert per notification across tabs
+      if (row?.type !== "direct_message" && row?.type !== "group_message") return;
+      const top = stackRef.current[stackRef.current.length - 1];
+      if (row.type === "direct_message" && top?.k === "chat" && top.userId === row.actor_id) return;
+      if (row.type === "group_message" && top?.k === "group" && top.id === row.entity_id) return;
+      if (claimAlert(row.id)) toastRef.current(row.body);
+    });
     const onFocus = () => refreshSocial(uid);
     window.addEventListener("focus", onFocus);
     return () => { window.removeEventListener("focus", onFocus); unsub(); };
@@ -322,6 +333,7 @@ export default function BeatRoomApp() {
     clearTimeout(toastT.current);
     toastT.current = window.setTimeout(() => setToastMsg(null), 1900);
   }, []);
+  toastRef.current = toast;
   useEffect(() => lobby.onLive((l) => toast(`@${l.from} wants to do some freestyle!`)), [lobby.onLive, toast]);
 
   const store: Store = useMemo(() => ({
@@ -555,6 +567,7 @@ export default function BeatRoomApp() {
 
   return (
     <StoreCtx.Provider value={store}>
+      <DmUnreadSync uid={uid} />
       <SoloRecordProvider uid={uid ?? null} active={soloActive}>
       <div className={`relative h-[100dvh] w-full max-w-full overflow-hidden bg-background text-foreground lg:flex ${splash !== "done" ? "splashing" : ""}`}>
         {showNav && (
