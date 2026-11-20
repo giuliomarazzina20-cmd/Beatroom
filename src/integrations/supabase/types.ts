@@ -223,6 +223,39 @@ export type Database = {
           },
         ]
       }
+      close_friends: {
+        Row: {
+          created_at: string
+          member_id: string
+          owner_id: string
+        }
+        Insert: {
+          created_at?: string
+          member_id: string
+          owner_id: string
+        }
+        Update: {
+          created_at?: string
+          member_id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "close_friends_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "close_friends_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       demo_accounts: {
         Row: {
           created_at: string
@@ -1042,6 +1075,76 @@ export type Database = {
           },
         ]
       }
+      stories: {
+        Row: {
+          audience: string
+          created_at: string
+          deleted_at: string | null
+          expires_at: string | null
+          id: string
+          owner_id: string
+          published_at: string | null
+          state: string
+        }
+        Insert: {
+          audience?: string
+          created_at?: string
+          deleted_at?: string | null
+          expires_at?: string | null
+          id?: string
+          owner_id: string
+          published_at?: string | null
+          state?: string
+        }
+        Update: {
+          audience?: string
+          created_at?: string
+          deleted_at?: string | null
+          expires_at?: string | null
+          id?: string
+          owner_id?: string
+          published_at?: string | null
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stories_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      story_media: {
+        Row: {
+          path: string
+          ready: boolean
+          story_id: string
+          variant: string
+        }
+        Insert: {
+          path: string
+          ready?: boolean
+          story_id: string
+          variant: string
+        }
+        Update: {
+          path?: string
+          ready?: boolean
+          story_id?: string
+          variant?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_media_story_id_fkey"
+            columns: ["story_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1052,6 +1155,7 @@ export type Database = {
         Returns: undefined
       }
       can_view_freestyle: { Args: { _id: string }; Returns: boolean }
+      can_view_story: { Args: { _id: string }; Returns: boolean }
       cancel_dm_media: { Args: { _id: string }; Returns: string }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
       create_dm_group: {
@@ -1265,6 +1369,10 @@ export type Database = {
         Returns: string
       }
       session_heartbeat: { Args: { _room: string }; Returns: number }
+      set_close_friend: {
+        Args: { _member: string; _present: boolean }
+        Returns: boolean
+      }
       set_freestyle_like: {
         Args: { _id: string; _liked: boolean }
         Returns: {

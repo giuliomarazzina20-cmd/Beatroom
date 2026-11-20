@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ApiPublicPushRouteImport } from './routes/api/public/push'
+import { Route as ApiPublicStoryMediaRouteImport } from './routes/api/public/story-media'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,50 @@ const ApiPublicPushRoute = ApiPublicPushRouteImport.update({
   path: '/api/public/push',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicStoryMediaRoute = ApiPublicStoryMediaRouteImport.update({
+  id: '/api/public/story-media',
+  path: '/api/public/story-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/public/push': typeof ApiPublicPushRoute
+  '/api/public/story-media': typeof ApiPublicStoryMediaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/public/push': typeof ApiPublicPushRoute
+  '/api/public/story-media': typeof ApiPublicStoryMediaRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/public/push': typeof ApiPublicPushRoute
+  '/api/public/story-media': typeof ApiPublicStoryMediaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/reset-password' | '/api/public/push'
+  fullPaths:
+    '/' | '/reset-password' | '/api/public/push' | '/api/public/story-media'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/reset-password' | '/api/public/push'
-  id: '__root__' | '/' | '/reset-password' | '/api/public/push'
+  to: '/' | '/reset-password' | '/api/public/push' | '/api/public/story-media'
+  id:
+    | '__root__'
+    | '/'
+    | '/reset-password'
+    | '/api/public/push'
+    | '/api/public/story-media'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicPushRoute: typeof ApiPublicPushRoute
+  ApiPublicStoryMediaRoute: typeof ApiPublicStoryMediaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +98,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPushRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/story-media': {
+      id: '/api/public/story-media'
+      path: '/api/public/story-media'
+      fullPath: '/api/public/story-media'
+      preLoaderRoute: typeof ApiPublicStoryMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +112,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicPushRoute: ApiPublicPushRoute,
+  ApiPublicStoryMediaRoute: ApiPublicStoryMediaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,3 +1,8 @@
+# Prompt 32 — Close friends
+- [x] Add an owner-private, persistent, paginated Close friends list with desired-state per-member writes and account-safe refresh.
+- [x] Prepare story records, server-authoritative lifetime and current-membership authorization; protected exact-media access without public buckets or reusable signed URLs. No publisher or viewer.
+- [x] Verify isolated SQL identities and installed predicates, idempotency/independent edits/time boundaries, authenticated desktop/mobile list refresh and failed-write Retry; report in .lovable/reviews/prompt-32-verification.md. True three-account media delivery, physical devices, large-file runtime stress and cross-device concurrency not executed; no existing block model, no publisher/viewer in scope.
+
 # Audio file security
 - [x] Restrict only freestyle-audio and beat-audio reads to owner or matching published author-owned media; both selected findings marked fixed. Ten tests passed; signed-in Storage API allowed 49 authorized/public files and denied 15 foreign private recordings, published audio playback advanced, all 64 existing linked media author paths matched. No ratings or other permissions changed. Previously issued signed URLs remain valid until their original expiry.
 

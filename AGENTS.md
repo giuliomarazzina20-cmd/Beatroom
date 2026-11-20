@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 - `src/components/beatroom/` has its own AGENTS.md with all Beatroom architecture rules — read it before changing files there.
+- Close friends are owner-private, desired-state per-member RPC writes; story reads use current membership and server lifetime, and exact-variant media POST rechecks RLS without signed URLs or cache — why: retries preserve independent edits and removal revokes new downloads. No story publisher/viewer exists yet; future blocks must enter the shared authorization predicate.
 - Social notifications originate from insert triggers and share notification-target.ts for in-app and push destinations — why: retries do not create extra events and notification taps agree across surfaces.
 - Private DM media uses sender-scoped stable operations, a separate private bucket, server-inspected metadata and atomic service-only finalization; cancellation locks the same operation, while playback signing remains participant-RLS scoped — why: incomplete uploads, retries and foreign files cannot become confirmed attachments.
 - Call device icons share a passive silhouette/red-slash component; remote mute metadata travels on existing room signals without changing media tracks — why: silence is not mute and every video layout must retain status.

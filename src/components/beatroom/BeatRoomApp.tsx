@@ -21,6 +21,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { DmUnreadSync, claimAlert } from "./dm-unread";
 import { MessagesScreen, ChatScreen, clearDmDrafts } from "./dm";
 import { GroupChatScreen, NewGroupScreen } from "./group-chat";
+import { CloseFriendsScreen } from "./close-friends";
 import { loadSocial, countsFor, type Profile, type Follow } from "./social";
 import { useLobby } from "./realtime";
 import { InviteScreen, respondInvite } from "./invite";
@@ -72,8 +73,10 @@ export default function BeatRoomApp() {
   useEffect(() => {
     if (dmAccount.current !== undefined && dmAccount.current !== uid) {
       clearDmDrafts();
+      queryClient.cancelQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("close-friends") });
+      queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("close-friends") });
       queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("dm-") });
-      setStack((screens) => screens.filter((screen) => screen.k !== "chat" && screen.k !== "messages" && screen.k !== "group" && screen.k !== "new-group"));
+      setStack((screens) => screens.filter((screen) => screen.k !== "chat" && screen.k !== "messages" && screen.k !== "group" && screen.k !== "new-group" && screen.k !== "close-friends"));
     }
     dmAccount.current = uid;
   }, [uid, queryClient]);
@@ -534,6 +537,7 @@ export default function BeatRoomApp() {
       case "playlist": return <PlaylistScreen id={s.id} />;
       case "notifs": return <NotificationsScreen />;
       case "messages": return <MessagesScreen />;
+      case "close-friends": return <CloseFriendsScreen key={uid} />;
       case "chat": return <ChatScreen key={s.userId} userId={s.userId} active={active} />;
       case "new-group": return <NewGroupScreen />;
       case "group": return <GroupChatScreen key={s.id} groupId={s.id} active={active} />;
