@@ -62,7 +62,7 @@ export async function inspectDmFile(file: File): Promise<MediaInfo> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function uploadDmFile(path: string, file: File, mime: string, signal: AbortSignal, progress: (n: number) => void) {
+export async function uploadDmFile(path: string, file: File, mime: string, signal: AbortSignal, progress: (n: number) => void, bucket: string = DM_MEDIA_BUCKET) {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Your session expired. Sign in again to retry.");
@@ -71,12 +71,12 @@ async function uploadDmFile(path: string, file: File, mime: string, signal: Abor
     const x = new XMLHttpRequest();
     const abort = () => x.abort(); signal.addEventListener("abort", abort, { once: true });
     const finish = (error?: Error) => { signal.removeEventListener("abort", abort); if (error) reject(error); else resolve(); };
-    x.open("POST", `${import.meta.env['VITE_SUPABASE_URL']}/storage/v1/object/${DM_MEDIA_BUCKET}/${path}`);
+    x.open("POST", `${import.meta.env['VITE_SUPABASE_URL']}/storage/v1/object/${bucket}/${path}`);
     x.setRequestHeader("Authorization", `Bearer ${token}`);
     x.setRequestHeader("apikey", import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] as string);
     x.setRequestHeader("Content-Type", mime); x.setRequestHeader("x-upsert", "false");
     x.upload.onprogress = (e) => { if (e.lengthComputable) progress(Math.floor(e.loaded / e.total * 100)); };
-    x.onload = () => finish(x.status >= 200 && x.status < 300 ? undefined : new Error(`Upload failed (${x.status}). Retry.`));
+    x.onload = () => finish(x.status >= 200 && x.status < 300 ? undefined : Object.assign(new Error(`Upload failed (${x.status}). Retry.`), { status: x.status, body: x.responseText }));
     x.onerror = () => finish(new Error("Connection lost. Your file is still here; retry."));
     x.onabort = () => finish(new Error("Upload cancelled."));
     x.timeout = 180000; x.ontimeout = () => finish(new Error("Upload timed out. Retry restarts an incomplete transfer."));

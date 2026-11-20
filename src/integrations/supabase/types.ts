@@ -1080,31 +1080,46 @@ export type Database = {
           audience: string
           created_at: string
           deleted_at: string | null
+          duration: number | null
           expires_at: string | null
+          height: number | null
           id: string
+          kind: string | null
+          mime: string | null
           owner_id: string
           published_at: string | null
           state: string
+          width: number | null
         }
         Insert: {
           audience?: string
           created_at?: string
           deleted_at?: string | null
+          duration?: number | null
           expires_at?: string | null
+          height?: number | null
           id?: string
+          kind?: string | null
+          mime?: string | null
           owner_id: string
           published_at?: string | null
           state?: string
+          width?: number | null
         }
         Update: {
           audience?: string
           created_at?: string
           deleted_at?: string | null
+          duration?: number | null
           expires_at?: string | null
+          height?: number | null
           id?: string
+          kind?: string | null
+          mime?: string | null
           owner_id?: string
           published_at?: string | null
           state?: string
+          width?: number | null
         }
         Relationships: [
           {
@@ -1145,6 +1160,53 @@ export type Database = {
           },
         ]
       }
+      story_operations: {
+        Row: {
+          audience: string
+          created_at: string
+          filename: string
+          id: string
+          kind: string
+          mime: string
+          owner_id: string
+          path: string
+          size: number
+          status: string
+        }
+        Insert: {
+          audience: string
+          created_at?: string
+          filename: string
+          id: string
+          kind: string
+          mime: string
+          owner_id: string
+          path: string
+          size: number
+          status?: string
+        }
+        Update: {
+          audience?: string
+          created_at?: string
+          filename?: string
+          id?: string
+          kind?: string
+          mime?: string
+          owner_id?: string
+          path?: string
+          size?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_operations_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1158,6 +1220,7 @@ export type Database = {
       can_view_story: { Args: { _id: string }; Returns: boolean }
       cancel_dm_media: { Args: { _id: string }; Returns: string }
       cancel_room_invites: { Args: { _room: string }; Returns: undefined }
+      cancel_story: { Args: { _id: string }; Returns: string }
       create_dm_group: {
         Args: { _id: string; _members: string[]; _name: string }
         Returns: string
@@ -1200,6 +1263,21 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      finalize_story: {
+        Args: {
+          _actor: string
+          _duration: number
+          _height: number
+          _id: string
+          _width: number
+        }
+        Returns: {
+          audience: string
+          expires_at: string
+          id: string
+          published_at: string
+        }[]
       }
       followed_by_mutuals: {
         Args: { _limit: number; _offset: number; _owner: string }
@@ -1299,6 +1377,35 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "dm_media_operations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      prepare_story: {
+        Args: {
+          _audience: string
+          _ext: string
+          _filename: string
+          _id: string
+          _kind: string
+          _mime: string
+          _size: number
+        }
+        Returns: {
+          audience: string
+          created_at: string
+          filename: string
+          id: string
+          kind: string
+          mime: string
+          owner_id: string
+          path: string
+          size: number
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "story_operations"
           isOneToOne: false
           isSetofReturn: true
         }

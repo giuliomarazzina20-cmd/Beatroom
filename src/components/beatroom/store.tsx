@@ -28,6 +28,7 @@ export type Scr =
   | { k: "notifs" }
   | { k: "messages" }
   | { k: "close-friends" }
+  | { k: "story-create" }
   | { k: "chat"; userId: string }
   | { k: "new-group" }
   | { k: "group"; id: string }

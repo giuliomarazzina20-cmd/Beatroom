@@ -8,7 +8,7 @@ import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
 import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid } from "lucide-react";
+import { Search, QrCode, Pencil, Play, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid, Plus } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
@@ -472,6 +472,7 @@ export function ProfileScreen() {
           <div className="-mt-12 px-5 pb-5 md:px-7">
             <div className="flex items-end gap-4">
               <div data-profile-mode-content className={`shrink-0 rounded-full border-4 border-surface ring-2 transition-[box-shadow] duration-300 motion-reduce:transition-none ${P ? "ring-purple" : "ring-primary"}`}><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
+              <button onClick={() => s.push({ k: "story-create" })} aria-label="Add story" title="Add story" className="press -ml-9 mb-0 grid h-8 w-8 shrink-0 place-items-center self-end rounded-full border-2 border-surface bg-primary text-primary-foreground"><Plus className="h-4 w-4" /></button>
               <div className="min-w-0 flex-1 pb-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <h1 className="min-w-0 truncate font-display text-2xl font-bold leading-tight tracking-tight">{s.me.name}</h1>

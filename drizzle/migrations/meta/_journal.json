@@ -176,6 +176,13 @@
       "when": 1795159814034,
       "tag": "0024_restrict_close_friends_story_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795160877057,
+      "tag": "0025_story_publishing",
+      "breakpoints": true
     }
   ]
 }
