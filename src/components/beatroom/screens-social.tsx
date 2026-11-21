@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { ROLE_LABEL, fetchFollowStats, listRelations, mutualConnections, REL_PAGE, type RelPage, type Role, type Profile } from "./social";
 import { AvatarPicker, RolePicker } from "./screens-auth";
+import { StoryAvatar } from "./story-viewer";
 import { ProducerBeatList } from "./producer-beats";
 import { PostActions } from "./post-interactions";
 import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
@@ -218,7 +219,7 @@ function RealProfile({ name }: { name: string }) {
     <Screen onBack={s.pop}>
       <div className="px-5 md:px-8">
         <div className="mx-auto flex max-w-3xl items-center gap-4">
-          <Avatar name={p.display_name} photo={p.avatar_url} size={84} active className="shrink-0" />
+          <StoryAvatar owner={p.id} name={p.display_name} username={p.username} photo={p.avatar_url} size={84} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-display text-xl font-bold leading-tight tracking-tight" title={p.display_name}>{p.display_name}</h1>
             <p className="truncate text-sm text-muted-foreground" title={`@${p.username}`}>@{p.username}{p.city ? ` · ${p.city}` : ""}</p>
@@ -471,7 +472,7 @@ export function ProfileScreen() {
           <div aria-hidden className="h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--primary)_45%,transparent),transparent_60%),radial-gradient(120%_140%_at_100%_0%,color-mix(in_oklab,var(--purple)_50%,transparent),transparent_60%)] md:h-28" />
           <div className="-mt-12 px-5 pb-5 md:px-7">
             <div className="flex items-end gap-4">
-              <div data-profile-mode-content className={`shrink-0 rounded-full border-4 border-surface ring-2 transition-[box-shadow] duration-300 motion-reduce:transition-none ${P ? "ring-purple" : "ring-primary"}`}><Avatar name={s.me.name} photo={s.me.photo} size={92} active /></div>
+              <div data-profile-mode-content className="shrink-0 rounded-full border-4 border-surface"><StoryAvatar owner={s.uid ?? ""} name={s.me.name} username={s.me.username} photo={s.me.photo} size={92} onEmpty={() => s.push({ k: "edit" })} /></div>
               <button onClick={() => s.push({ k: "story-create" })} aria-label="Add story" title="Add story" className="press -ml-9 mb-0 grid h-8 w-8 shrink-0 place-items-center self-end rounded-full border-2 border-surface bg-primary text-primary-foreground"><Plus className="h-4 w-4" /></button>
               <div className="min-w-0 flex-1 pb-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

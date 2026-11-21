@@ -183,6 +183,20 @@
       "when": 1795160877057,
       "tag": "0025_story_publishing",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795254103450,
+      "tag": "0026_story_viewer_views_and_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795254287897,
+      "tag": "0027_restrict_story_view_grants",
+      "breakpoints": true
     }
   ]
 }

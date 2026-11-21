@@ -1,3 +1,9 @@
+# Prompt 34 — Story viewer
+- [x] Integrate authorized profile rings and an ID-stable photo/video viewer with foreground playback and private persistent views.
+- [x] Add owner-only paginated viewers and idempotent deletion; reuse exact-media authorization and server expiry, immediate/background recheck and 10s active polling.
+- [x] Verify real persisted photo/video playback, pause/audio, confirmed selective deletion and existing photo preservation; 12 tests/installed A-B-C SQL identities, preview compilation OK. Full evidence and limits in .lovable/reviews/prompt-34-verification.md.
+- [ ] Physical iPhone/Android/PWA and true three-account/cross-device playback/revocation checks — require real devices and dedicated test sessions; SQL identities and author browser only were exercised.
+
 # Prompt 32 — Close friends
 - [x] Add an owner-private, persistent, paginated Close friends list with desired-state per-member writes and account-safe refresh.
 - [x] Prepare story records, server-authoritative lifetime and current-membership authorization; protected exact-media access without public buckets or reusable signed URLs. No publisher or viewer.

@@ -1207,6 +1207,39 @@ export type Database = {
           },
         ]
       }
+      story_views: {
+        Row: {
+          story_id: string
+          viewed_at: string
+          viewer_id: string
+        }
+        Insert: {
+          story_id: string
+          viewed_at?: string
+          viewer_id: string
+        }
+        Update: {
+          story_id?: string
+          viewed_at?: string
+          viewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_views_story_id_fkey"
+            columns: ["story_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "story_views_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1225,6 +1258,7 @@ export type Database = {
         Args: { _id: string; _members: string[]; _name: string }
         Returns: string
       }
+      delete_story: { Args: { _id: string }; Returns: boolean }
       dm_conversation_with: { Args: { _other: string }; Returns: string }
       dm_unread_counts: {
         Args: never
@@ -1323,6 +1357,10 @@ export type Database = {
       is_dm_participant: { Args: { _conv: string }; Returns: boolean }
       is_group_member: { Args: { _group: string }; Returns: boolean }
       leave_dm_group: { Args: { _group: string }; Returns: undefined }
+      list_active_stories: {
+        Args: { _after?: string; _after_id?: string; _owner: string }
+        Returns: Json
+      }
       list_profile_relations: {
         Args: { _limit: number; _mode: string; _offset: number; _user: string }
         Returns: {
@@ -1421,6 +1459,7 @@ export type Database = {
       }
       record_beat_play: { Args: { _beat: string }; Returns: undefined }
       record_beat_use: { Args: { _beat: string }; Returns: undefined }
+      record_story_view: { Args: { _id: string }; Returns: string }
       register_push: {
         Args: {
           _auth: string
@@ -1511,6 +1550,8 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      story_status: { Args: { _id: string }; Returns: Json }
+      story_viewers: { Args: { _id: string; _offset?: number }; Returns: Json }
     }
     Enums: {
       user_role: "freestyler" | "producer" | "both"

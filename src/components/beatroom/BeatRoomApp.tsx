@@ -74,6 +74,8 @@ export default function BeatRoomApp() {
   useEffect(() => {
     if (dmAccount.current !== undefined && dmAccount.current !== uid) {
       clearDmDrafts();
+      queryClient.cancelQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("stor") });
+      queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("stor") });
       queryClient.cancelQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("close-friends") });
       queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("close-friends") });
       queryClient.removeQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("dm-") });
@@ -628,7 +630,7 @@ export default function BeatRoomApp() {
             onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
             onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}
             onWaiting={() => setALoading(true)}
-            onPlay={(e) => { if (soloOwnsAudio.current) { e.currentTarget.pause(); setPlaying(false); return; } setPlaying(true); setPlaybackState(true); }}
+            onPlay={(e) => { if (soloOwnsAudio.current || document.querySelector("[data-story-viewer]")) { e.currentTarget.pause(); setPlaying(false); return; } setPlaying(true); setPlaybackState(true); }}
             onPause={(e) => { const a = e.currentTarget; if (a.ended || !a.getAttribute("src") || a.readyState < 1) return; setPlaying(false); setPlaybackState(false); setPosition(a.currentTime, a.duration); }}
             onEnded={() => { if (stack.some((x) => x.k === "call")) setPlaying(false); else skip(1); }}
             onError={(e) => { const err = e.currentTarget.error; if (!e.currentTarget.getAttribute("src")) return; console.error("[audio] load error", current?.id, err?.code, err?.message); setAErr(true); setALoading(false); setPlaying(false); toast("Audio unavailable"); }} />
