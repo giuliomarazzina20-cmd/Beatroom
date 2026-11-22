@@ -1,8 +1,8 @@
 # Prompt 35 — Integrated QA
-- [ ] Audit current implementation and run existing regression tests without changing user data.
-- [ ] Check installed privacy, idempotency and time-credit contracts; verify available browser flows and responsive layouts.
-- [ ] Fix only reproduced defects and rerun relevant tests; provide evidence and explicit unexecuted checks.
-- [ ] Three-account end-to-end checks using authorized stesweet, bvb_m4rco and giuliets_17; only newly created QA content.
+- [x] Audit current implementation; 208 regression tests passed, 3 database fixtures explicitly skipped.
+- [x] Check installed privacy/idempotency/time-credit contracts and authenticated desktop/mobile/tablet navigation; detailed scope in .lovable/reviews/prompt-35-verification.md.
+- [x] Fix last-sender unread exclusion and stale account refreshes; rerun tests and preview compilation.
+- [x] Authorized A/B/C: idempotent DM/recipient UI readback, outsider denial; private photo story publication/access, unique views, author deletion/retry and revocation; private Saved/Close friends isolation. Three local audio/video/speaker takes retain Review playback; no saved/published takes.
 - [ ] Physical iOS/Android/PWA and listening/sync checks — require physical devices.
 
 # Prompt 34 — Story viewer
