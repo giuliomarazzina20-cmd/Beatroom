@@ -1,3 +1,10 @@
+# Prompt 35 — Integrated QA
+- [ ] Audit current implementation and run existing regression tests without changing user data.
+- [ ] Check installed privacy, idempotency and time-credit contracts; verify available browser flows and responsive layouts.
+- [ ] Fix only reproduced defects and rerun relevant tests; provide evidence and explicit unexecuted checks.
+- [ ] Three-account end-to-end checks using authorized stesweet, bvb_m4rco and giuliets_17; only newly created QA content.
+- [ ] Physical iOS/Android/PWA and listening/sync checks — require physical devices.
+
 # Prompt 34 — Story viewer
 - [x] Integrate authorized profile rings and an ID-stable photo/video viewer with foreground playback and private persistent views.
 - [x] Add owner-only paginated viewers and idempotent deletion; reuse exact-media authorization and server expiry, immediate/background recheck and 10s active polling.

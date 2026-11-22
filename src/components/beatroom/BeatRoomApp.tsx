@@ -19,6 +19,7 @@ import { BarChart3 } from "lucide-react";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { DmUnreadSync, claimAlert } from "./dm-unread";
+import { accountReadGate } from "./account-request";
 import { MessagesScreen, ChatScreen, clearDmDrafts } from "./dm";
 import { GroupChatScreen, NewGroupScreen } from "./group-chat";
 import { CloseFriendsScreen } from "./close-friends";
@@ -70,6 +71,9 @@ export default function BeatRoomApp() {
   const toastT = useRef<number | undefined>(undefined);
 
   const [uid, setUid] = useState<string | null | undefined>(undefined);
+  const activeAccount = useRef(uid);
+  activeAccount.current = uid;
+  const accountReads = useRef(accountReadGate());
   const dmAccount = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (dmAccount.current !== undefined && dmAccount.current !== uid) {
@@ -205,7 +209,10 @@ export default function BeatRoomApp() {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((ev, session) => {
       if (ev === "TOKEN_REFRESHED") return;
-      setUid(session?.user.id ?? null);
+      const next = session?.user.id ?? null;
+      if (activeAccount.current !== next) accountReads.current.invalidate();
+      activeAccount.current = next;
+      setUid(next);
     });
     supabase.auth.getSession().then(({ data }) => setUid(data.session?.user.id ?? null));
     return () => sub.subscription.unsubscribe();
@@ -235,14 +242,16 @@ export default function BeatRoomApp() {
   }, [unreadCount]);
 
   const refreshSocial = useCallback(async (id: string) => {
+    const canCommit = accountReads.current.begin(id, () => activeAccount.current);
     const r = await loadSocial();
-    registerBeats(r.beats); setBeatsVer((v) => v + 1);
     const [rt, sv, nt, fs] = await Promise.all([
       supabase.from("beat_ratings").select("beat_id,rating").limit(10000),
       supabase.from("saved_beats").select("beat_key").eq("user_id", id),
       loadNotifications(id),
       supabase.from("freestyles").select(FREESTYLE_COLUMNS).eq("user_id", id).order("created_at", { ascending: false }).limit(500),
     ]);
+    if (!canCommit()) return;
+    registerBeats(r.beats); setBeatsVer((v) => v + 1);
     if (fs.data) setMySessions((fs.data as FreestyleRecord[]).map(toSession));
     const m = new Map<string, number[]>();
     for (const x of rt.data ?? []) { const k = "db:" + x.beat_id; m.set(k, [...(m.get(k) ?? []), x.rating]); }
@@ -260,7 +269,8 @@ export default function BeatRoomApp() {
     if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); setMySessions([]); setSaved(new Set()); setNotifs([]); return; }
     refreshSocial(uid);
     const unsub = subscribeNotifications(uid, (row) => {
-      loadNotifications(uid).then(setNotifs);
+      loadNotifications(uid).then((rows) => { if (activeAccount.current === uid) setNotifs(rows); });
+      if (activeAccount.current !== uid) return;
       // In-app message alert: skip the chat already on screen; one alert per notification across tabs
       if (row?.type !== "direct_message" && row?.type !== "group_message") return;
       const top = stackRef.current[stackRef.current.length - 1];
