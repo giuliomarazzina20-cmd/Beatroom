@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useStore } from "./store";
 import { Avatar, Screen } from "./ui";
 import { DmAttachmentPicker, DmAttachmentPreview, DmMediaMessage, useDmAttachment } from "./dm-media";
+import { SharedStoryCard } from "./story-viewer";
 import { SharedPostCard } from "./dm-post-share";
 import { badgeLabel, unreadKey, useDmUnread } from "./dm-unread";
 import { useVoiceRecorder, VoiceRecordButton, VoiceRecordingBar } from "./dm-voice";
@@ -15,7 +16,7 @@ export const DM_MAX = 2000;
 export const DM_PAGE = 30;
 export const INBOX_PAGE = 20;
 
-export type DmMessage = { id: string; seq: number; conversation_id: string; sender_id: string; kind: string; body: string; created_at: string; media_path?: string | null; media_duration?: number | null; media_width?: number | null; media_height?: number | null };
+export type DmMessage = { id: string; seq: number; conversation_id: string; sender_id: string; kind: string; body: string; created_at: string; media_path?: string | null; media_duration?: number | null; media_width?: number | null; media_height?: number | null; story_id?: string | null };
 type Local = { id: string; body: string; status: "sending" | "failed" };
 
 /** Valid message body, or null when empty/whitespace or over the limit. */
@@ -345,7 +346,7 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
                 {newDay && <p className="py-2 text-center text-[11px] font-semibold text-muted-foreground">{dayLabel(m.created_at)}</p>}
                 <div className={`flex ${mine ? "justify-end" : "justify-start"} py-0.5`}>
                   <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-surface text-foreground"}`}>
-                    {m.kind === "post" ? <SharedPostCard postId={m.body} /> : m.kind !== "text" && <DmMediaMessage message={m} />}
+                    {m.kind === "post" ? <SharedPostCard postId={m.body} /> : (m.kind === "story" || m.kind === "story_reply") && m.story_id ? <SharedStoryCard storyId={m.story_id} reply={m.kind === "story_reply"} mine={mine} /> : m.kind !== "text" && <DmMediaMessage message={m} />}
                     {m.body && m.kind !== "post" && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p>}
                     <p className={`mt-0.5 text-right text-[10px] ${mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{timeLabel(m.created_at)}</p>
                   </div>

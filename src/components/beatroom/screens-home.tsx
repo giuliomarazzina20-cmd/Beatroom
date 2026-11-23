@@ -5,6 +5,7 @@ import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
 import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
+import { StoryTray } from "./story-viewer";
 import { loadLives, loadMyPrivateLives, type LiveRow } from "./live";
 import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
 
@@ -32,6 +33,7 @@ export function HomeScreen() {
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:gap-8 lg:px-8">
         <div className="min-w-0">
+          <StoryTray />
           <button onClick={() => s.push({ k: "lives" })} className="press mx-5 mb-7 block w-[calc(100%-2.5rem)] overflow-hidden rounded-3xl border border-border p-5 text-left md:mx-8 md:w-[calc(100%-4rem)] lg:mx-0 lg:w-full lg:p-8"
             style={{ background: "linear-gradient(135deg, oklch(0.32 0.13 26) 0%, oklch(0.25 0.14 295) 100%)" }}>
             <div className="lg:flex lg:items-end lg:justify-between lg:gap-8">

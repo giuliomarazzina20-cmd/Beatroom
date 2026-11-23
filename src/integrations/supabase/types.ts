@@ -531,6 +531,7 @@ export type Database = {
           media_width: number | null
           sender_id: string
           seq: number
+          story_id: string | null
         }
         Insert: {
           body: string
@@ -546,6 +547,7 @@ export type Database = {
           media_width?: number | null
           sender_id: string
           seq?: number
+          story_id?: string | null
         }
         Update: {
           body?: string
@@ -561,6 +563,7 @@ export type Database = {
           media_width?: number | null
           sender_id?: string
           seq?: number
+          story_id?: string | null
         }
         Relationships: [
           {
@@ -1131,6 +1134,39 @@ export type Database = {
           },
         ]
       }
+      story_likes: {
+        Row: {
+          created_at: string
+          story_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          story_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          story_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_likes_story_id_fkey"
+            columns: ["story_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "story_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       story_media: {
         Row: {
           path: string
@@ -1290,6 +1326,7 @@ export type Database = {
           media_width: number | null
           sender_id: string
           seq: number
+          story_id: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -1526,6 +1563,10 @@ export type Database = {
           likes: number
         }[]
       }
+      set_story_like: {
+        Args: { _id: string; _liked: boolean }
+        Returns: boolean
+      }
       share_post_dm: {
         Args: { _id: string; _post: string; _to: string }
         Returns: {
@@ -1542,6 +1583,38 @@ export type Database = {
           media_width: number | null
           sender_id: string
           seq: number
+          story_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "dm_messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      story_dm: {
+        Args: {
+          _body: string
+          _id: string
+          _kind: string
+          _story: string
+          _to: string
+        }
+        Returns: {
+          body: string
+          conversation_id: string
+          created_at: string
+          id: string
+          kind: string
+          media_duration: number | null
+          media_height: number | null
+          media_mime: string | null
+          media_path: string | null
+          media_size: number | null
+          media_width: number | null
+          sender_id: string
+          seq: number
+          story_id: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -1551,6 +1624,7 @@ export type Database = {
         }
       }
       story_status: { Args: { _id: string }; Returns: Json }
+      story_tray: { Args: never; Returns: Json }
       story_viewers: { Args: { _id: string; _offset?: number }; Returns: Json }
     }
     Enums: {

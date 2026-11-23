@@ -204,6 +204,13 @@
       "when": 1795358703995,
       "tag": "0028_count_unread_independent_of_last_sender",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795441780820,
+      "tag": "0029_story_likes_replies_shares_tray",
+      "breakpoints": true
     }
   ]
 }
