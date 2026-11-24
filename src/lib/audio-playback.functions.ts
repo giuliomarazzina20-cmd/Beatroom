@@ -18,6 +18,6 @@ export const signPlayback = createServerFn({ method: "POST" })
     }
     if (!allowed) return { url: null as string | null };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: signed } = await supabaseAdmin.storage.from(data.bucket).createSignedUrl(data.path, 60 * 30);
+    const { data: signed } = await supabaseAdmin.storage.from(data.bucket).createSignedUrl(data.path, data.bucket === "freestyle-audio" ? 60 * 5 : 60 * 30);
     return { url: signed?.signedUrl ?? null };
   });

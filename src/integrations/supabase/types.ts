@@ -811,6 +811,21 @@ export type Database = {
           },
         ]
       }
+      internal_push_token: {
+        Row: {
+          id: number
+          token: string
+        }
+        Insert: {
+          id?: number
+          token?: string
+        }
+        Update: {
+          id?: number
+          token?: string
+        }
+        Relationships: []
+      }
       live_sessions: {
         Row: {
           beat_key: string

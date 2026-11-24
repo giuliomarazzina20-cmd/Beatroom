@@ -19,6 +19,9 @@ export const Route = createFileRoute("/api/public/push")({
         const jwk = process.env['VAPID_KEY_JWK'];
         if (!jwk) return new Response("Not configured", { status: 500 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const given = request.headers.get("x-push-token") ?? "";
+        const { data: tok } = await supabaseAdmin.from("internal_push_token").select("token").eq("id", 1).maybeSingle();
+        if (!tok?.token || given.length !== tok.token.length || given !== tok.token) return new Response("Unauthorized", { status: 401 });
         const { sendWebPush } = await import("@/lib/webpush.server");
         const since = new Date(Date.now() - 5 * 60_000).toISOString();
         const { data: n } = await supabaseAdmin.from("notifications")
