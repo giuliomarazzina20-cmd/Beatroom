@@ -187,7 +187,7 @@ export function DmAttachmentPicker({ attachment }: { attachment: ReturnType<type
   const input = useRef<HTMLInputElement>(null);
   return <>
     <input ref={input} type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm,.jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void attachment.choose(file); }} />
-    <Button variant="ghost" size="icon" disabled={attachment.busy} aria-label="Attach photo or video" title="Attach photo or video · up to 200 MB" className="h-11 w-11 shrink-0" onClick={() => input.current?.click()}><Paperclip className="h-5 w-5" /></Button>
+    <Button variant="ghost" size="icon" disabled={attachment.busy} aria-label="Attach photo or video" title="Attach photo or video · up to 200 MB" className="h-11 w-10 shrink-0 rounded-full" onClick={() => input.current?.click()}><Paperclip className="h-5 w-5" /></Button>
   </>;
 }
 
@@ -229,7 +229,22 @@ export function DmMediaMessage({ message }: { message: DmMessage }) {
     s.setPlaying(false);
     document.querySelectorAll<HTMLMediaElement>("audio,video").forEach((other) => { if (other !== el) other.pause(); });
   };
-  return <div ref={target} className="relative my-1 w-56 max-w-full overflow-hidden rounded-md bg-background text-foreground">
+  const visual = message.kind === "photo" || message.kind === "video";
+  const w = message.media_width ?? 0, h = message.media_height ?? 0;
+  const ratio = w > 0 && h > 0 ? Math.min(Math.max(w / h, 0.5), 2) : 0.8;
+  if (visual) return <div ref={target} className="relative overflow-hidden rounded-2xl bg-surface" style={{ width: `min(15rem, 68vw, calc(22rem * ${ratio}))`, aspectRatio: String(ratio) }}>
+    {error ? <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-center text-xs text-muted-foreground"><p>Media unavailable</p><Button variant="outline" size="sm" onClick={() => { expiredRetry.current = false; void refresh(); }}>Retry</Button></div>
+      : !url ? <div role="status" aria-label="Loading attachment" className="h-full w-full animate-pulse" />
+      : message.kind === "photo" ? <button type="button" className="press block h-full w-full" aria-label="Open photo" onClick={() => setOpen(true)}><img src={url} alt="Shared photo" loading="lazy" onError={mediaError} className="h-full w-full object-cover" /></button>
+      : <video src={url} controls playsInline preload="metadata" onPlay={(e) => playing(e.currentTarget)} onError={mediaError} className="h-full w-full bg-background object-contain" />}
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="flex h-dvh max-h-dvh w-screen max-w-none items-center justify-center rounded-none border-0 bg-background p-0 sm:rounded-none">
+        <DialogTitle className="sr-only">Shared photo</DialogTitle>
+        {url && <img src={url} alt="Shared photo enlarged" onError={mediaError} className="max-h-dvh max-w-full object-contain" />}
+      </DialogContent>
+    </Dialog>
+  </div>;
+  return <div ref={target} className="relative my-0.5 w-full overflow-hidden">
     {error ? <div className={`flex ${message.kind === "voice" ? "h-16" : "h-40"} flex-col items-center justify-center gap-2 text-xs`}><p>Media unavailable</p><Button variant="outline" size="sm" onClick={() => { expiredRetry.current = false; void refresh(); }}>Retry</Button></div>
       : !url ? <div role="status" aria-label="Loading attachment" className={`${message.kind === "voice" ? "h-14" : "h-40"} animate-pulse bg-surface`} />
       : message.kind === "voice" ? <div className="p-2"><VoicePlayer src={url} duration={message.media_duration ?? null} label="Voice message" onError={mediaError} /></div>
