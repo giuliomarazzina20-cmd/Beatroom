@@ -1563,6 +1563,10 @@ export type Database = {
           likes: number
         }[]
       }
+      set_my_role: {
+        Args: { _role: Database["public"]["Enums"]["user_role"] }
+        Returns: Database["public"]["Enums"]["user_role"]
+      }
       set_story_like: {
         Args: { _id: string; _liked: boolean }
         Returns: boolean

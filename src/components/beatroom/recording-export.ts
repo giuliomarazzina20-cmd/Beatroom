@@ -18,9 +18,10 @@ export function recordingFilename(title: string, ext: string) {
 
 export async function prepareRecordingExport(path: string, mime: string | null | undefined, signal: AbortSignal): Promise<Blob> {
   // Storage authorizes the current account; never make the original public.
-  const { data, error } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60);
-  if (error || !data?.signedUrl) throw new Error("access");
-  const response = await fetch(data.signedUrl, { signal, cache: "no-store" });
+  const { signPlayback } = await import("@/lib/audio-playback.functions");
+  const signed = await signPlayback({ data: { bucket: REC_BUCKET, path } }).then((r) => r.url, () => null);
+  if (!signed) throw new Error("access");
+  const response = await fetch(signed, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("fetch");
   const source = await response.blob();
   if (!source.size) throw new Error("empty");

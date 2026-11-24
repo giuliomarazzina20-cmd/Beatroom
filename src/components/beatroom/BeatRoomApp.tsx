@@ -410,7 +410,8 @@ export default function BeatRoomApp() {
     me: me ?? { name: "", username: "", bio: "", genres: [], instagram: "", photo: null },
     setMe: async (m) => {
       if (!uid) return false;
-      const { error } = await supabase.from("profiles").update({ display_name: m.name, username: m.username, bio: m.bio, genres: m.genres, instagram: m.instagram, avatar_url: m.photo, city: m.city ?? "", role: m.role ?? "freestyler" }).eq("id", uid);
+      const { error } = await supabase.from("profiles").update({ display_name: m.name, username: m.username, bio: m.bio, genres: m.genres, instagram: m.instagram, avatar_url: m.photo, city: m.city ?? "" }).eq("id", uid);
+      if (!error && (m.role ?? "freestyler") !== me?.role) { const r = await supabase.rpc("set_my_role", { _role: m.role ?? "freestyler" }); if (r.error) { toast("Couldn't save profile"); return false; } }
       if (error) { toast(error.code === "23505" ? "That username is taken" : "Couldn't save profile"); return false; }
       setMe({ ...m, id: uid }); refreshSocial(uid); return true;
     },

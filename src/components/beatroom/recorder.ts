@@ -333,6 +333,6 @@ export function uploadErrorMessage(e: unknown): string {
 }
 
 export async function recordingUrl(path: string): Promise<string | null> {
-  const { data } = await supabase.storage.from(REC_BUCKET).createSignedUrl(path, 60 * 60 * 6);
-  return data?.signedUrl ?? null;
+  const { signPlayback } = await import("@/lib/audio-playback.functions");
+  try { return (await signPlayback({ data: { bucket: REC_BUCKET, path } })).url; } catch { return null; }
 }

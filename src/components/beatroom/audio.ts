@@ -81,8 +81,9 @@ const cache = new Map<string, { url: string; exp: number }>();
 export async function audioUrl(path: string): Promise<string | null> {
   const c = cache.get(path);
   if (c && c.exp > Date.now()) return c.url;
-  const { data, error } = await supabase.storage.from(AUDIO_BUCKET).createSignedUrl(path, 60 * 60 * 6);
-  if (error || !data) { console.error("[audio] signed URL failed", path, error); return null; }
-  cache.set(path, { url: data.signedUrl, exp: Date.now() + 1000 * 60 * 60 * 5 });
-  return data.signedUrl;
+  const { signPlayback } = await import("@/lib/audio-playback.functions");
+  const url = await signPlayback({ data: { bucket: AUDIO_BUCKET, path } }).then((r) => r.url, () => null);
+  if (!url) { console.error("[audio] signed URL failed", path); return null; }
+  cache.set(path, { url, exp: Date.now() + 1000 * 60 * 25 });
+  return url;
 }

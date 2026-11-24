@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import postgres from "postgres";
 
-test.skipIf(!process.env['SUPABASE_DB_URL'])("live audio policies protect private and orphaned files while preserving published playback", async () => {
+test.skipIf(!process.env['SUPABASE_DB_URL'])("live audio policies allow direct reads only by the file owner", async () => {
   const sql = postgres(process.env['SUPABASE_DB_URL'] ?? "", { max: 1, prepare: false });
   try {
     await sql.begin(async (tx) => {
-      const policies = await tx<{policyname: string; qual: string}[]>`SELECT policyname, qual FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname IN ('Read own or public freestyle audio','Signed-in users can listen to beat audio')`;
+      const policies = await tx<{policyname: string; qual: string}[]>`SELECT policyname, qual FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname IN ('Read own freestyle audio','Producers read own beat audio')`;
       expect(policies).toHaveLength(2);
       const files = await tx<{name: string; bucket_id: string; author: string; visibility: string}[]>`SELECT o.name, o.bucket_id, f.user_id::text AS author, f.visibility FROM storage.objects o JOIN public.freestyles f ON f.audio_path=o.name WHERE o.bucket_id='freestyle-audio' UNION ALL SELECT o.name,o.bucket_id,b.producer_id::text,'public' FROM storage.objects o JOIN public.beats b ON b.audio_path=o.name WHERE o.bucket_id='beat-audio'`;
       expect(files.filter((f) => f.visibility === "private").length).toBeGreaterThan(0);
@@ -15,7 +15,7 @@ test.skipIf(!process.env['SUPABASE_DB_URL'])("live audio policies protect privat
       // This connection cannot access auth.uid() or assume client roles.
       // Substitute only that identity function with a bound UUID parameter.
       const allowed = async (actor: string, bucket: string, name: string) => {
-        const policy = policies.find((p) => p.policyname === (bucket === "beat-audio" ? "Signed-in users can listen to beat audio" : "Read own or public freestyle audio"));
+        const policy = policies.find((p) => p.policyname === (bucket === "beat-audio" ? "Producers read own beat audio" : "Read own freestyle audio"));
         if (!policy?.qual) throw new Error("Missing audio read policy");
         // Evaluate the installed policy itself, not a copied JavaScript permission model.
         const predicate = policy.qual.replaceAll("auth.uid()", "$3::uuid");
@@ -24,8 +24,8 @@ test.skipIf(!process.env['SUPABASE_DB_URL'])("live audio policies protect privat
       };
       for (const file of files) {
         expect(await allowed(file.author, file.bucket_id, file.name)).toBe(true);
-        expect(await allowed(outsider, file.bucket_id, file.name)).toBe(file.visibility === "public");
-        expect(await allowed("", file.bucket_id, file.name)).toBe(false);
+        expect(await allowed(outsider, file.bucket_id, file.name)).toBe(false); // others only get server-checked short links
+        expect(await allowed("", file.bucket_id, file.name)).toBeFalsy();
       }
       for (const bucket of ["freestyle-audio", "beat-audio"]) {
         const orphan = `${outsider}/missing-security-test-file.mp3`;
