@@ -10,7 +10,7 @@ const PAGE = 30;
 type Person = { id: string; username: string; display_name: string; avatar_url: string | null };
 type Entry = { member_id: string; profile: Person | null };
 
-export function CloseFriendsScreen() {
+export function CloseFriendsScreen({ embedded = false, onClose }: { embedded?: boolean; onClose?: () => void } = {}) {
   const s = useStore();
   const uid = s.uid;
   const client = useQueryClient();
@@ -84,8 +84,7 @@ export function CloseFriendsScreen() {
   const found = results.data?.pages.flatMap(p => p.rows) ?? [];
   const visible = new Set<string>();
   const q = term ? results : members;
-  return <Screen title="Close friends" sub="Choose who can see your Close friends stories." onBack={s.pop} keyboardSafe>
-    <div className="mx-auto max-w-2xl px-5 pb-10 safe-bottom">
+  const content = <div className="mx-auto max-w-2xl px-5 pb-10 safe-bottom">
       <p className="mt-2 text-xs text-muted-foreground">Changes apply to your active Close friends stories.</p>
       <div className="sticky top-0 z-10 bg-background py-4"><label className="flex items-center gap-2 rounded-md border border-border bg-surface px-3"><Search className="h-4 w-4 shrink-0 text-muted-foreground" /><input aria-label="Search people" placeholder="Search people" value={search} onChange={e => setSearch(e.target.value)} className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></label></div>
       {!uid ? <p role="alert">Session expired. Sign in again.</p> : <>
@@ -96,6 +95,6 @@ export function CloseFriendsScreen() {
         <ul>{term ? found.filter(p => { if (visible.has(p.id)) return false; visible.add(p.id); return true; }).map(p => row(p.id, p, p.selected)) : list.filter(p => { if (visible.has(p.member_id)) return false; visible.add(p.member_id); return true; }).map(p => row(p.member_id, p.profile, true))}</ul>
         {q.hasNextPage && <Button className="mt-4" variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
       </>}
-    </div>
-  </Screen>;
+    </div>;
+  return embedded ? <div className="flex max-h-[80dvh] w-full flex-col rounded-t-3xl border-t border-border bg-background pt-5"><h2 className="px-5 font-display text-xl font-bold">Close friends</h2><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{content}</div><Button className="mx-5 mb-5 shrink-0" disabled={Object.values(pending).some(Boolean) || Object.keys(errors).length > 0} onClick={onClose}>Save list</Button></div> : <Screen title="Close friends" sub="Choose who can see your Close friends stories." onBack={s.pop} keyboardSafe>{content}</Screen>;
 }

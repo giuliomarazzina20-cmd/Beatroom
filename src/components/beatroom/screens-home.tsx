@@ -7,6 +7,7 @@ import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt
 import { useStore } from "./store";
 import { StoryTray } from "./story-viewer";
 import { loadLives, loadMyPrivateLives, type LiveRow } from "./live";
+import { homeCameraSwipe } from "@/lib/story-composition";
 import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
 
 const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -18,8 +19,18 @@ export function HomeScreen() {
   const liveCount = LIVES.reduce((a, l) => a + l.participants.length, 0) * 13;
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const online = s.buddies.filter((b) => b.online);
+  const swipe = useRef<{ x: number; y: number; time: number } | null>(null);
   return (
-    <div className="animate-fade-up">
+    <div className="animate-fade-up" onTouchStart={e => {
+      const target = e.target as HTMLElement;
+      if (target.closest("button,a,input,textarea,video,audio,[role=button],[aria-label=Stories]")) { swipe.current = null; return; }
+      let node: HTMLElement | null = target;
+      while (node && node !== e.currentTarget) { if (node.scrollWidth > node.clientWidth && /auto|scroll/.test(getComputedStyle(node).overflowX)) { swipe.current = null; return; } node = node.parentElement; }
+      const t = e.touches[0]; swipe.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, time: performance.now() } : null;
+    }} onTouchEnd={e => {
+      const start = swipe.current, t = e.changedTouches[0]; swipe.current = null;
+      if (start && t && homeCameraSwipe(t.clientX - start.x, t.clientY - start.y, performance.now() - start.time)) s.push({ k: "story-create" });
+    }} onTouchCancel={() => { swipe.current = null; }}>
       <header className="flex items-center justify-between px-5 pb-5 pt-2 md:px-8 lg:pt-6">
         <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
         <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Home</h1>

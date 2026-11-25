@@ -1,3 +1,10 @@
+# Modifica 02 — Story creation
+- [x] Real camera capture via existing layer, guarded Home swipe, hold/release video and interruption cleanup; Chromium synthetic devices verified short capture and actual 59.9983s automatic stop.
+- [x] Shared normalized 9:16 text/artwork canvas, eight presets, drag/pinch/rotation editing and persistent private story composition; photo/video overlays and settings read back after reload.
+- [x] Existing beat library search, real decoded waveform/segment preview, local media-clock playback and viewer navigation; real segments at 10s/3s/7s saved, artwork opens beat and author avatar opens author.
+- [x] Audience actions, embedded existing Close friends management, upload retry with retained edits; authenticated normal and Close friends publication passed, 23 regression/privacy tests passed, preview build OK. Four QA stories soft-deleted only; report in .lovable/reviews/stories-create-02.md.
+- [ ] Physical iOS/Android/PWA camera/keyboard/audio quality and measured audiovisual synchronization — require physical devices; no hardware compatibility or listening guarantee.
+
 # Modifica 01 — Home Stories row
 - [x] Inspect PDF reference and existing wrappers; fix inline ring geometry and scroll-edge cropping in the existing tray only.
 - [x] Signed-in Home at 320/375/430/834/1280: concentric 74px rings/64px photos, visible badge and no page overflow; visual screenshots checked. Response-only fixtures with 1/2/15 items cover viewed/unviewed/fallback and horizontal scrolling. Existing Add and own-viewer taps passed; 9 story tests and preview build passed. Physical devices not tested; details in .lovable/reviews/stories-home-01.md.

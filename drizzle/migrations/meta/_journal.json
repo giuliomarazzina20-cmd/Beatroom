@@ -225,6 +225,13 @@
       "when": 1795512661806,
       "tag": "0031_push_invoker_token",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795625837050,
+      "tag": "0032_story_compositions",
+      "breakpoints": true
     }
   ]
 }

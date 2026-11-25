@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 - `src/components/beatroom/` has its own AGENTS.md with all Beatroom architecture rules — read it before changing files there.
+- Story edits share a normalized editor/viewer canvas — why: cross-screen parity.
 - Account refreshes use an identity/latest-request gate before committing state — why: late responses must not restore a prior account's private data.
 - Close friends use owner-private desired-state RPCs. Story viewer/media reuse can_view_story, server expiry and exact-variant no-cache POST; views are unique per account, owner-only totals, deletion revokes access before cleanup; foreground recheck plus 10s polling — why: no private indicators, retry duplicates or reusable media URLs. Future blocks must enter the shared predicate.
 - Social notifications originate from insert triggers and share notification-target.ts for in-app and push destinations — why: retries do not create extra events and notification taps agree across surfaces.

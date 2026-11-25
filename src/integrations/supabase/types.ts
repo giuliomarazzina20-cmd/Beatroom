@@ -1149,6 +1149,29 @@ export type Database = {
           },
         ]
       }
+      story_compositions: {
+        Row: {
+          composition: Json
+          story_id: string
+        }
+        Insert: {
+          composition?: Json
+          story_id: string
+        }
+        Update: {
+          composition?: Json
+          story_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_compositions_story_id_fkey"
+            columns: ["story_id"]
+            isOneToOne: true
+            referencedRelation: "stories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       story_likes: {
         Row: {
           created_at: string
@@ -1317,6 +1340,22 @@ export type Database = {
           chat_id: string
           chat_kind: string
           unread: number
+        }[]
+      }
+      finalize_composed_story: {
+        Args: {
+          _actor: string
+          _composition: Json
+          _duration: number
+          _height: number
+          _id: string
+          _width: number
+        }
+        Returns: {
+          audience: string
+          expires_at: string
+          id: string
+          published_at: string
         }[]
       }
       finalize_dm_media: {

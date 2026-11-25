@@ -5,7 +5,7 @@ test.skipIf(!process.env['SUPABASE_DB_URL'])("installed story viewer contracts p
   const sql=postgres(process.env['SUPABASE_DB_URL'] ?? "",{max:1,prepare:false});
   try {
     await sql.begin(async tx=> {
-      for(const table of ['profiles','stories','story_media','story_views','close_friends']) await tx.unsafe(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`);
+      for(const table of ['profiles','stories','story_media','story_views','close_friends','story_compositions']) await tx.unsafe(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`);
       const a='11111111-1111-4111-8111-111111111134',b='22222222-2222-4222-8222-222222222234',c='33333333-3333-4333-8333-333333333334',id='44444444-4444-4444-8444-444444444434',second='55555555-5555-4555-8555-555555555534';
       for(const [i,user] of [a,b,c].entries()) await tx`INSERT INTO pg_temp.profiles(id,username,display_name,role) VALUES(${user},${'qa34_'+i},'QA34','freestyler')`;
       await tx`INSERT INTO pg_temp.close_friends(owner_id,member_id) VALUES(${a},${b})`;
@@ -19,6 +19,7 @@ test.skipIf(!process.env['SUPABASE_DB_URL'])("installed story viewer contracts p
       for(const story of [id,second]) {
         await tx`INSERT INTO pg_temp.stories(id,owner_id,audience,state,published_at,expires_at,kind,mime) VALUES(${story},${a},'close_friends','published',now(),now()+interval '24 hours','photo','image/jpeg')`;
         await tx`INSERT INTO pg_temp.story_media(story_id,variant,path,ready) VALUES(${story},'original',${a+'/'+story+'.jpg'},true)`;
+        await tx`INSERT INTO pg_temp.story_compositions(story_id,composition) VALUES(${story},'{"overlays":[],"beat":null}'::jsonb)`;
       }
       const actor=async(user:string)=>{await tx`SELECT set_config('qa34.actor',${user},true)`;};
       const view=async(story:string)=>await tx`SELECT pg_temp.record_story_view(${story}::uuid)`;
@@ -31,7 +32,11 @@ test.skipIf(!process.env['SUPABASE_DB_URL'])("installed story viewer contracts p
         expect(rejected).toBe(true);
       };
       await actor(c);await denied(()=>view(id));await denied(()=>tx`SELECT pg_temp.delete_story(${id}::uuid)`);await denied(()=>tx`SELECT pg_temp.story_viewers(${id}::uuid)`);
+      const compositionPolicy = (await tx<{qual:string}[]>`SELECT qual FROM pg_policies WHERE schemaname='public' AND tablename='story_compositions'`)[0]?.qual.replaceAll('can_view_story(', 'pg_temp.can_view_story(');
+      if (!compositionPolicy) throw new Error('Missing story composition policy');
+      expect(await tx.unsafe(`SELECT * FROM pg_temp.story_compositions WHERE (${compositionPolicy})`)).toHaveLength(0);
       await actor(b);await denied(()=>tx`SELECT pg_temp.story_viewers(${id}::uuid)`);
+      expect(await tx.unsafe(`SELECT * FROM pg_temp.story_compositions WHERE (${compositionPolicy})`)).toHaveLength(2);
       await actor(a);await view(id);
       const counts=await tx<{j:{total:number;items:unknown[]}}[]>`SELECT pg_temp.story_viewers(${id}::uuid) j`;
       expect(counts[0]?.j.total).toBe(1);expect(counts[0]?.j.items).toHaveLength(1);
@@ -46,6 +51,7 @@ test.skipIf(!process.env['SUPABASE_DB_URL'])("installed story viewer contracts p
       await actor(a);
       await tx`DELETE FROM pg_temp.close_friends WHERE owner_id=${a} AND member_id=${b}`;
       await actor(b);await denied(()=>view(id));
+      expect(await tx.unsafe(`SELECT * FROM pg_temp.story_compositions WHERE (${compositionPolicy})`)).toHaveLength(0);
       await actor(a);await tx`SELECT pg_temp.delete_story(${id}::uuid)`;await tx`SELECT pg_temp.delete_story(${id}::uuid)`;
       expect((await tx<{ok:boolean}[]>`SELECT pg_temp.can_view_story(${id}::uuid) ok`)[0]?.ok).toBe(false);
       expect((await tx<{ok:boolean}[]>`SELECT pg_temp.can_view_story(${second}::uuid) ok`)[0]?.ok).toBe(true);
