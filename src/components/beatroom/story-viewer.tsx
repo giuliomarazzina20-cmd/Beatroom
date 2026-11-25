@@ -61,21 +61,21 @@ export function StoryTray() {
   const owners: StoryOwner[] = [...(mine ? [mine] : []), ...others].map(r => ({ owner: r.owner_id, username: r.username, name: r.display_name, photo: r.avatar_url }));
   const openAt = (i: number) => { if (prepareOpen(s)) setOpen(i); };
   return <section aria-label="Stories" className="mb-5">
-    <div className="no-scrollbar flex gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1 md:px-8 lg:px-0">
+    <div className="no-scrollbar flex items-start gap-3 overflow-x-auto overscroll-x-contain px-5 py-1 md:px-8 lg:px-1">
       <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
-        <div className="relative">
-          <button aria-label={mine ? "View your story" : "Add to your story"} onClick={() => mine ? openAt(0) : s.push({ k: "story-create" })} className={`press rounded-full p-[3px] ${mine ? mine.unseen ? "story-ring" : "ring-2 ring-muted-foreground/50" : ""}`}>
-            <span className="block rounded-full bg-background p-[2px]"><Avatar name={s.me.name} photo={s.me.photo} size={64} className="ring-0" /></span>
-          </button>
-          <button aria-label="Add to your story" onClick={() => s.push({ k: "story-create" })} className="press absolute bottom-0 right-0 grid h-6 w-6 place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground"><Plus className="h-3.5 w-3.5" strokeWidth={3} /></button>
+        <div className="relative aspect-square h-[74px] w-[74px] shrink-0">
+          <Button variant="ghost" aria-label={mine ? "View your story" : "Add to your story"} onClick={() => mine ? openAt(0) : s.push({ k: "story-create" })} className={`press grid aspect-square h-full w-full place-items-center rounded-full p-[3px] hover:bg-transparent ${mine ? mine.unseen ? "story-ring" : "ring-2 ring-muted-foreground/50" : ""}`}>
+            <span className="grid aspect-square h-[68px] w-[68px] place-items-center rounded-full bg-background p-[2px]"><Avatar name={s.me.name} photo={s.me.photo} size={64} className="ring-0" /></span>
+          </Button>
+          <Button aria-label="Add to your story" onClick={() => s.push({ k: "story-create" })} className="press absolute bottom-0 right-0 z-10 grid h-6 w-6 place-items-center rounded-full border-2 border-background p-0 shadow-none [&_svg]:size-3.5"><Plus strokeWidth={3} /></Button>
         </div>
         <span className="w-full truncate text-center text-[11px] text-foreground">Your story</span>
       </div>
       {q.isPending && Array.from({ length: 4 }, (_, i) => <div key={i} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5"><div className="h-[74px] w-[74px] animate-pulse rounded-full bg-surface" /><div className="h-2.5 w-12 animate-pulse rounded bg-surface" /></div>)}
-      {others.map((r, i) => <button key={r.owner_id} onClick={() => openAt(i + (mine ? 1 : 0))} aria-label={`${r.unseen ? "Unseen stories" : "Viewed stories"} by @${r.username}`} className="press flex w-[76px] shrink-0 flex-col items-center gap-1.5">
-        <span className={`rounded-full p-[3px] ${r.unseen ? "story-ring" : "ring-2 ring-muted-foreground/50"}`}><span className="block rounded-full bg-background p-[2px]"><Avatar name={r.display_name} photo={r.avatar_url} size={64} className="ring-0" /></span></span>
+      {others.map((r, i) => <Button variant="ghost" key={r.owner_id} onClick={() => openAt(i + (mine ? 1 : 0))} aria-label={`${r.unseen ? "Unseen stories" : "Viewed stories"} by @${r.username}`} className="press flex h-auto w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-none p-0 hover:bg-transparent">
+        <span className={`grid aspect-square h-[74px] w-[74px] shrink-0 place-items-center rounded-full p-[3px] ${r.unseen ? "story-ring" : "ring-2 ring-muted-foreground/50"}`}><span className="grid aspect-square h-[68px] w-[68px] place-items-center rounded-full bg-background p-[2px]"><Avatar name={r.display_name} photo={r.avatar_url} size={64} className="ring-0" /></span></span>
         <span className={`w-full truncate text-center text-[11px] ${r.unseen ? "text-foreground" : "text-muted-foreground"}`}>{r.username}</span>
-      </button>)}
+      </Button>)}
     </div>
     {open !== null && owners.length > 0 && <StoryViewer owners={owners} startIndex={open} onClose={() => { setOpen(null); void q.refetch(); }} />}
   </section>;

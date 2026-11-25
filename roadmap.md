@@ -1,3 +1,7 @@
+# Modifica 01 — Home Stories row
+- [x] Inspect PDF reference and existing wrappers; fix inline ring geometry and scroll-edge cropping in the existing tray only.
+- [x] Signed-in Home at 320/375/430/834/1280: concentric 74px rings/64px photos, visible badge and no page overflow; visual screenshots checked. Response-only fixtures with 1/2/15 items cover viewed/unviewed/fallback and horizontal scrolling. Existing Add and own-viewer taps passed; 9 story tests and preview build passed. Physical devices not tested; details in .lovable/reviews/stories-home-01.md.
+
 # Prompt 35 — Integrated QA
 - [x] Audit current implementation; 208 regression tests passed, 3 database fixtures explicitly skipped.
 - [x] Check installed privacy/idempotency/time-credit contracts and authenticated desktop/mobile/tablet navigation; detailed scope in .lovable/reviews/prompt-35-verification.md.
