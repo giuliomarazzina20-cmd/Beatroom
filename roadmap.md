@@ -1,3 +1,8 @@
+# Modifica 04 — Minimize beat player
+- [x] Add upper-area downward drag to expanded solo player only; reuse Stories distance threshold, intentional velocity fallback and existing pop; exclude inputs/buttons, scrolled/zoomed state, mouse and secondary touch; cancellation/blur cleanup and reduced-motion return.
+- [x] Authenticated Chromium at 402×725, 390×844, 1280×1800: real beat continued with same audio element/source, zero pause/play/load events, volume 0.4 and retained Home scroll; paused timestamp unchanged, seek and three repeated cycles, short/horizontal/cancelled drags and existing close passed. Fifteen regression tests and preview compilation passed; report .lovable/reviews/player-swipe-04.md.
+- [ ] Physical iOS/Android/PWA gestures and audible continuity — require physical phones; browser playback continuity measured, not listened to.
+
 # Modifica 03 — Chat photos
 - [x] Preserve intrinsic photo proportions in chat and full-screen; safe-area 44px back arrow and downward dismissal; native pinch retained, multi-touch/zoomed gestures excluded.
 - [x] Authenticated real received photo: exact 3:4 thumbnail/viewer, arrow/Escape/browser back and unchanged conversation scroll. Response-only portrait/landscape/square images at 320/390/1280: contain, short/horizontal/cancelled/downward touch drags and multi-touch exclusion passed; no uploads or new messages. Twelve existing tests passed; details in .lovable/reviews/chat-photos-03.md.

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { classifyGesture } from "./stories";
 import { ChevronDown, SkipBack, SkipForward, Bookmark, Download, Share2, Volume2, Check } from "lucide-react";
 import { BEATS, durSecs, isDbBeat, producerByName } from "./data";
 import { useStore } from "./store";
@@ -9,6 +11,23 @@ const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).
 /** Full-screen music player for the beat currently loaded in the shared player. */
 export function FullPlayer() {
   const s = useStore();
+  const panel = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{ id: number; x: number; y: number; t: number; axis: "x" | "y" | null } | null>(null);
+  const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const minimizing = useRef(false);
+  const resetDrag = () => {
+    gesture.current = null;
+    if (panel.current) {
+      panel.current.style.transition = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "transform 260ms cubic-bezier(.2,.8,.2,1)";
+      panel.current.style.transform = "";
+    }
+  };
+  useEffect(() => {
+    const cancel = () => { if (!minimizing.current) resetDrag(); };
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", cancel);
+    return () => { window.removeEventListener("blur", cancel); document.removeEventListener("visibilitychange", cancel); if (finishTimer.current) clearTimeout(finishTimer.current); };
+  }, []);
   const b = s.current;
   const real = !!b && isDbBeat(b);
   // Demo beats have no audio file: simulate a position so the screen stays consistent
@@ -46,11 +65,29 @@ export function FullPlayer() {
   const unavailable = real && (!b.audioPath || s.audio.err);
 
   return (
-    <div className="no-scrollbar absolute inset-0 z-30 overflow-y-auto overflow-x-hidden bg-background safe-top">
+    <div ref={panel} data-beat-player className="no-scrollbar absolute inset-0 z-30 overflow-y-auto overflow-x-hidden overscroll-contain bg-background safe-top">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--purple)_0%,transparent_60%)] opacity-20" />
       <div className="relative mx-auto flex min-h-full w-full max-w-md flex-col px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] lg:max-w-5xl lg:justify-center lg:px-10">
-        <div className="flex items-center justify-between py-2">
-          <button onClick={s.pop} aria-label="Close player" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronDown className="h-5 w-5" /></button>
+        <div data-player-drag className="flex touch-none items-center justify-between py-2" onPointerDown={(e) => {
+          if (minimizing.current || e.pointerType === "mouse" || !e.isPrimary || (window.visualViewport?.scale ?? 1) > 1.01 || (e.target as HTMLElement).closest("button,a,input,textarea,select,[role=button],[role=slider]")) { if (!e.isPrimary) resetDrag(); return; }
+          if ((panel.current?.scrollTop ?? 0) > 0) return;
+          gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), axis: null };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }} onPointerMove={(e) => {
+          const g = gesture.current; if (!g || g.id !== e.pointerId || !panel.current) return;
+          const dx = e.clientX - g.x, dy = e.clientY - g.y;
+          if (!g.axis && Math.hypot(dx, dy) > 10) g.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
+          if (g.axis === "y" && dy > 0) { panel.current.style.transition = "none"; panel.current.style.transform = `translateY(${dy}px)`; }
+        }} onPointerUp={(e) => {
+          const g = gesture.current; if (!g || g.id !== e.pointerId) return;
+          const dx = e.clientX - g.x, dy = e.clientY - g.y, ms = performance.now() - g.t;
+          if (g.axis !== "y" || !(classifyGesture(dx, dy, ms) === "close" || (dy > 45 && dy > Math.abs(dx) && dy / Math.max(1, ms) > 0.65))) { resetDrag(); return; }
+          gesture.current = null; minimizing.current = true;
+          const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (panel.current) { panel.current.style.transition = reduced ? "none" : "transform 180ms ease-out"; panel.current.style.transform = "translateY(100%)"; }
+          finishTimer.current = setTimeout(() => s.pop(), reduced ? 0 : 180);
+        }} onPointerCancel={resetDrag} onLostPointerCapture={() => { if (gesture.current) resetDrag(); }}>
+          <Button variant="secondary" size="icon" onClick={s.pop} aria-label="Close player" className="press h-10 w-10 rounded-full"><ChevronDown className="h-5 w-5" /></Button>
           <span className="text-xs font-semibold uppercase tracking-[0.25em] text-muted-foreground">Now playing</span>
           <span className="h-10 w-10" />
         </div>
