@@ -1,3 +1,8 @@
+# Selected security findings — November 26
+- [x] Protect play/use counters: service-only daily authorized access events; verified participation trigger once per room/beat; old client calls revoked/removed. Twelve tests passed, authenticated playback across three layouts passed; three repeated signed accesses produced one event. Existing totals/notifications retained. Both selected findings marked fixed.
+- [ ] Restrict push destinations — awaiting confirmation before limiting supported external providers.
+- [ ] Owner-only relationship/mutual lists — awaiting confirmation because this removes existing public profile features.
+
 # Modifica 04 — Minimize beat player
 - [x] Add upper-area downward drag to expanded solo player only; reuse Stories distance threshold, intentional velocity fallback and existing pop; exclude inputs/buttons, scrolled/zoomed state, mouse and secondary touch; cancellation/blur cleanup and reduced-motion return.
 - [x] Authenticated Chromium at 402×725, 390×844, 1280×1800: real beat continued with same audio element/source, zero pause/play/load events, volume 0.4 and retained Home scroll; paused timestamp unchanged, seek and three repeated cycles, short/horizontal/cancelled drags and existing close passed. Fifteen regression tests and preview compilation passed; report .lovable/reviews/player-swipe-04.md.

@@ -95,7 +95,6 @@ export default function BeatRoomApp() {
   const [, setBeatsVer] = useState(0);
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [dbRatings, setDbRatings] = useState<Map<string, number[]>>(new Map());
-  const playedRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const soloOwnsAudio = useRef(false);
   const [aTime, setATime] = useState(0);
@@ -419,11 +418,10 @@ export default function BeatRoomApp() {
     real: (n) => { const p = byUser.get(n); if (!p) return null; const c = countsFor(p.id, follows); return { profile: p, followers: names(c.followers), following: names(c.following), buddies: names(c.buddies) }; },
     myFollowers: names(myCounts.followers),
     mySessions,
-    recordRatings: ({ sessionId, beat, beatValue, user, userValue, countUse = true }) => {
+    recordRatings: ({ sessionId, beat, beatValue, user, userValue }) => {
       const date = new Date().toISOString();
       if (beatValue) setBeatRatings((r) => replaceSessionRating(r, { beatId: beat.id, title: beat.title, producer: beat.producer, value: beatValue, sessionId, date }, (a, b) => a.beatId === b.beatId));
       if (isDbBeat(beat) && uid) void (async () => {
-        if (countUse) await supabase.rpc("record_beat_use", { _beat: beat.id.slice(3) });
         if (beatValue) await supabase.from("beat_ratings").insert({ beat_id: beat.id.slice(3), reviewer_id: uid, rating: beatValue, session_id: sessionId });
         await refreshSocial(uid);
       })();
@@ -639,7 +637,7 @@ export default function BeatRoomApp() {
           <audio ref={audioRef} preload="auto" crossOrigin="anonymous" className="hidden"
             onTimeUpdate={(e) => setATime(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => { setADur(e.currentTarget.duration || 0); setALoading(false); }}
-            onPlaying={() => { setALoading(false); if (current && isDbBeat(current) && uid && !playedRef.current.has(current.id)) { playedRef.current.add(current.id); void supabase.rpc("record_beat_play", { _beat: current.id.slice(3) }).then(({ error }) => { if (error) console.error("[audio] play count", error); }); } }}
+            onPlaying={() => { setALoading(false); }}
             onWaiting={() => setALoading(true)}
             onPlay={(e) => { if (soloOwnsAudio.current || document.querySelector("[data-story-viewer]")) { e.currentTarget.pause(); setPlaying(false); return; } setPlaying(true); setPlaybackState(true); }}
             onPause={(e) => { const a = e.currentTarget; if (a.ended || !a.getAttribute("src") || a.readyState < 1) return; setPlaying(false); setPlaybackState(false); setPosition(a.currentTime, a.duration); }}

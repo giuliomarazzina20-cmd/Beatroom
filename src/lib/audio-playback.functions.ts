@@ -19,5 +19,12 @@ export const signPlayback = createServerFn({ method: "POST" })
     if (!allowed) return { url: null as string | null };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: signed } = await supabaseAdmin.storage.from(data.bucket).createSignedUrl(data.path, data.bucket === "freestyle-audio" ? 60 * 5 : 60 * 30);
+    if (signed?.signedUrl && data.bucket === "beat-audio") {
+      const { data: beat } = await context.supabase.from("beats").select("id,producer_id").eq("audio_path", data.path).limit(1).maybeSingle();
+      if (beat && beat.producer_id === owner) {
+        const { error } = await supabaseAdmin.rpc("record_authorized_beat_play", { _beat: beat.id, _actor: context.userId });
+        if (error) console.error("Could not record authorized playback access");
+      }
+    }
     return { url: signed?.signedUrl ?? null };
   });

@@ -53,6 +53,32 @@ export type Database = {
           },
         ]
       }
+      beat_counter_events: {
+        Row: {
+          beat_id: string
+          event_key: string
+          kind: string
+        }
+        Insert: {
+          beat_id: string
+          event_key: string
+          kind: string
+        }
+        Update: {
+          beat_id?: string
+          event_key?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beat_counter_events_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: false
+            referencedRelation: "beats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       beat_ratings: {
         Row: {
           beat_id: string
@@ -1547,6 +1573,10 @@ export type Database = {
           following: number
           profile_id: string
         }[]
+      }
+      record_authorized_beat_play: {
+        Args: { _actor: string; _beat: string }
+        Returns: undefined
       }
       record_beat_play: { Args: { _beat: string }; Returns: undefined }
       record_beat_use: { Args: { _beat: string }; Returns: undefined }

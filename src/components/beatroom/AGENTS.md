@@ -10,7 +10,7 @@
 - Profile relationship lists accept an optional owner username and derive names from the existing social graph — why: keep counts, follow actions and back navigation consistent without separate data.
 - Camera switching replaces only the video stream through existing sender effects; microphone capture stays independent — why: preserve calls and public viewers during camera changes.
 - Edit Profile uses a body-level keyboard-safe Screen tracking the visual viewport only at normal zoom — why: avoid transformed-parent positioning and keyboard clipping without disabling accessible zoom.
-- Notifications are created only by database triggers/record_beat_use (types in notifications.ts), never by components — why: one central source that future Web Push can reuse.
+- Notifications originate only in database triggers; beat plays use service-only daily listener/access events and uses derive from verified participation once per room/beat — why: clients cannot increment counters or manufacture use notifications.
 - Saved beats sync to saved_beats (beat_key = demo id or db:<uuid>); beat ratings for published beats live in beat_ratings; demo beats keep local ratings — why: brief keeps demo content working.
 - Phone/desktop publishing share PublishScreen and audio.ts; private `beat-audio` paths stay {producer}/{beat}/{uuid}.ext, with signed playback through one shared <audio> — why: preserve permissions and prevent overlapping playback.
 - Freestyle posts live in the `freestyles` table; device-only extras (downloads, demo follows/Buddies, demo ratings) use localStorage keys suffixed with :<uid>, and new accounts start empty — why: each account must see only its own state.

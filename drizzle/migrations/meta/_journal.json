@@ -232,6 +232,13 @@
       "when": 1795625837050,
       "tag": "0032_story_compositions",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795654069538,
+      "tag": "0033_protect_beat_counter_events",
+      "breakpoints": true
     }
   ]
 }
