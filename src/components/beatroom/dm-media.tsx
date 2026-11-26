@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Paperclip, Pause, Play, X } from "lucide-react";
+import { ArrowLeft, Paperclip, Pause, Play, X } from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { checkMediaSize, DM_MEDIA_BUCKET, DM_VOICE_MAX, DM_VOICE_SECONDS, identifyMedia, type MediaInfo } from "@/lib/dm-media-validation";
 import { cleanupDmMedia, confirmDmMedia } from "@/lib/dm-media.functions";
 import { useStore } from "./store";
 import type { DmMessage } from "./dm";
+import { classifyGesture } from "./stories";
 
 export async function inspectDmFile(file: File): Promise<MediaInfo> {
   checkMediaSize(file.size);
@@ -207,10 +210,95 @@ export function DmAttachmentPreview({ attachment }: { attachment: ReturnType<typ
   </div>;
 }
 
+/** Photo-only presentation: native pinch remains available; a multi-pointer/zoomed gesture never dismisses. */
+export function DmPhotoViewer({ url, onClose, onError }: { url: string; onClose: () => void; onError: () => void }) {
+  const router = useRouter();
+  const returnFocus = useRef(document.activeElement);
+  const scrollPositions = useRef(Array.from(document.querySelectorAll<HTMLElement>("body *")).filter(el => el.scrollTop > 0).map(el => ({ el, top: el.scrollTop })));
+  const image = useRef<HTMLDivElement>(null), backdrop = useRef<HTMLDivElement>(null);
+  const points = useRef(new Set<number>());
+  const gesture = useRef<{ id: number; x: number; y: number; time: number; axis: "x" | "y" | null } | null>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const historyId = useRef<string | null>(null), closing = useRef(false);
+  useEffect(() => {
+    const id = crypto.randomUUID(); historyId.current = id;
+    // Same-URL overlay entry must not invalidate the mounted route or chat scroll.
+    const ignored = router.history._ignoreSubscribers ?? false;
+    router.history._ignoreSubscribers = true;
+    try { window.history.pushState({ ...window.history.state, dmPhotoViewer: id }, ""); }
+    finally { router.history._ignoreSubscribers = ignored; }
+    const back = (event: PopStateEvent) => { event.stopImmediatePropagation(); closing.current = true; closeRef.current(); };
+    window.addEventListener("popstate", back, true);
+    return () => {
+      window.removeEventListener("popstate", back, true);
+      if (window.history.state?.dmPhotoViewer === id) {
+        const state = { ...window.history.state }; delete state.dmPhotoViewer;
+        const previous = router.history._ignoreSubscribers ?? false; router.history._ignoreSubscribers = true;
+        try { window.history.replaceState(state, ""); } finally { router.history._ignoreSubscribers = previous; }
+      }
+    };
+  }, [router]);
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    if (window.history.state?.dmPhotoViewer === historyId.current) window.history.back();
+    else closeRef.current();
+  };
+  const reset = () => {
+    gesture.current = null;
+    if (image.current) { image.current.style.transition = ""; image.current.style.transform = ""; }
+    if (backdrop.current) { backdrop.current.style.transition = ""; backdrop.current.style.opacity = ""; }
+  };
+  const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
+  return <Dialog open onOpenChange={(value) => { if (!value) close(); }}>
+    <DialogPortal>
+      <DialogOverlay className="bg-transparent" />
+      <DialogPrimitive.Content aria-describedby={undefined} className="dm-photo-viewer fixed inset-0 z-50 overflow-hidden outline-none" onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus({ preventScroll: true });
+        scrollPositions.current.forEach(({ el, top }) => { if (el.isConnected) el.scrollTop = top; });
+      }} onEscapeKeyDown={(e) => { e.preventDefault(); close(); }}>
+        <DialogTitle className="sr-only">Shared photo</DialogTitle>
+        <div ref={backdrop} className="dm-photo-backdrop absolute inset-0 bg-background" />
+        <div className="dm-photo-stage absolute inset-0 flex items-center justify-center" onPointerDown={(e) => {
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          points.current.add(e.pointerId);
+          if (points.current.size !== 1 || zoomed()) { reset(); return; }
+          gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, time: performance.now(), axis: null };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }} onPointerMove={(e) => {
+          const g = gesture.current;
+          if (!g || g.id !== e.pointerId || points.current.size !== 1) return;
+          if (zoomed()) { reset(); return; }
+          const dx = e.clientX - g.x, dy = e.clientY - g.y;
+          if (!g.axis && Math.hypot(dx, dy) > 10) g.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
+          if (g.axis !== "y" || dy <= 0) return;
+          if (image.current) { image.current.style.transition = "none"; image.current.style.transform = `translate(${dx * 0.2}px, ${dy}px)`; }
+          if (backdrop.current) { backdrop.current.style.transition = "none"; backdrop.current.style.opacity = String(Math.max(0.15, 1 - dy / 450)); }
+        }} onPointerUp={(e) => {
+          points.current.delete(e.pointerId);
+          const g = gesture.current;
+          if (!g || g.id !== e.pointerId) return;
+          const dx = e.clientX - g.x, dy = e.clientY - g.y;
+          const ms = performance.now() - g.time;
+          if (!zoomed() && g.axis === "y" && (classifyGesture(dx, dy, ms) === "close" || (dy > 45 && dy > Math.abs(dx) && dy / Math.max(1, ms) > 0.65))) close();
+          else reset();
+        }} onPointerCancel={(e) => { points.current.delete(e.pointerId); reset(); }} onLostPointerCapture={(e) => { points.current.delete(e.pointerId); if (gesture.current?.id === e.pointerId) reset(); }}>
+          <div ref={image} className="dm-photo-image flex h-full w-full items-center justify-center">
+            <img src={url} alt="Shared photo enlarged" onError={onError} draggable={false} className="block max-h-full max-w-full select-none object-contain" />
+          </div>
+        </div>
+        <Button variant="secondary" size="icon" className="dm-photo-back absolute h-11 w-11 rounded-full" aria-label="Back to conversation" title="Back to conversation" onClick={close}><ArrowLeft className="h-5 w-5" /></Button>
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  </Dialog>;
+}
+
 export function DmMediaMessage({ message }: { message: DmMessage }) {
   const s = useStore(); const target = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false), [url, setUrl] = useState<string | null>(null), [error, setError] = useState(false), [open, setOpen] = useState(false);
   const refreshing = useRef(false);
+  const [intrinsic, setIntrinsic] = useState<number | null>(null);
   useEffect(() => {
     const element = target.current; if (!element) return;
     const observer = new IntersectionObserver(([entry]) => { if (entry?.isIntersecting) { setVisible(true); observer.disconnect(); } }, { rootMargin: "200px" });
@@ -231,18 +319,13 @@ export function DmMediaMessage({ message }: { message: DmMessage }) {
   };
   const visual = message.kind === "photo" || message.kind === "video";
   const w = message.media_width ?? 0, h = message.media_height ?? 0;
-  const ratio = w > 0 && h > 0 ? Math.min(Math.max(w / h, 0.5), 2) : 0.8;
+  const ratio = message.kind === "photo" ? intrinsic ?? (w > 0 && h > 0 ? w / h : 0.8) : w > 0 && h > 0 ? Math.min(Math.max(w / h, 0.5), 2) : 0.8;
   if (visual) return <div ref={target} className="relative overflow-hidden rounded-2xl bg-surface" style={{ width: `min(15rem, 68vw, calc(22rem * ${ratio}))`, aspectRatio: String(ratio) }}>
     {error ? <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-center text-xs text-muted-foreground"><p>Media unavailable</p><Button variant="outline" size="sm" onClick={() => { expiredRetry.current = false; void refresh(); }}>Retry</Button></div>
       : !url ? <div role="status" aria-label="Loading attachment" className="h-full w-full animate-pulse" />
-      : message.kind === "photo" ? <button type="button" className="press block h-full w-full" aria-label="Open photo" onClick={() => setOpen(true)}><img src={url} alt="Shared photo" loading="lazy" onError={mediaError} className="h-full w-full object-cover" /></button>
+      : message.kind === "photo" ? <Button type="button" variant="ghost" className="block h-full w-full rounded-none p-0 hover:bg-transparent" aria-label="Open photo" onClick={() => setOpen(true)}><img src={url} alt="Shared photo" loading="lazy" onLoad={(e) => { const img = e.currentTarget; if (img.naturalWidth && img.naturalHeight) setIntrinsic(img.naturalWidth / img.naturalHeight); }} onError={mediaError} className="h-full w-full object-contain" /></Button>
       : <video src={url} controls playsInline preload="metadata" onPlay={(e) => playing(e.currentTarget)} onError={mediaError} className="h-full w-full bg-background object-contain" />}
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex h-dvh max-h-dvh w-screen max-w-none items-center justify-center rounded-none border-0 bg-background p-0 sm:rounded-none">
-        <DialogTitle className="sr-only">Shared photo</DialogTitle>
-        {url && <img src={url} alt="Shared photo enlarged" onError={mediaError} className="max-h-dvh max-w-full object-contain" />}
-      </DialogContent>
-    </Dialog>
+    {open && url && <DmPhotoViewer url={url} onClose={() => setOpen(false)} onError={mediaError} />}
   </div>;
   return <div ref={target} className="relative my-0.5 w-full overflow-hidden">
     {error ? <div className={`flex ${message.kind === "voice" ? "h-16" : "h-40"} flex-col items-center justify-center gap-2 text-xs`}><p>Media unavailable</p><Button variant="outline" size="sm" onClick={() => { expiredRetry.current = false; void refresh(); }}>Retry</Button></div>
@@ -250,7 +333,7 @@ export function DmMediaMessage({ message }: { message: DmMessage }) {
       : message.kind === "voice" ? <div className="p-2"><VoicePlayer src={url} duration={message.media_duration ?? null} label="Voice message" onError={mediaError} /></div>
       : message.kind === "photo" ? <Button variant="ghost" className="block h-48 w-full p-0" aria-label="Open photo" onClick={() => setOpen(true)}><img src={url} alt="Shared photo" loading="lazy" onError={mediaError} className="h-full w-full object-contain" /></Button>
       : <><video src={url} controls playsInline preload="metadata" onPlay={(e) => playing(e.currentTarget)} onError={mediaError} className="h-48 w-full object-contain" />{message.media_duration && <p className="px-2 py-1 text-[10px] text-muted-foreground">{Math.ceil(message.media_duration)}s</p>}</>}
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-4xl"><DialogTitle className="sr-only">Shared photo</DialogTitle>{url && <img src={url} alt="Shared photo enlarged" onError={mediaError} className="max-h-[80dvh] w-full object-contain" />}</DialogContent></Dialog>
+    {open && url && <DmPhotoViewer url={url} onClose={() => setOpen(false)} onError={mediaError} />}
   </div>;
 }
 

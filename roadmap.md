@@ -1,3 +1,8 @@
+# Modifica 03 — Chat photos
+- [x] Preserve intrinsic photo proportions in chat and full-screen; safe-area 44px back arrow and downward dismissal; native pinch retained, multi-touch/zoomed gestures excluded.
+- [x] Authenticated real received photo: exact 3:4 thumbnail/viewer, arrow/Escape/browser back and unchanged conversation scroll. Response-only portrait/landscape/square images at 320/390/1280: contain, short/horizontal/cancelled/downward touch drags and multi-touch exclusion passed; no uploads or new messages. Twelve existing tests passed; details in .lovable/reviews/chat-photos-03.md.
+- [ ] Physical iOS/Android/PWA pinch zoom, zoomed panning and device-back checks — require physical devices; Chromium multi-touch suppression is not hardware zoom verification.
+
 # Modifica 02 — Story creation
 - [x] Real camera capture via existing layer, guarded Home swipe, hold/release video and interruption cleanup; Chromium synthetic devices verified short capture and actual 59.9983s automatic stop.
 - [x] Shared normalized 9:16 text/artwork canvas, eight presets, drag/pinch/rotation editing and persistent private story composition; photo/video overlays and settings read back after reload.
