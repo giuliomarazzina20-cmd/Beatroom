@@ -10,11 +10,11 @@ export type StoryBeat = z.infer<typeof storyBeatSchema>;
 export const compositionSchema = z.object({ overlays: z.array(overlaySchema).max(20), beat: storyBeatSchema.nullable() }).strict();
 export type StoryComposition = z.infer<typeof compositionSchema>;
 export const emptyComposition = (): StoryComposition => ({ overlays: [], beat: null });
-export const PHOTO_STORY_DURATION = 5;
+export const PHOTO_STORY_DURATION = 17;
 export const CAPTURE_HOLD_MS = 280;
-export const CAPTURE_MAX_SECONDS = 60;
+export const CAPTURE_MAX_SECONDS = 17;
 export function segmentBounds(start: number, mediaDuration: number, beatDuration: number) {
-  const duration = Math.min(Math.max(0, mediaDuration), Math.max(0, beatDuration), 60);
+  const duration = Math.min(Math.max(0, mediaDuration), Math.max(0, beatDuration), CAPTURE_MAX_SECONDS);
   return { start: Math.min(Math.max(0, start), Math.max(0, beatDuration - duration)), duration };
 }
 export function homeCameraSwipe(dx: number, dy: number, ms: number) { return dx < -85 && Math.abs(dx) > Math.abs(dy) * 1.8 && ms < 750; }

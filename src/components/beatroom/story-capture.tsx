@@ -57,7 +57,7 @@ export function StoryCapture({ active, onFile, onGallery }: { active: boolean; o
     r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     r.onerror = () => { setError("Recording interrupted. Recovering the captured video…"); stop(); };
     const started = performance.now();
-    const clock = setInterval(() => { if (alive.current) setElapsed(Math.min(60, (performance.now() - started) / 1000)); }, 50);
+    const clock = setInterval(() => { if (alive.current) setElapsed(Math.min(CAPTURE_MAX_SECONDS, (performance.now() - started) / 1000)); }, 50);
     r.onstop = () => {
       clearInterval(clock); if (limit.current) clearTimeout(limit.current); audio?.getTracks().forEach(t => t.stop()); mic.current = null; recorder.current = null;
       if (!alive.current) { captureLock.current = false; return; }
@@ -88,6 +88,6 @@ export function StoryCapture({ active, onFile, onGallery }: { active: boolean; o
       </div>
       <Button variant="ghost" size="icon" aria-label="Switch story camera" disabled={!cam.stream || recording || processing || cam.switching} onClick={() => void cam.flip()}><RefreshCw className={cam.switching ? "animate-spin" : ""} /></Button>
     </div>
-    {recording && <p role="status" className="absolute bottom-32 rounded-full bg-background/80 px-3 py-1 text-sm tabular-nums">{elapsed.toFixed(1)} / 60s</p>}
+    {recording && <p role="status" className="absolute bottom-32 rounded-full bg-background/80 px-3 py-1 text-sm tabular-nums">{elapsed.toFixed(1)} / {CAPTURE_MAX_SECONDS}s</p>}
   </div>;
 }
