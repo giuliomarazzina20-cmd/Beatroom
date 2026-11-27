@@ -204,10 +204,10 @@ function RealProfile({ name }: { name: string }) {
     let off = false;
     setFs(null);
     // Verified participation time, credited server-side during shared sessions (Prompt 23)
-    supabase.from("profiles").select("freestyle_seconds").eq("id", p.id).maybeSingle().then(({ data, error }) => {
+    supabase.from("profiles").select("freestyle_minutes").eq("id", p.id).maybeSingle().then(({ data, error }) => {
       if (off) return;
       if (error || !data) { setFs("err"); return; }
-      setFs({ mins: Math.floor(((data as { freestyle_seconds: number | null }).freestyle_seconds ?? 0) / 60) });
+      setFs({ mins: ((data as { freestyle_minutes: number | null }).freestyle_minutes ?? 0) });
     });
     return () => { off = true; };
   }, [p?.id]);
@@ -405,10 +405,10 @@ export function ProfileScreen() {
   useEffect(() => {
     if (!s.uid) return;
     let off = false;
-    supabase.from("profiles").select("freestyle_seconds").eq("id", s.uid).maybeSingle().then(({ data, error }) => {
+    supabase.from("profiles").select("freestyle_minutes").eq("id", s.uid).maybeSingle().then(({ data, error }) => {
       if (off) return;
       if (error || !data) { setMyFs("err"); return; }
-      setMyFs({ mins: Math.floor(((data as { freestyle_seconds: number | null }).freestyle_seconds ?? 0) / 60) });
+      setMyFs({ mins: ((data as { freestyle_minutes: number | null }).freestyle_minutes ?? 0) });
     });
     return () => { off = true; };
   }, [s.uid]);

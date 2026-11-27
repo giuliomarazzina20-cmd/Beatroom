@@ -37,3 +37,15 @@ describe("credit rule mirror", () => {
     expect(creditSeconds(1_000_000, 1_015_000, false)).toBe(0);
   });
 });
+
+// Mirror of the per-session round-up in session_heartbeat(): each live session's
+// seconds round up to whole minutes before joining the profile total.
+export function sessionMinutes(secs: number): number { return Math.ceil(secs / 60); }
+describe("per-session minutes round up", () => {
+  it("1 min 30 s becomes 2 minutes", () => { expect(sessionMinutes(90)).toBe(2); });
+  it("exact minutes stay exact; any extra second adds one", () => {
+    expect(sessionMinutes(60)).toBe(1);
+    expect(sessionMinutes(61)).toBe(2);
+    expect(sessionMinutes(0)).toBe(0);
+  });
+});

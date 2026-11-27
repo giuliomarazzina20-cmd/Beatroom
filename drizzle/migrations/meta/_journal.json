@@ -239,6 +239,13 @@
       "when": 1795654069538,
       "tag": "0033_protect_beat_counter_events",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795808451472,
+      "tag": "0034_freestyle_minutes_round_up",
+      "breakpoints": true
     }
   ]
 }

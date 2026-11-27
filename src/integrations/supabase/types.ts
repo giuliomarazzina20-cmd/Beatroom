@@ -987,6 +987,7 @@ export type Database = {
           city: string
           created_at: string
           display_name: string
+          freestyle_minutes: number
           freestyle_seconds: number
           genres: string[]
           id: string
@@ -1000,6 +1001,7 @@ export type Database = {
           city?: string
           created_at?: string
           display_name: string
+          freestyle_minutes?: number
           freestyle_seconds?: number
           genres?: string[]
           id: string
@@ -1013,6 +1015,7 @@ export type Database = {
           city?: string
           created_at?: string
           display_name?: string
+          freestyle_minutes?: number
           freestyle_seconds?: number
           genres?: string[]
           id?: string
