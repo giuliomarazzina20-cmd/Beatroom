@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { PHOTO_STORY_DURATION } from "@/lib/story-composition";
 
-export const STORY_PHOTO_SECONDS = 5;
+export const STORY_PHOTO_SECONDS = PHOTO_STORY_DURATION;
 export const STORY_RECHECK_MS = 10000;
 const storySchema = z.object({ id: z.string(), owner_id: z.string(), published_at: z.string(), expires_at: z.string(), kind: z.enum(["photo", "video"]), mime: z.string(), seen: z.boolean(), liked: z.boolean().optional().default(false) });
 const pageSchema = z.object({ server_now: z.string(), total: z.number(), unseen: z.number(), items: z.array(storySchema) });

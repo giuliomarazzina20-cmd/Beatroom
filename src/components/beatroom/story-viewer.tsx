@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Avatar } from "./ui";
 import { StoryLayers } from "./story-canvas";
-import { useStorySound } from "./story-sound";
+import { unlockStorySound, useStorySound } from "./story-sound";
 import { BEATS } from "./data";
 import { compositionSchema, emptyComposition, type StoryComposition } from "@/lib/story-composition";
 import { useStore } from "./store";
@@ -31,6 +31,7 @@ function prepareOpen(s: ReturnType<typeof useStore>) {
 export function StoryAvatar({ owner, name, username, photo, size, className = "", onEmpty }: { owner: string; name: string; username: string; photo: string | null; size: number; className?: string; onEmpty?: () => void }) {
   const s = useStore();
   const [open, setOpen] = useState(false);
+  const audioContext = useRef<AudioContext | null>(null);
   const [visible, setVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -46,9 +47,9 @@ export function StoryAvatar({ owner, name, username, photo, size, className = ""
   return <div ref={ref} className={`shrink-0 ${className}`}>
     {has || onEmpty ? <Button variant="ghost" className={`h-auto rounded-full p-1 ${has ? unseen ? "story-ring" : "ring-2 ring-muted-foreground/50" : ""}`} aria-label={has ? `${unseen ? "Unseen stories" : "Viewed stories"} by @${username}` : "Edit avatar"} onClick={() => {
       if (!has) { onEmpty?.(); return; }
-      if (prepareOpen(s)) setOpen(true);
+      if (prepareOpen(s)) { audioContext.current = unlockStorySound(); setOpen(true); }
     }}>{avatar}</Button> : avatar}
-    {open && <StoryViewer key={`${s.uid}:${owner}`} owners={[{ owner, username, name, photo }]} onClose={() => setOpen(false)} />}
+    {open && <StoryViewer key={`${s.uid}:${owner}`} audioContext={audioContext.current} owners={[{ owner, username, name, photo }]} onClose={() => setOpen(false)} />}
   </div>;
 }
 
@@ -56,6 +57,7 @@ export function StoryAvatar({ owner, name, username, photo, size, className = ""
 export function StoryTray() {
   const s = useStore();
   const [open, setOpen] = useState<number | null>(null);
+  const audioContext = useRef<AudioContext | null>(null);
   const q = useQuery({ queryKey: trayKey(s.uid), queryFn: storyTray, enabled: !!s.uid, staleTime: 15000, refetchInterval: open === null ? 30000 : false, refetchIntervalInBackground: false });
   useEffect(() => { setOpen(null); }, [s.uid]);
   if (!s.uid) return null;
@@ -63,7 +65,7 @@ export function StoryTray() {
   const mine = rows.find(r => r.owner_id === s.uid);
   const others = rows.filter(r => r.owner_id !== s.uid);
   const owners: StoryOwner[] = [...(mine ? [mine] : []), ...others].map(r => ({ owner: r.owner_id, username: r.username, name: r.display_name, photo: r.avatar_url }));
-  const openAt = (i: number) => { if (prepareOpen(s)) setOpen(i); };
+  const openAt = (i: number) => { if (prepareOpen(s)) { audioContext.current = unlockStorySound(); setOpen(i); } };
   return <section aria-label="Stories" className="mb-5">
     <div className="no-scrollbar flex items-start gap-3 overflow-x-auto overscroll-x-contain px-5 py-1 md:px-8 lg:px-1">
       <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
@@ -81,25 +83,35 @@ export function StoryTray() {
         <span className={`w-full truncate text-center text-[11px] ${r.unseen ? "text-foreground" : "text-muted-foreground"}`}>{r.username}</span>
       </Button>)}
     </div>
-    {open !== null && owners.length > 0 && <StoryViewer owners={owners} startIndex={open} onClose={() => { setOpen(null); void q.refetch(); }} />}
+    {open !== null && owners.length > 0 && <StoryViewer audioContext={audioContext.current} owners={owners} startIndex={open} onClose={() => { setOpen(null); void q.refetch(); }} />}
   </section>;
 }
 
-export function StoryViewer({ owners, startIndex = 0, storyId, onClose }: { owners: StoryOwner[]; startIndex?: number; storyId?: string; onClose: () => void }) {
+export function StoryViewer({ owners, startIndex = 0, storyId, onClose, audioContext }: { owners: StoryOwner[]; startIndex?: number; storyId?: string; onClose: () => void; audioContext?: AudioContext | null }) {
   const [index, setIndex] = useState(Math.min(startIndex, owners.length - 1));
   const [closing, setClosing] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const closeLock = useRef(false), closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioCleanup = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [slide, setSlide] = useState<0 | 1 | -1>(0);
   const surface = useRef<HTMLDivElement>(null), backdrop = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (audioCleanup.current) clearTimeout(audioCleanup.current);
     const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, []);
+    return () => {
+      document.body.style.overflow = prev;
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      // Effect replay is not a real viewer exit: retain the tap-unlocked context.
+      audioCleanup.current = setTimeout(() => { if (audioContext && audioContext.state !== "closed") void audioContext.close(); }, 0);
+    };
+  }, [audioContext]);
   const close = () => {
-    if (closing) return; setClosing(true);
+    if (closeLock.current) return; closeLock.current = true; setClosing(true);
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 360;
     const el = surface.current;
-    if (el) { el.style.transition = "transform 240ms cubic-bezier(.2,.8,.2,1), opacity 240ms"; el.style.transform = "translateY(60%) scale(.7)"; el.style.opacity = "0"; }
-    if (backdrop.current) { backdrop.current.style.transition = "opacity 240ms"; backdrop.current.style.opacity = "0"; }
-    setTimeout(onClose, 230);
+    if (el) { el.style.transition = `transform ${duration}ms cubic-bezier(.22,.68,.25,1), border-radius ${duration}ms`; el.style.transform = "translateY(105%)"; el.style.borderRadius = "24px"; }
+    if (backdrop.current) { backdrop.current.style.transition = `opacity ${duration}ms ease-out`; backdrop.current.style.opacity = "0"; }
+    closeTimer.current = setTimeout(onClose, duration);
   };
   const go = (d: 1 | -1) => {
     const n = index + d;
@@ -112,12 +124,12 @@ export function StoryViewer({ owners, startIndex = 0, storyId, onClose }: { owne
   return createPortal(<div role="dialog" aria-modal="true" aria-label={`Stories by @${o.username}`} data-story-viewer className="fixed inset-0 z-[70]">
     <div ref={backdrop} className="absolute inset-0 bg-background" />
     <div ref={surface} className="absolute inset-0 overflow-hidden will-change-transform">
-      <OwnerStories key={`${o.owner}:${index}`} owner={o} slide={slide} storyId={index === startIndex ? storyId : undefined} surface={surface} backdrop={backdrop} onClose={close} onOwner={go} />
+      <OwnerStories key={`${o.owner}:${index}`} owner={o} slide={slide} storyId={index === startIndex ? storyId : undefined} audioContext={audioContext} muted={muted} onMuted={setMuted} closing={closing} surface={surface} backdrop={backdrop} onClose={close} onOwner={go} />
     </div>
   </div>, document.body);
 }
 
-function OwnerStories({ owner: o, slide, storyId, surface, backdrop, onClose, onOwner }: { owner: StoryOwner; slide: 0 | 1 | -1; storyId?: string | undefined; surface: RefObject<HTMLDivElement | null>; backdrop: RefObject<HTMLDivElement | null>; onClose: () => void; onOwner: (d: 1 | -1) => boolean }) {
+function OwnerStories({ owner: o, slide, storyId, surface, backdrop, onClose, onOwner, audioContext, muted, onMuted, closing }: { owner: StoryOwner; slide: 0 | 1 | -1; storyId?: string | undefined; surface: RefObject<HTMLDivElement | null>; backdrop: RefObject<HTMLDivElement | null>; onClose: () => void; onOwner: (d: 1 | -1) => boolean; audioContext: AudioContext | null | undefined; muted: boolean; onMuted: (m: boolean) => void; closing: boolean }) {
   const s = useStore();
   const client = useQueryClient();
   const owner = o.owner;
@@ -180,7 +192,7 @@ function OwnerStories({ owner: o, slide, storyId, surface, backdrop, onClose, on
   };
   // Gesture surface: tap left/right, hold to pause, swipe horizontally between users, drag down to dismiss.
   const g = useRef<{ x: number; y: number; t: number; id: number; axis: "x" | "y" | null; hold: ReturnType<typeof setTimeout> | null } | null>(null);
-  const overlay = viewers || confirm || sharing || typing || navigation;
+  const overlay = viewers || confirm || sharing || typing || navigation || closing;
   const onDown = (e: React.PointerEvent) => {
     if (overlay || (e.target as HTMLElement).closest("[data-nogesture]")) return;
     g.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, axis: null, hold: setTimeout(() => setHeld(true), 180) };
@@ -194,8 +206,8 @@ function OwnerStories({ owner: o, slide, storyId, surface, backdrop, onClose, on
     el.style.transition = "none";
     if (st.axis === "y" && dy > 0) {
       const p = Math.min(1, dy / 500);
-      el.style.transform = `translate(${dx * 0.3}px, ${dy}px) scale(${1 - p * 0.25})`; el.style.borderRadius = `${p * 40}px`;
-      if (backdrop.current) backdrop.current.style.opacity = String(1 - p * 1.4);
+      el.style.transform = `translateY(${dy}px)`; el.style.borderRadius = `${p * 24}px`;
+      if (backdrop.current) backdrop.current.style.opacity = String(1 - p * .8);
     } else if (st.axis === "x") el.style.transform = `translateX(${dx * 0.9}px)`;
   };
   const reset = () => {
@@ -240,7 +252,7 @@ function OwnerStories({ owner: o, slide, storyId, surface, backdrop, onClose, on
       <div className="absolute inset-0 touch-none select-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { g.current = null; setHeld(false); reset(); }} onContextMenu={e => e.preventDefault()}>
         {pages.isError ? <div role="alert" data-nogesture className="grid h-full place-content-center gap-4 p-6 text-center"><p>Couldn't load stories.</p><Button onClick={() => void pages.refetch()}>Retry</Button></div>
           : story && compositionQuery.isError ? <div role="alert" data-nogesture className="grid h-full place-content-center gap-3 text-center"><p>Couldn't load story edits.</p><Button onClick={() => void compositionQuery.refetch()}>Retry</Button></div>
-          : story && !compositionQuery.isPending ? <StoryMedia key={`${story.id}:${restart}`} story={story} composition={composition} onBeat={viewBeat} bar={bar} paused={held || autoPaused || overlay} covered={viewers || confirm} onPaused={setAutoPaused} onNext={() => move(1)} onUnavailable={refresh} onSeen={refresh} />
+          : story && !compositionQuery.isPending ? <StoryMedia key={`${story.id}:${restart}`} audioContext={audioContext} muted={muted} onMuted={onMuted} story={story} composition={composition} onBeat={viewBeat} bar={bar} paused={held || autoPaused || overlay} covered={viewers || confirm || closing} onPaused={setAutoPaused} onNext={() => move(1)} onUnavailable={refresh} onSeen={refresh} />
           : <div role="status" className="grid h-full place-items-center">{pages.isFetching || !pages.isSuccess ? <Loader2 className="animate-spin" /> : "Story unavailable"}</div>}
       </div>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-background/70 to-transparent" />
@@ -258,7 +270,7 @@ function OwnerStories({ owner: o, slide, storyId, surface, backdrop, onClose, on
             {composition.beat && !composition.beat.artwork && <span className="story-attribution block w-full text-[11px] font-normal text-foreground/80"><span className="story-attribution-track"><span>{beat ? `${beat.title} - ${beat.producer}` : "Beat unavailable"}</span><span aria-hidden>{beat ? `${beat.title} - ${beat.producer}` : "Beat unavailable"}</span></span></span>}
           </Button>
           {story && <span className="shrink-0 text-sm text-foreground/60">{ago(story.published_at)}</span>}
-          <button data-nogesture aria-label="Close stories" onClick={onClose} className="press ml-auto grid h-10 w-10 place-items-center"><X className="h-7 w-7" strokeWidth={1.75} /></button>
+          <Button data-nogesture variant="ghost" size="icon" aria-label="Close stories" onClick={onClose} className="press ml-auto h-10 w-10"><X className="h-7 w-7" strokeWidth={1.75} /></Button>
         </div>
       </header>
       <footer data-nogesture className={`absolute inset-x-0 bottom-0 px-3 pb-[max(14px,env(safe-area-inset-bottom))] pt-2 transition-opacity duration-200 ${held ? "opacity-0" : "opacity-100"}`}>
@@ -355,6 +367,7 @@ function ShareStory({ storyId, onClose }: { storyId: string; onClose: () => void
 export function SharedStoryCard({ storyId, reply, mine }: { storyId: string; reply: boolean; mine: boolean }) {
   const s = useStore();
   const [open, setOpen] = useState(false);
+  const audioContext = useRef<AudioContext | null>(null);
   const q = useQuery({ queryKey: ["dm-story", s.uid, storyId], staleTime: 15000, refetchOnWindowFocus: true, queryFn: async () => {
     const { data, error } = await supabase.from("stories").select("id,owner_id,kind").eq("id", storyId).maybeSingle();
     if (error) throw error; if (!data) return null;
@@ -366,11 +379,11 @@ export function SharedStoryCard({ storyId, reply, mine }: { storyId: string; rep
     <p className="mb-1 text-[11px] opacity-80">{label}</p>
     {q.isPending ? <div className="h-14 w-48 animate-pulse rounded-xl bg-background/30" />
       : !q.data ? <div className="w-48 rounded-xl bg-background/30 p-3 text-xs font-semibold opacity-80">Story unavailable</div>
-      : <button onClick={() => { if (prepareOpen(s)) setOpen(true); }} className="press flex w-48 items-center gap-2.5 rounded-xl bg-background/30 p-2 text-left">
+      : <button onClick={() => { if (prepareOpen(s)) { audioContext.current = unlockStorySound(); setOpen(true); } }} className="press flex w-48 items-center gap-2.5 rounded-xl bg-background/30 p-2 text-left">
           <span className="story-ring shrink-0 rounded-full p-[2px]"><Avatar name={q.data.profile.display_name} photo={q.data.profile.avatar_url} size={36} className="ring-0" /></span>
           <span className="min-w-0"><span className="block truncate text-sm font-semibold">@{q.data.profile.username}</span><span className="block text-[11px] font-semibold underline">View story</span></span>
         </button>}
-    {open && q.data && <StoryViewer owners={[{ owner: q.data.owner_id, username: q.data.profile.username, name: q.data.profile.display_name, photo: q.data.profile.avatar_url }]} storyId={storyId} onClose={() => { setOpen(false); void q.refetch(); }} />}
+    {open && q.data && <StoryViewer audioContext={audioContext.current} owners={[{ owner: q.data.owner_id, username: q.data.profile.username, name: q.data.profile.display_name, photo: q.data.profile.avatar_url }]} storyId={storyId} onClose={() => { setOpen(false); void q.refetch(); }} />}
   </div>;
 }
 
@@ -386,14 +399,14 @@ function Viewers({ storyId, onClose }: { storyId: string; onClose: () => void })
   </DialogContent></Dialog>;
 }
 
-function StoryMedia({ story, composition, onBeat, paused, covered, bar, onPaused, onNext, onUnavailable, onSeen }: { story: Story; composition: StoryComposition; onBeat: () => void; paused: boolean; covered: boolean; bar: RefObject<HTMLDivElement | null>; onPaused: (p: boolean) => void; onNext: () => void; onUnavailable: () => void; onSeen: () => void }) {
+function StoryMedia({ story, composition, onBeat, paused, covered, bar, onPaused, onNext, onUnavailable, onSeen, audioContext, muted, onMuted }: { story: Story; composition: StoryComposition; onBeat: () => void; paused: boolean; covered: boolean; bar: RefObject<HTMLDivElement | null>; onPaused: (p: boolean) => void; onNext: () => void; onUnavailable: () => void; onSeen: () => void; audioContext: AudioContext | null | undefined; muted: boolean; onMuted: (m: boolean) => void }) {
   const s = useStore();
-  const [src,setSrc] = useState<string | null>(null), [error,setError] = useState<string | null>(null), [viewError,setViewError] = useState(false), [loaded,setLoaded] = useState(false), [foreground,setForeground] = useState(() => document.visibilityState === "visible"), [playing,setPlaying] = useState(false), [muted,setMuted] = useState(true), [progress,setProgress] = useState(0), [attempt,setAttempt] = useState(0);
+  const [src,setSrc] = useState<string | null>(null), [error,setError] = useState<string | null>(null), [viewError,setViewError] = useState(false), [loaded,setLoaded] = useState(false), [foreground,setForeground] = useState(() => document.visibilityState === "visible"), [playing,setPlaying] = useState(false), [progress,setProgress] = useState(0), [attempt,setAttempt] = useState(0);
   const video = useRef<HTMLVideoElement>(null), mounted = useRef(false), viewLock = useRef(false), confirmed = useRef(story.seen), presented = useRef(false), elapsed = useRef(0), progressRef = bar;
   const callbacks = useRef({onNext,onUnavailable,onSeen}); callbacks.current = {onNext,onUnavailable,onSeen};
   const viewing = foreground && !error && !covered;
   const mediaTime = useRef(0);
-  const sound = useStorySound(composition.beat, viewing && !paused && (story.kind === "photo" ? loaded : playing), muted, mediaTime);
+  const sound = useStorySound(composition.beat, viewing && !paused && (story.kind === "photo" ? loaded : playing), muted, mediaTime, audioContext);
   const soundLoading = !!composition.beat && !sound.ready && !sound.error;
   useEffect(() => { if (video.current) video.current.volume = composition.beat?.originalVolume ?? 1; }, [composition.beat?.originalVolume, src]);
   useEffect(() => { if (!playing || !video.current) return; let frame = 0; const tick = () => { mediaTime.current = video.current?.currentTime ?? 0; frame = requestAnimationFrame(tick); }; frame = requestAnimationFrame(tick); return () => cancelAnimationFrame(frame); }, [playing]);
@@ -481,7 +494,7 @@ function StoryMedia({ story, composition, onBeat, paused, covered, bar, onPaused
       : <video ref={video} src={src} playsInline muted={muted} preload="auto" className="relative h-full w-full object-contain" onPlaying={() => { document.querySelectorAll("audio,video").forEach(el=> {if(el instanceof HTMLMediaElement && el!==video.current) el.pause();}); setPlaying(true);setLoaded(true); }} onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)} onEnded={() => {if (viewing && !paused) callbacks.current.onNext();}} onError={mediaError} onTimeUpdate={e=> { const a=e.currentTarget; if (Number.isFinite(a.duration)&&a.duration>0) { setProgress(a.currentTime/a.duration); if (progressRef.current) progressRef.current.style.width=`${Math.min(100,a.currentTime/a.duration*100)}%`; } if (!a.paused && a.currentTime>0 && a.readyState>=2 && viewing && document.visibilityState==="visible" && typeof a.requestVideoFrameCallback!=="function") {presented.current=true;void mark();} }} />}
     {src && !error && <StoryLayers composition={composition} onBeat={onBeat} />}
     </div>
-    {src && !error && (story.kind==="video" || composition.beat) && <Button data-nogesture variant="ghost" size="icon" aria-label={muted?"Unmute story":"Mute story"} onClick={()=>{ void sound.resume(); setMuted(v=>!v); }} className="absolute right-3 top-[calc(max(12px,env(safe-area-inset-top))+64px)] rounded-full bg-background/40 backdrop-blur">{muted?<VolumeX />:<Volume2 />}</Button>}
+    {src && !error && (story.kind==="video" || composition.beat) && <Button data-nogesture variant="ghost" size="icon" aria-label={muted?"Unmute story":"Mute story"} aria-pressed={muted} onClick={()=>{ void sound.resume(); onMuted(!muted); }} className="absolute right-3 top-[calc(max(12px,env(safe-area-inset-top))+64px)] rounded-full bg-background/40 backdrop-blur">{muted?<VolumeX />:<Volume2 />}</Button>}
     {src && !error && paused && !covered && <Button data-nogesture variant="secondary" size="icon" aria-label="Play story" className="absolute bottom-24 right-3 rounded-full" onClick={() => { void sound.resume(); onPaused(false); if (video.current) void video.current.play().catch(() => onPaused(true)); }}><Play /></Button>}
     {sound.error && <p data-nogesture role="alert" className="absolute bottom-24 rounded bg-background/90 px-3 py-1 text-xs">{sound.error}</p>}
     {viewError && <div role="alert" data-nogesture className="absolute bottom-24 flex items-center gap-2 text-xs text-muted-foreground"><span>Viewed state not saved.</span><Button size="sm" variant="secondary" onClick={()=>void mark()}>Retry</Button></div>}

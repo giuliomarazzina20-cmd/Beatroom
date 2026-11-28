@@ -3,6 +3,17 @@ import type { StoryBeat } from "@/lib/story-composition";
 import { audioUrl } from "./audio";
 import { supabase } from "@/integrations/supabase/client";
 
+/** Called synchronously from the opening tap, before fetching private story media. */
+export function unlockStorySound() {
+  const context = new AudioContext();
+  void context.resume().catch(() => { /* The viewer retains a manual audio fallback. */ });
+  const source = context.createBufferSource();
+  source.buffer = context.createBuffer(1, 1, context.sampleRate);
+  source.connect(context.destination); source.start();
+  source.onended = () => source.disconnect();
+  return context;
+}
+
 export async function decodeStoryBeat(id: string, context: AudioContext, signal?: AbortSignal) {
   const { data, error } = await supabase.from("beats").select("audio_path,producer_id").eq("id", id).maybeSingle();
   if (error || !data?.audio_path || data.audio_path.split("/")[0] !== data.producer_id) throw new Error("This beat is unavailable.");
@@ -12,18 +23,18 @@ export async function decodeStoryBeat(id: string, context: AudioContext, signal?
 }
 
 /** One local source tied to the Story media clock; never touches the shared beat player. */
-export function useStorySound(beat: StoryBeat | null, playing: boolean, muted: boolean, time: React.RefObject<number>) {
+export function useStorySound(beat: StoryBeat | null, playing: boolean, muted: boolean, time: React.RefObject<number>, audioContext?: AudioContext | null) {
   const [error, setError] = useState<string | null>(null), [ready, setReady] = useState(false);
   const ctx = useRef<AudioContext | null>(null), buffer = useRef<AudioBuffer | null>(null), source = useRef<AudioBufferSourceNode | null>(null), gain = useRef<GainNode | null>(null);
-  const stop = () => { try { source.current?.stop(); } catch { /* already stopped */ } source.current = null; };
+  const stop = () => { try { source.current?.stop(); } catch { /* already stopped */ } source.current?.disconnect(); gain.current?.disconnect(); source.current = null; gain.current = null; };
   useEffect(() => {
     setReady(false); setError(null); buffer.current = null;
     if (!beat) return;
-    const c = new AudioContext(); ctx.current = c;
+    const c = audioContext ?? new AudioContext(); ctx.current = c;
     const controller = new AbortController(); let live = true;
     void decodeStoryBeat(beat.id, c, controller.signal).then(b => { if (live) { buffer.current = b; setReady(true); } }).catch(e => { if (live) setError(e instanceof Error ? e.message : "Beat unavailable"); });
-    return () => { live = false; controller.abort(); stop(); buffer.current = null; ctx.current = null; void c.close(); };
-  }, [beat?.id]);
+    return () => { live = false; controller.abort(); stop(); gain.current?.disconnect(); buffer.current = null; ctx.current = null; if (!audioContext) void c.close(); };
+  }, [beat?.id, audioContext]);
   useEffect(() => {
     stop(); if (!beat || !playing || muted || !ready || !ctx.current || !buffer.current) return;
     const c = ctx.current, b = buffer.current; let frame = 0, live = true, origin = 0;

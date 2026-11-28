@@ -12,7 +12,7 @@ describe("story navigation rules", () => {
     expect(storyRemaining("2026-11-22T09:00:00Z","2026-11-21T09:00:00Z")).toBe(24*60*60*1000);
     expect(storyRemaining("2026-11-21T09:00:00Z","2026-11-21T09:00:00Z")).toBe(0);
   });
-  test("photo playback uses five seconds after presentation", () => { expect(STORY_PHOTO_SECONDS).toBe(5); });
+  test("photo playback uses 17 seconds after presentation", () => { expect(STORY_PHOTO_SECONDS).toBe(17); });
 });
 describe("story gestures", () => {
   test("drag down past threshold closes", () => expect(classifyGesture(5, 140, 300)).toBe("close"));
