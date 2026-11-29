@@ -1,6 +1,6 @@
 # Navigazione — scelta Beat Room e Beat Library
 - [x] Tasto centrale: titolo "Choose how to start your Beat Room", Buddy/Random selezionabili, un solo Continue disabilitato finché non si sceglie. Secondo tasto: Beat Library (consigliati + generi esistenti). Provato da account reale a 390×844 e 1280×1800: libreria, Continue disabilitato/abilitato, flussi Buddy e Random, Record aperto dal flusso centrale.
-- [ ] Accesso a Record dopo Continue — in attesa della risposta dell'utente; per ora link "Record solo instead".
+- [x] Scelta utente: solo Buddy e Random. Rimosso il link "Record solo instead"; il pulsante del profilo vuoto apre la scelta Beat Room.
 
 # Fotocamere senza specchio — opzione A
 - [x] Anteprime storie, solo freestyle e chiamate nella stessa orientazione naturale dei file; nessun ribaltamento nella registrazione delle chiamate. Storie già non specchiate: cattura originale mantenuta; nessun file esistente modificato.

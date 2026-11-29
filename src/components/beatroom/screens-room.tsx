@@ -56,7 +56,6 @@ export function RoomChooser() {
       </div>
       <Button disabled={!mode} onClick={go} className="mt-5 h-14 w-full shrink-0 rounded-full text-base font-semibold">Continue</Button>
       <p aria-live="polite" className="mt-2 text-center text-xs text-muted-foreground">{mode ? `${mode === "buddy" ? "Buddy" : "Random"} selected` : "Select Buddy or Random to continue"}</p>
-      <button onClick={() => s.goTab("rec")} className="press mx-auto mt-2 shrink-0 px-3 py-2 text-sm font-semibold text-muted-foreground underline underline-offset-4">Record solo instead</button>
     </div>
   );
 }
