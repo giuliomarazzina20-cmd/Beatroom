@@ -58,7 +58,8 @@ export type Scr =
   | { k: "watch"; room: string };
 
 export type Mode = "freestyler" | "producer";
-export type Tab = "home" | "rec" | "search" | "profile";
+/** "rec" = solo Record (freestyler, opened from the Beat Room chooser) or Analytics (producer); "library" = Beat Library. */
+export type Tab = "home" | "rec" | "library" | "search" | "profile";
 export type Me = { name: string; username: string; bio: string; genres: string[]; instagram: string; photo: string | null; city?: string; role?: Role; id?: string };
 export type Buddy = { name: string; online: boolean };
 export type RealInfo = { profile: Profile; followers: string[]; following: string[]; buddies: string[] };

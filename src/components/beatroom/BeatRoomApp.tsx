@@ -1,6 +1,6 @@
 import { WatchScreen } from "./screens-watch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Home, AudioLines, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
+import { Home, Library, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
 import { audioUrl, uploadAudio, AUDIO_BUCKET, beatUploadReceipt, forgetBeatUpload, verifyBeatUpload } from "./audio";
 import { baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
 import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mode } from "./store";
@@ -16,6 +16,7 @@ import { parseNotificationGo } from "@/lib/notification-target";
 import { FullPlayer } from "./screens-player";
 import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
 import { BarChart3 } from "lucide-react";
+import { BeatLibrary } from "./beat-library";
 import { Onboarding, AuthScreen } from "./screens-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { DmUnreadSync, claimAlert } from "./dm-unread";
@@ -581,6 +582,7 @@ export default function BeatRoomApp() {
     }
   };
   const nav = (t: Tab) => store.goTab(t);
+  const roomOn = top?.k === "room" || (!P && tab === "rec" && !top);
 
   return (
     <StoreCtx.Provider value={store}>
@@ -592,9 +594,9 @@ export default function BeatRoomApp() {
             <div className="mb-8 flex items-center gap-2 px-2"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
             <nav className="flex flex-col gap-1">
               <SideBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-              <SideBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
+              <SideBtn icon={P ? BarChart3 : Library} label={P ? "Analytics" : "Beat Library"} active={tab === (P ? "rec" : "library") && !top} onClick={() => nav(P ? "rec" : "library")} />
               <button onClick={() => { if (P) { if (role === "both") setAskSwitch(true); else toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
-                className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${top?.k === "room" ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
+                className={`press my-2 flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left font-display font-bold transition hover:bg-surface-2 ${roomOn ? "border-primary bg-primary/15" : "border-border bg-surface"}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground shadow-[0_6px_20px_-6px_var(--primary)]"><Logo className={`h-8 w-8 ${top?.k === "room" ? "animate-slow-spin" : ""}`} /></span>{P ? "Publish beat" : "Beat Room"}
               </button>
               <SideBtn icon={Search} label="Search" active={tab === "search" && !top} onClick={() => nav("search")} />
@@ -610,6 +612,7 @@ export default function BeatRoomApp() {
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
               {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen active={soloActive && !top} />)}
+              {tab === "library" && <BeatLibrary />}
               {tab === "search" && <SearchScreen />}
               {tab === "profile" && <ProfileScreen />}
             </div>
@@ -648,10 +651,10 @@ export default function BeatRoomApp() {
             <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 pt-2 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}>
               <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
                 <NavBtn icon={Home} label="Home" active={tab === "home" && !top} onClick={() => nav("home")} />
-                <NavBtn icon={P ? BarChart3 : AudioLines} label={P ? "Analytics" : "Record"} active={tab === "rec" && !top} onClick={() => nav("rec")} />
+                <NavBtn icon={P ? BarChart3 : Library} label={P ? "Analytics" : "Beat Library"} active={tab === (P ? "rec" : "library") && !top} onClick={() => nav(P ? "rec" : "library")} />
                 <div className="flex justify-center">
                   <button aria-label="Beat Room" onClick={() => { if (P) { if (role === "both") setAskSwitch(true); else toast("Switch to Freestyler mode to start a session"); } else if (top?.k !== "room") store.push({ k: "room" }); }}
-                    className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${top?.k === "room" ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
+                    className={`press -mt-8 grid h-[68px] w-[68px] place-items-center rounded-full bg-foreground shadow-[0_8px_30px_-6px_var(--primary)] ${roomOn ? "ring-2 ring-primary ring-offset-4 ring-offset-background" : ""}`}>
                     <Logo className={`h-[62px] w-[62px] ${top?.k === "room" ? "animate-slow-spin" : ""}`} />
                   </button>
                 </div>

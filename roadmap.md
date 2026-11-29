@@ -1,3 +1,7 @@
+# Navigazione — scelta Beat Room e Beat Library
+- [x] Tasto centrale: titolo "Choose how to start your Beat Room", Buddy/Random selezionabili, un solo Continue disabilitato finché non si sceglie. Secondo tasto: Beat Library (consigliati + generi esistenti). Provato da account reale a 390×844 e 1280×1800: libreria, Continue disabilitato/abilitato, flussi Buddy e Random, Record aperto dal flusso centrale.
+- [ ] Accesso a Record dopo Continue — in attesa della risposta dell'utente; per ora link "Record solo instead".
+
 # Fotocamere senza specchio — opzione A
 - [x] Anteprime storie, solo freestyle e chiamate nella stessa orientazione naturale dei file; nessun ribaltamento nella registrazione delle chiamate. Storie già non specchiate: cattura originale mantenuta; nessun file esistente modificato.
 - [x] Test browser autenticato `.lovable/tests/camera-orientation.py`: pattern LEFT rosso / RIGHT ciano in anteprime, JPEG realmente scattato, video solo registrato e video composto della chiamata Simon; Review anche desktop. Nessun upload, 35 test esistenti passati, compilazione OK, nessun errore pagina nella prova finale.
