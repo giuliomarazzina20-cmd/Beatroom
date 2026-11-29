@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Users, Shuffle, X, Search, SwitchCamera, Music2, LogOut, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
+import { Users, Shuffle, Mic, X, Search, SwitchCamera, Music2, LogOut, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
 import { useCamera, useMic, CAM_MSG, camHelp } from "./camera";
@@ -28,34 +28,36 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 
 export function RoomChooser() {
   const s = useStore();
-  const [mode, setMode] = useState<"buddy" | "random" | null>(null);
+  const [mode, setMode] = useState<"buddy" | "random" | "solo" | null>(null);
   const go = () => {
     if (mode === "buddy") s.push({ k: "buddies" });
+    else if (mode === "solo") s.goTab("rec");
     else if (mode === "random") s.push({ k: "preflight", cfg: { mode: "random", beat: roomBeats()[0]!, bars: 16, turnOn: true, invited: [], participants: [s.me.name] } });
   };
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background px-5 pb-32 safe-top animate-fade-up md:px-[max(2rem,calc((100%-56rem)/2))] lg:pb-16">
       <button onClick={s.pop} aria-label="Close" className="press mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface"><X className="h-5 w-5" /></button>
       <h1 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight">Choose how to start your Beat Room</h1>
-      <div role="radiogroup" aria-label="Beat Room mode" className="mt-6 grid min-h-0 flex-1 grid-rows-2 gap-4 md:max-h-[440px] md:grid-cols-2 md:grid-rows-1">
+      <div role="radiogroup" aria-label="Beat Room mode" className="mt-6 grid min-h-0 flex-1 grid-rows-3 gap-3 md:max-h-[440px] md:grid-cols-3 md:grid-rows-1 md:gap-4">
         {([
           { id: "buddy", I: Users, t: "Buddy", d: "Freestyle with your friends.", red: false },
           { id: "random", I: Shuffle, t: "Random", d: "Find a freestyler right away.", red: true },
+          { id: "solo", I: Mic, t: "Solo", d: "Record a freestyle on your own.", red: false },
         ] as const).map(({ id, I, t, d, red }) => {
           const on = mode === id;
           return (
-            <button key={id} role="radio" aria-checked={on} onClick={() => setMode(id)} className={`press relative flex min-h-0 flex-col justify-end overflow-hidden rounded-3xl border p-5 text-left transition-shadow ${on ? "border-foreground ring-2 ring-foreground" : red ? "border-primary/60" : "border-border"}`}
+            <button key={id} role="radio" aria-checked={on} onClick={() => setMode(id)} className={`press relative flex min-h-0 flex-col justify-center overflow-hidden rounded-3xl border p-5 pl-16 pr-24 text-left md:justify-end md:pl-5 md:pr-5 transition-shadow ${on ? "border-foreground ring-2 ring-foreground" : red ? "border-primary/60" : "border-border"}`}
               style={{ background: red ? "radial-gradient(circle at 100% 0%, color-mix(in oklab, var(--primary) 70%, transparent), var(--surface) 65%)" : "radial-gradient(circle at 100% 0%, color-mix(in oklab, var(--purple) 35%, transparent), var(--surface) 60%)" }}>
-              <span className={`absolute left-5 top-5 grid h-7 w-7 place-items-center rounded-full border-2 ${on ? "border-foreground bg-foreground text-background" : "border-muted-foreground/60"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>
-              <div className={`absolute right-5 top-5 grid h-14 w-14 place-items-center rounded-full ${red ? "bg-primary" : "bg-foreground text-background"}`}><I className="h-6 w-6" /></div>
-              <p className="font-display text-3xl font-bold">{t}</p>
+              <span className={`absolute left-5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full border-2 md:top-5 md:translate-y-0 ${on ? "border-foreground bg-foreground text-background" : "border-muted-foreground/60"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>
+              <div className={`absolute right-5 top-1/2 grid h-14 w-14 -translate-y-1/2 place-items-center rounded-full md:top-5 md:translate-y-0 ${red ? "bg-primary" : "bg-foreground text-background"}`}><I className="h-6 w-6" /></div>
+              <p className="font-display text-2xl font-bold md:text-3xl">{t}</p>
               <p className="text-muted-foreground">{d}</p>
             </button>
           );
         })}
       </div>
       <Button disabled={!mode} onClick={go} className="mt-5 h-14 w-full shrink-0 rounded-full text-base font-semibold">Continue</Button>
-      <p aria-live="polite" className="mt-2 text-center text-xs text-muted-foreground">{mode ? `${mode === "buddy" ? "Buddy" : "Random"} selected` : "Select Buddy or Random to continue"}</p>
+      <p aria-live="polite" className="mt-2 text-center text-xs text-muted-foreground">{mode ? `${mode === "buddy" ? "Buddy" : mode === "random" ? "Random" : "Solo"} selected` : "Select Buddy, Random or Solo to continue"}</p>
     </div>
   );
 }
