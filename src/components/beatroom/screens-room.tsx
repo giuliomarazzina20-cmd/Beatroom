@@ -459,7 +459,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const recAlive = useRef(true);
   // Live view of every participant for the split-screen recording (read each frame, so camera on/off is followed)
   const tilesRef = useRef<() => Tile[]>(() => []);
-  tilesRef.current = () => ps.map((n, i) => i === 0 ? { stream: cam.stream, name: n, mirror: cam.facing === "user" } : { stream: rtc.peers[n]?.cam ? rtc.peers[n]?.video ?? null : null, name: n });
+  tilesRef.current = () => ps.map((n, i) => i === 0 ? { stream: cam.stream, name: n } : { stream: rtc.peers[n]?.cam ? rtc.peers[n]?.video ?? null : null, name: n });
   const recSt = useRef(rec); recSt.current = rec;
   const askT = useRef<number | undefined>(undefined);
   const beginRec = async () => {
@@ -636,7 +636,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const hostLabel = isBeatHost ? "You control the beat" : `@${beatHost} controls the beat`;
   const feed = (i: number) => {
     if (i === 0) {
-      if (cam.stream) return <VideoEl stream={cam.stream} mirror={cam.facing === "user"} />;
+      if (cam.stream) return <VideoEl stream={cam.stream} />;
     } else {
       if (!cfg.room && !cfg.bot) return <Silhouette />;
       const pr = rtc.peers[ps[i]!];
@@ -955,7 +955,7 @@ export const RemoteAudio = memo(function RemoteAudio({ stream }: { stream: Media
   return <audio ref={r} autoPlay playsInline className="hidden" />;
 });
 
-export const VideoEl = memo(function VideoEl({ stream, mirror, pip }: { stream: MediaStream; mirror?: boolean; pip?: boolean }) {
+export const VideoEl = memo(function VideoEl({ stream, pip }: { stream: MediaStream; pip?: boolean }) {
   const r = useRef<HTMLVideoElement>(null);
   useEffect(() => { const v = r.current; if (!v) return; if (v.srcObject !== stream) v.srcObject = stream; void v.play().catch(() => {}); }, [stream]);
   useEffect(() => {
@@ -967,7 +967,7 @@ export const VideoEl = memo(function VideoEl({ stream, mirror, pip }: { stream: 
     try { ms?.setActionHandler("enterpictureinpicture" as MediaSessionAction, () => { void v.requestPictureInPicture?.().catch(() => {}); }); } catch { /* unsupported */ }
     return () => { try { ms?.setActionHandler("enterpictureinpicture" as MediaSessionAction, null); } catch { /* unsupported */ } };
   }, [pip]);
-  return <video ref={r} data-call-main={pip ? "" : undefined} autoPlay playsInline muted className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${mirror ? "-scale-x-100" : ""}`} />;
+  return <video ref={r} data-call-main={pip ? "" : undefined} autoPlay playsInline muted className="pointer-events-none absolute inset-0 h-full w-full object-cover" />;
 });
 
 function Ctl({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {

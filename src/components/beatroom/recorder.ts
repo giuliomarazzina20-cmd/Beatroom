@@ -56,7 +56,7 @@ export function recMime(video = false): string {
 export const isVideoMime = (m?: string | null) => !!m && m.startsWith("video/");
 export const extFor = (mime: string) => mime.includes("mpeg") ? "mp3" : (mime.includes("mp4") || mime.includes("aac") ? (isVideoMime(mime) ? "mp4" : "m4a") : "webm");
 
-export type Tile = { stream: MediaStream | null; name: string; mirror?: boolean };
+export type Tile = { stream: MediaStream | null; name: string };
 export type RecResult = { blob: Blob; mime: string; secs: number };
 export type Rec = { addStream: (s: MediaStream) => void; stop: () => Promise<RecResult | null> };
 
@@ -167,7 +167,6 @@ function compositor(tiles: () => Tile[]) {
         const sc = Math.max(W / v.videoWidth, h / v.videoHeight);
         const dw = v.videoWidth * sc, dh = v.videoHeight * sc;
         g.save(); g.beginPath(); g.rect(0, y, W, h); g.clip();
-        if (t.mirror) { g.translate(W, 0); g.scale(-1, 1); }
         g.drawImage(v, (W - dw) / 2, y + (h - dh) / 2, dw, dh); g.restore();
       } else {
         g.fillStyle = "#171717"; g.fillRect(0, y, W, h);

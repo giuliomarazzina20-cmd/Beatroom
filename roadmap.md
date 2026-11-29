@@ -1,3 +1,8 @@
+# Fotocamere senza specchio — opzione A
+- [x] Anteprime storie, solo freestyle e chiamate nella stessa orientazione naturale dei file; nessun ribaltamento nella registrazione delle chiamate. Storie già non specchiate: cattura originale mantenuta; nessun file esistente modificato.
+- [x] Test browser autenticato `.lovable/tests/camera-orientation.py`: pattern LEFT rosso / RIGHT ciano in anteprime, JPEG realmente scattato, video solo registrato e video composto della chiamata Simon; Review anche desktop. Nessun upload, 35 test esistenti passati, compilazione OK, nessun errore pagina nella prova finale.
+- [ ] Fotocamere fisiche iPhone/Android e video storie su dispositivo — richiedono dispositivi reali; nessuna garanzia hardware dedotta dalle fotocamere sintetiche.
+
 # Storie — durata, audio e chiusura
 - [x] Timer foto condiviso a 17 secondi; audio attivato dal tocco di apertura e Mute conservato nel viewer; chiusura verso il basso senza restringimento brusco. Storia reale GOTHAM: beat automatico di 17 secondi, barra +29.5% in 5 secondi, mute/unmute, pausa, drag breve/downward close e Home verificati a 402×725 e apertura/chiusura a 1280×1800; 23 test e compilazione passati, zero errori nella prova finale.
 - [ ] Ascolto e autoplay su iPhone/Android/PWA fisici — richiedono dispositivi reali; verificata la riproduzione Web Audio in Chromium, non l'ascolto su telefono.

@@ -125,8 +125,6 @@ export function SoloRecordingScreen() {
   const changeMix = (key: keyof typeof mix, value: number) => {
     const next = { ...mix, [key]: value }; setMix(next); engine.setMix(next, settings.headphones);
   };
-  // The existing capture requests the front camera; an explicitly rear-facing track is never mirrored.
-  const mirrorPreview = engine.camera?.getVideoTracks()[0]?.getSettings().facingMode !== "environment";
   const producerUsername = beat?.producer.replace(/^@+/, "").trim();
   return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
     <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
@@ -134,7 +132,7 @@ export function SoloRecordingScreen() {
         <Button variant="secondary" size="icon" className="h-11 w-11 rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
         {settings.headphones && <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Headphones className="h-3.5 w-3.5" />Headphones on</span>}
       </header>
-      {settings.mode === "video" && <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className={`mt-4 h-[min(38svh,30rem)] w-full shrink-0 rounded-lg bg-surface object-contain md:h-[min(42svh,30rem)] ${mirrorPreview ? "-scale-x-100" : ""}`} />}
+      {settings.mode === "video" && <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="mt-4 h-[min(38svh,30rem)] w-full shrink-0 rounded-lg bg-surface object-contain md:h-[min(42svh,30rem)]" />}
       <div className="mt-5 min-w-0">
         <h1 className="break-words [overflow-wrap:anywhere] font-display text-2xl font-bold uppercase leading-tight">{beat?.title ?? "Beat unavailable"}</h1>
         <div className="mt-3 flex min-w-0 items-start gap-3">
