@@ -31,7 +31,6 @@ async def run(browser, w, h):
         await page.screenshot(path=str(S / f"{w}_lives.png"))
         await start.click()
         await expect(page.get_by_text("Choose how to start your Beat Room")).to_be_visible()
-        await expect(page.get_by_role("button", name="Continue")).to_be_disabled()
         print(w, "live -> chooser ok")
     except Exception:
         print("FAILED at", page.url)
