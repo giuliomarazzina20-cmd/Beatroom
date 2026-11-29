@@ -2,7 +2,7 @@ import { notifTarget, ago } from "./notifications";
 import { FreestylePosts } from "./screens-social";
 import { useEffect, useRef, useState } from "react";
 import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
-import { Bell, Eye, Heart, Send, Users, Clock } from "lucide-react";
+import { Bell, Eye, Heart, Send, Users, Clock, Radio } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
 import { StoryTray } from "./story-viewer";
@@ -16,7 +16,6 @@ export function HomeScreen() {
   const s = useStore();
   const unread = s.unread;
   const dmUnread = totalUnread(useDmUnread(s.uid).data);
-  const liveCount = LIVES.reduce((a, l) => a + l.participants.length, 0) * 13;
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const online = s.buddies.filter((b) => b.online);
   const swipe = useRef<{ x: number; y: number; time: number } | null>(null);
@@ -31,10 +30,10 @@ export function HomeScreen() {
       const start = swipe.current, t = e.changedTouches[0]; swipe.current = null;
       if (start && t && homeCameraSwipe(t.clientX - start.x, t.clientY - start.y, performance.now() - start.time)) s.push({ k: "story-create" });
     }} onTouchCancel={() => { swipe.current = null; }}>
-      <header className="flex items-center justify-between px-5 pb-5 pt-2 md:px-8 lg:pt-6">
-        <div className="flex items-center gap-2 lg:hidden"><Logo splashTarget className="h-9 w-9" /><span className="font-display text-xl font-bold tracking-tight">Beat Room</span></div>
-        <h1 className="hidden font-display text-3xl font-bold tracking-tight lg:block">Home</h1>
-        <div className="flex items-center gap-2">
+      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-5 pb-5 pt-2 md:px-8 lg:pt-6">
+        <div className="flex justify-start"><button aria-label="Live" onClick={() => s.push({ k: "lives" })} className="press grid h-11 w-11 place-items-center rounded-full border border-primary/40 bg-primary/15 text-primary"><Radio className="h-5 w-5" /></button></div>
+        <h1 className="text-center font-display text-xl font-bold tracking-tight lg:text-3xl">Beatroom</h1>
+        <div className="flex items-center justify-end gap-2">
           <button aria-label="Notifications" onClick={() => s.push({ k: "notifs" })} className="press relative grid h-11 w-11 place-items-center rounded-full bg-surface">
             <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}
           </button>
@@ -45,21 +44,6 @@ export function HomeScreen() {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:gap-8 lg:px-8">
         <div className="min-w-0">
           <StoryTray />
-          <button onClick={() => s.push({ k: "lives" })} className="press mx-5 mb-7 block w-[calc(100%-2.5rem)] overflow-hidden rounded-3xl border border-border p-5 text-left md:mx-8 md:w-[calc(100%-4rem)] lg:mx-0 lg:w-full lg:p-8"
-            style={{ background: "linear-gradient(135deg, oklch(0.32 0.13 26) 0%, oklch(0.25 0.14 295) 100%)" }}>
-            <div className="lg:flex lg:items-end lg:justify-between lg:gap-8">
-              <div>
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary" />Live now</p>
-                <p className="mt-2 font-display text-2xl font-bold leading-tight lg:text-4xl">{liveCount} freestylers<br />in Beat Room</p>
-                <p className="mt-1 text-sm text-foreground/80">{LIVES.length} active Beat Rooms</p>
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-4 lg:mt-0 lg:flex-col lg:items-end">
-                <div className="flex -space-x-2">{LIVES.flatMap((l) => l.participants).slice(0, 5).map((n) => <Avatar key={n} name={n} size={30} />)}</div>
-                <span className="rounded-full bg-foreground px-3 py-1.5 text-xs font-bold text-background lg:px-5 lg:py-2.5 lg:text-sm">Watch lives</span>
-              </div>
-            </div>
-          </button>
-
           <SectionTitle action="View all" onAction={() => s.goTab("profile", 1)}>Saved beats</SectionTitle>
           <div className="no-scrollbar mb-7 flex gap-3 overflow-x-auto px-5 md:px-8 lg:px-0">
             {savedB.length === 0 && <p className="text-sm text-muted-foreground">Save a beat with the bookmark icon.</p>}
@@ -78,16 +62,6 @@ export function HomeScreen() {
           <SectionTitle>Freestyles</SectionTitle>
           <div className="mb-7 px-4 md:px-8 lg:px-0"><FreestylePosts /></div>
 
-          <SectionTitle>Genres</SectionTitle>
-          <div className="grid grid-cols-2 gap-3 px-5 md:grid-cols-3 md:px-8 lg:px-0">
-            {GENRES.map((g, i) => (
-              <button key={g} onClick={() => s.push({ k: "genre", g })} className="press relative h-20 overflow-hidden rounded-2xl border border-border bg-surface p-3 text-left">
-                <span className="font-display text-lg font-bold">{g}</span>
-                <span className="absolute bottom-2 left-3 text-[11px] text-muted-foreground">{BEATS.filter((b) => genresOf(b.genre).includes(g)).length} beats</span>
-                <span className={`absolute -bottom-6 -right-6 h-16 w-16 rounded-full border-[6px] ${i % 3 === 2 ? "border-purple" : i % 2 ? "border-primary" : "border-surface-2"}`} />
-              </button>
-            ))}
-          </div>
         </div>
 
         <aside className="hidden space-y-5 lg:block">
@@ -187,8 +161,20 @@ export function LivesScreen() {
     if (s.mode === "producer") { s.toast("Switch to Freestyler mode to start a session"); return; }
     s.push({ k: "preflight", cfg: { mode: "buddy", beat: beatById(l.beat_key), bars: 8, turnOn: false, invited: [], participants: [s.me.name, l.host_username], room: l.room_id, host: false } });
   };
+  const start = () => { if (s.mode === "producer") s.toast("Switch to Freestyler mode to start a session"); else s.push({ k: "room" }); };
+  const empty = !!real && real.length === 0 && mine.length === 0;
   return (
     <Screen onBack={s.pop} title="Live now" sub="Public freestyles happening now">
+      {empty ? (
+        <div className="mx-4 mt-4 flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border px-5 py-10 text-center">
+          <span className="grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary"><Radio className="h-6 w-6" /></span>
+          <p className="font-display text-xl font-bold">No one is live right now</p>
+          <p className="text-sm text-muted-foreground">Start a Beat Room and be the first one live.</p>
+          <button onClick={start} className="press rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground">Start a live</button>
+        </div>
+      ) : (
+        <div className="px-4 pt-4"><button onClick={start} className="press flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground md:w-auto md:px-8"><Radio className="h-4 w-4" />Start a live</button></div>
+      )}
       {mine.length > 0 && (<>
         <p className="px-5 pt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Private · you're invited</p>
         <div className="grid grid-cols-1 gap-3 px-4 pt-3 md:grid-cols-2 xl:grid-cols-3">
@@ -217,7 +203,7 @@ export function LivesScreen() {
             <div className="p-3"><p className="truncate font-display font-bold">{l.title}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{b.title} · {b.bpm} BPM</p></div>
           </button>
         ); })}
-        {real && real.length === 0 && <p className="col-span-full rounded-2xl bg-surface p-4 text-center text-sm text-muted-foreground">No public freestyles live right now.</p>}
+        {real && real.length === 0 && !empty && <p className="col-span-full rounded-2xl bg-surface p-4 text-center text-sm text-muted-foreground">No public freestyles live right now.</p>}
       </div>
       <p className="px-5 pt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Demo room · separate from real sessions</p>
       <div className="grid grid-cols-1 gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">

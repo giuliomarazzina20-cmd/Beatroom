@@ -1,3 +1,7 @@
+# Home — pulizia e accesso Live
+- [x] Intestazione con "Beatroom" centrato e tasto Live rosso a sinistra; rimossi riquadro "Live now" e sezione generi; schermata Live con stato vuoto e "Start a live" che apre la scelta Buddy/Random. Provato da account reale a 402×725 e 1280×1800.
+- [ ] Demo Room nella schermata Live: in attesa della risposta dell'utente (per ora mantenuta, etichettata Demo).
+
 # Navigazione — scelta Beat Room e Beat Library
 - [x] Tasto centrale: titolo "Choose how to start your Beat Room", Buddy/Random selezionabili, un solo Continue disabilitato finché non si sceglie. Secondo tasto: Beat Library (consigliati + generi esistenti). Provato da account reale a 390×844 e 1280×1800: libreria, Continue disabilitato/abilitato, flussi Buddy e Random, Record aperto dal flusso centrale.
 - [x] Scelta utente: solo Buddy e Random. Rimosso il link "Record solo instead"; il pulsante del profilo vuoto apre la scelta Beat Room.
