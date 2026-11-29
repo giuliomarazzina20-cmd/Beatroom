@@ -153,7 +153,6 @@ export function NotificationsScreen() {
 
 export function LivesScreen() {
   const s = useStore();
-  const [queued, setQueued] = useState<Set<string>>(new Set());
   const [real, setReal] = useState<LiveRow[] | null>(null);
   const [mine, setMine] = useState<(LiveRow & { host_username: string })[]>([]);
   useEffect(() => { let on = true; const f = () => { void loadLives().then((r) => { if (on) setReal(r); }); if (s.uid) void loadMyPrivateLives(s.uid).then((r) => { if (on) setMine(r); }); }; f(); const i = setInterval(f, 10000); return () => { on = false; clearInterval(i); }; }, [s.uid]);
@@ -192,7 +191,7 @@ export function LivesScreen() {
           ); })}
         </div>
       </>)}
-      <div className="grid grid-cols-1 gap-3 px-4 pt-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">
         {real?.map((l) => { const b = beatById(l.beat_key); return (
           <button key={l.room_id} onClick={() => s.push({ k: "watch", room: l.room_id })} className="press overflow-hidden rounded-3xl border border-primary/50 bg-surface text-left">
             <div className="relative flex h-32 items-center justify-center gap-3" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
@@ -204,41 +203,6 @@ export function LivesScreen() {
           </button>
         ); })}
         {real && real.length === 0 && !empty && <p className="col-span-full rounded-2xl bg-surface p-4 text-center text-sm text-muted-foreground">No public freestyles live right now.</p>}
-      </div>
-      <p className="px-5 pt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Demo room · separate from real sessions</p>
-      <div className="grid grid-cols-1 gap-3 px-4 pb-40 pt-4 md:grid-cols-2 xl:grid-cols-3">
-        {LIVES.map((l) => {
-          const b = beatById(l.beat);
-          return (
-            <div key={l.id} className="overflow-hidden rounded-3xl border border-border bg-surface">
-              <button onClick={() => s.push({ k: "live", id: l.id })} className="press relative block h-32 w-full text-left" style={{ background: "linear-gradient(135deg, oklch(0.28 0.11 26), oklch(0.22 0.12 295))" }}>
-                <div className="absolute inset-0 flex items-center justify-center gap-3">
-                  {l.participants.map((p, i) => <Avatar key={p} name={p} size={52} active={i === 0} />)}
-                </div>
-                <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold"><span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />LIVE</span>
-                <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/60 px-2 py-0.5 text-[11px] font-semibold"><Eye className="h-3 w-3" />{l.viewers}</span>
-                <span className="absolute bottom-2 left-3 text-[11px] font-semibold">{l.participants[0]}'s turn</span>
-              </button>
-              <div className="p-3">
-                <p className="flex items-center gap-2 font-display font-bold">{l.title}<Chip>Demo</Chip></p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{l.participants.join(", ")}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <Chip purple>{b.title}</Chip><Chip>{b.bpm} BPM</Chip>
-                  <span className="flex items-center gap-1 text-muted-foreground"><Clock className="h-3 w-3" />{l.waiting.length} waiting</span>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <button onClick={() => s.push({ k: "live", id: l.id })} className="press flex-1 rounded-full bg-foreground py-2.5 text-sm font-semibold text-background">Watch</button>
-                  {l.open && s.mode !== "producer" && (
-                    <button onClick={() => { setQueued((q) => new Set(q).add(l.id)); s.toast(`In queue: position ${l.waiting.length + 1}`); }} disabled={queued.has(l.id)}
-                      className={`press flex-1 rounded-full py-2.5 text-sm font-semibold ${queued.has(l.id) ? "bg-purple/20 text-purple-light" : "bg-primary text-primary-foreground"}`}>
-                      {queued.has(l.id) ? "Waiting" : l.participants.length < 4 ? "Join" : "Get in line"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
       </div>
     </Screen>
   );

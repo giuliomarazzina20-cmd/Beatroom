@@ -26,6 +26,8 @@ async def run(browser, w, h):
         await expect(start).to_be_visible()
         await page.wait_for_function("document.getAnimations().every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)")
         await expect(page.get_by_text("No one is live right now").or_(page.get_by_text("LIVE", exact=True).first).first).to_be_visible()
+        await expect(page.get_by_text("Demo Room")).to_have_count(0)
+        await expect(page.get_by_text("Demo room")).to_have_count(0)
         await page.screenshot(path=str(S / f"{w}_lives.png"))
         await start.click()
         await expect(page.get_by_text("Choose how to start your Beat Room")).to_be_visible()
