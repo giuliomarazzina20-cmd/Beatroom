@@ -1,0 +1,110 @@
+import asyncio
+from pathlib import Path
+from playwright.async_api import async_playwright, expect
+from lovable_playwright_defaults import signed_in_context
+S = Path(__file__).parent / "screenshots"; S.mkdir(parents=True, exist_ok=True)
+expect.set_options(timeout=20_000)
+URL = "http://localhost:8080/"
+async def settle(page):
+    await page.wait_for_function("document.getAnimations().every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)")
+async def open_lib(page):
+    await page.goto(URL, wait_until="domcontentloaded")
+    await page.get_by_role("button", name="Beat Library").filter(visible=True).first.click()
+    await expect(page.get_by_role("heading", name="Beat Library", exact=True)).to_be_visible()
+async def run(browser, w, h):
+    context = await signed_in_context(browser, viewport={"width": w, "height": h})
+    await context.grant_permissions(["clipboard-read", "clipboard-write"], origin="http://localhost:8080")
+    page = await context.new_page()
+    page.on("pageerror", lambda e: print("PAGEERROR:", e))
+    page.on("console", lambda m: m.type == "error" and print("CONSOLE ERROR:", m.text))
+    try:
+        await open_lib(page)
+        await page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('br_beat_searches:')).forEach(k => localStorage.removeItem(k))")
+        await open_lib(page)
+        box = page.get_by_role("textbox", name="Search beats or producers")
+        await expect(box).to_have_attribute("placeholder", "Search beats or producers")
+        promo = page.get_by_role("button", name="Promote your beat here")
+        await expect(promo).to_be_visible()
+        await expect(page.get_by_role("heading", name="Browse by genre")).to_be_visible()
+        await expect(page.get_by_role("heading", name="Recommended for you")).to_be_visible()
+        await expect(page.get_by_text("Recommended beats first")).to_have_count(0)
+        await settle(page); await page.screenshot(path=str(S / f"{w}_1_default.png"))
+        print(w, "default ok")
+        # search: open empty, no history
+        await box.click()
+        await expect(page.get_by_role("button", name="Cancel")).to_be_visible()
+        await expect(promo).to_have_count(0)
+        await expect(page.get_by_role("heading", name="Recent searches")).to_have_count(0)
+        # typing alone does not save
+        await box.fill("  STESWEET ")
+        results = page.get_by_role("region", name="Search results")
+        await expect(results.get_by_text("Prod. stesweet").first).to_be_visible()
+        await page.get_by_role("button", name="Clear search").click()
+        await expect(box).to_have_value("")
+        await expect(page.get_by_role("heading", name="Recent searches")).to_have_count(0)
+        await expect(page.get_by_role("button", name="Cancel")).to_be_visible()
+        print(w, "keystrokes not saved, X keeps search open ok")
+        await box.fill("zznotabeat")
+        await expect(page.get_by_text("No beats found", exact=True)).to_be_visible()
+        await box.fill("stesweet"); await box.press("Enter")
+        await box.fill("pieno"); await box.press("Enter")
+        await page.screenshot(path=str(S / f"{w}_2_results.png"))
+        await page.get_by_role("button", name="Cancel").click()
+        await expect(promo).to_be_visible()
+        await expect(box).to_have_value("")
+        print(w, "cancel restores default ok")
+        # leave and return
+        await page.goto(URL, wait_until="domcontentloaded")
+        await open_lib(page)
+        box = page.get_by_role("textbox", name="Search beats or producers")
+        await box.click()
+        recent = page.get_by_role("region", name="Recent searches")
+        await expect(recent.get_by_role("listitem")).to_have_text(["pieno", "stesweet"])
+        await settle(page); await page.screenshot(path=str(S / f"{w}_3_recent.png"))
+        await recent.get_by_role("button", name="stesweet").click()
+        await expect(box).to_have_value("stesweet")
+        await expect(page.get_by_role("region", name="Search results").get_by_text("Prod. stesweet").first).to_be_visible()
+        await expect(page.get_by_role("button", name="Close player")).to_have_count(0)
+        await page.get_by_role("button", name="Clear search").click()
+        await expect(recent.get_by_role("listitem")).to_have_text(["stesweet", "pieno"])
+        print(w, "recent persisted, tap shows results, reorder ok")
+        await page.get_by_role("button", name="Cancel").click()
+        # promo sheet
+        await promo.click()
+        dlg = page.get_by_role("dialog", name="Promote your beat")
+        await expect(dlg.get_by_role("heading", name="Promote your beat")).to_be_visible()
+        await expect(dlg.get_by_text("Put your beat in front of more freestylers on Beatroom. Email us to ask about a featured spot in the Beat Library.")).to_be_visible()
+        await expect(dlg.get_by_role("link", name="Email Beatroom")).to_have_attribute("href", "mailto:beatroomapp@gmail.com?subject=Beat%20promotion%20on%20Beatroom")
+        await dlg.get_by_role("button", name="Copy email address").click()
+        await expect(dlg.get_by_text("Email copied")).to_be_visible()
+        assert await page.evaluate("navigator.clipboard.readText()") == "beatroomapp@gmail.com"
+        await settle(page); await page.screenshot(path=str(S / f"{w}_4_sheet.png"))
+        await dlg.get_by_role("button", name="Close").click()
+        await expect(dlg).to_have_count(0)
+        print(w, "promo sheet ok")
+        # genre tile + scroll restore
+        tile = page.get_by_role("region", name="Browse by genre").get_by_role("button").first
+        name = (await tile.inner_text()).strip()
+        sc = "document.querySelector('.no-scrollbar.h-full.overflow-y-auto')"
+        await page.evaluate(f"{sc}.scrollTop = 120")
+        before = await page.evaluate(f"{sc}.scrollTop")
+        await tile.click()
+        await expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
+        await settle(page); await page.screenshot(path=str(S / f"{w}_5_genre.png"))
+        await page.get_by_role("button", name="Back").filter(visible=True).first.click()
+        await expect(page.get_by_role("heading", name="Browse by genre")).to_be_visible()
+        after = await page.evaluate(f"{sc}.scrollTop")
+        print(w, "genre", name, "scroll", before, after)
+        assert before == after and (before > 0 or w >= 1024)
+    except Exception:
+        print("FAILED at", page.url)
+        print((await page.locator("body").aria_snapshot())[:3500])
+        await page.screenshot(path=str(S / "failure.png"))
+        raise
+    await context.close()
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(headless=True)
+        await run(b, 402, 725); await run(b, 1280, 1800)
+        await b.close()
+asyncio.run(main())

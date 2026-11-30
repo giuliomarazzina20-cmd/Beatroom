@@ -317,3 +317,9 @@
 - [x] useSessionMedia estratto e condiviso tra SessionPlayer e feed (stessa rilettura riga, URL firmato, sonda durata WebM)
 - [x] SessionPlayer rifattorizzato sul motore condiviso, layout invariato
 - [x] Verifiche: 179 test, typecheck, build OK; browser autenticato mobile+desktop (griglia, apertura per ID anche su ultima cella, play, switch attivo, back, nessun errore pagina)
+
+## Beat Library — redesign e ricerche recenti
+- [x] Ricerca a tre stati (chiusa / recenti / risultati), cronologia per account (10 termini), X e Cancel
+- [x] Banner "Promote your beat here" + pannello con email, copia e mailto
+- [x] Griglia "Browse by genre" dal catalogo reale, poi "Recommended for you"
+- [x] Verifica autenticata telefono + schermo grande (ricerca, recenti dopo riapertura, pannello promo + copia, genere e ritorno alla stessa posizione); non provati: app email reale e tastiera su telefono vero

@@ -34,6 +34,7 @@
   --color-surface-2: var(--surface-2);
   --color-purple: var(--purple);
   --color-purple-light: var(--purple-light);
+  --color-burgundy: var(--burgundy);
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
@@ -63,6 +64,7 @@
   --surface-2: oklch(0.215 0 0);
   --purple: #7c3aed;
   --purple-light: #a78bfa;
+  --burgundy: oklch(0.3 0.1 15);
   --call-glass-fill: oklch(0.16 0 0 / 68%);
   --call-glass-edge: oklch(1 0 0 / 24%);
   --call-glass-highlight: oklch(1 0 0 / 32%);
@@ -407,3 +409,8 @@
 .story-attribution-track span { padding-right: 2rem; }
 @keyframes br-story-credit { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .story-creator, .story-attribution-track { animation: none; } }
+
+/* Vinyl record used by the Beat Library promotion card */
+.vinyl {
+  background: repeating-radial-gradient(circle, oklch(0.1 0 0) 0 2px, oklch(0.17 0 0) 2px 3px);
+}
