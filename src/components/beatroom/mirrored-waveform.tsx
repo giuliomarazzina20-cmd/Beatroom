@@ -20,8 +20,6 @@ type Props = {
   onTrim?: (edge: "start" | "end", seconds: number) => void;
   onSeek?: (seconds: number) => void;
   disabled?: boolean;
-  /** Acoustic speaker recording: no isolated voice/beat representation. */
-  combined?: boolean;
 };
 
 /** One column per beat: beat upward (top half), voice downward (bottom half), white playhead. */
@@ -57,13 +55,13 @@ export const MirroredWaveform = memo(function MirroredWaveform(p: Props) {
   const playedBeats = p.position / p.beatSec;
   const bar = (frac: number | null) => frac === null ? 0 : Math.max(2, frac * half);
   return <div className="select-none">
-    <div className="mb-2 flex items-center gap-4 text-xs">{p.combined ? <span className="text-muted-foreground">Recording</span> : <><span className="flex items-center gap-1.5 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-muted-foreground" />Beat</span><span className="flex items-center gap-1.5 text-primary"><span className="h-2 w-2 rounded-full bg-primary" />Your voice</span></>}</div>
+    <div className="mb-2 flex items-center gap-4 text-xs"><span className="flex items-center gap-1.5 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-muted-foreground" />Beat</span><span className="flex items-center gap-1.5 text-primary"><span className="h-2 w-2 rounded-full bg-primary" />Your voice</span></div>
     <div ref={box} aria-label="Waveform" role={p.onSeek ? "slider" : undefined} aria-valuemin={p.onSeek ? 0 : undefined} aria-valuemax={p.onSeek ? Math.round(span) : undefined} aria-valuenow={p.onSeek ? Math.round(p.position) : undefined}
       className="relative overflow-hidden rounded-xl border border-border bg-surface touch-none" style={{ height }}
       onPointerDown={down("seek")} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
       <div className="absolute inset-x-1 top-2 grid items-end" style={{ height: half, gridTemplateColumns: columns }}>
-        {Array.from({ length: total }, (_, i) => <div key={i} className="flex h-full items-end justify-center"><span className={`block rounded-full ${i < playedBeats ? "bg-foreground/70" : "bg-muted-foreground/30"}`} style={{ width: "min(3px, 70%)", height: bar(peakFraction(p.combined ? p.voicePeaks[i] ?? null : p.beatPeaks[i] ?? null)) }} /></div>)}
+        {Array.from({ length: total }, (_, i) => <div key={i} className="flex h-full items-end justify-center"><span className={`block rounded-full ${i < playedBeats ? "bg-foreground/70" : "bg-muted-foreground/30"}`} style={{ width: "min(3px, 70%)", height: bar(peakFraction(p.beatPeaks[i] ?? null)) }} /></div>)}
       </div>
       <div className="absolute inset-x-1 bottom-2" style={{ height: half }}>
         <div className="grid h-full items-start" style={{ gridTemplateColumns: columns, transform: p.voiceShift ? `translateX(${(p.voiceShift / span) * 100}%)` : undefined }}>

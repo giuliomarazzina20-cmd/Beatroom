@@ -44,12 +44,12 @@ export function timingAdjustment(taps: number[], clicks: number[]) {
 }
 export function micConstraints(headphones: boolean, supported: MediaTrackSupportedConstraints) {
   const audio: MediaTrackConstraints = {};
-  // No-headphone takes rely on acoustic speaker pickup. AEC/noise suppression can remove
-  // that beat; direct monitoring is disabled instead. These remain best-effort requests.
-  if (supported.echoCancellation) audio.echoCancellation = false;
+  // Speaker takes ask the device to cancel the beat it plays, so the voice stays separate and
+  // the original digital beat is added once in Review. Headphone takes stay unprocessed.
+  // These remain best-effort requests: the device decides what it really applies.
+  if (supported.echoCancellation) audio.echoCancellation = !headphones;
   if (supported.noiseSuppression) audio.noiseSuppression = false;
   if (supported.autoGainControl) audio.autoGainControl = false;
-  void headphones;
   return audio;
 }
 export function readSoloSettings(uid: string): SoloSettings {
@@ -99,6 +99,8 @@ export class SoloAudioEngine {
   private bufferPath: string | null = null;
   private micJob: Promise<void> | null = null;
   private micHeadphones: boolean | null = null;
+  /** What the open microphone reports about echo cancellation; null = no mic or not reported. */
+  echoCancelled: boolean | null = null;
   /** Headphone-mode vocal polish between mic gain and capture: rumble filter + gentle leveling. */
   private vocalChain: AudioNode[] = [];
   session: SoloTimeline | null = null;
@@ -143,6 +145,8 @@ export class SoloAudioEngine {
       try {
         const stream = await bounded(request, "Microphone permission is still waiting. Allow access, then tap Try again.");
         this.mic = stream; registerMicOwner(stream); this.micHeadphones = headphones;
+        const applied = stream.getAudioTracks()[0]?.getSettings?.().echoCancellation;
+        this.echoCancelled = typeof applied === "boolean" ? applied : null;
         this.micSource = c.createMediaStreamSource(stream); this.micGain = c.createGain();
         this.micAnalyser = this.analyser(c); this.monitorGain = c.createGain(); this.monitorGain.gain.value = 0;
         this.micSource.connect(this.micGain);
@@ -324,7 +328,7 @@ export class SoloAudioEngine {
     return { voiceDuration: this.review.voice.duration, beatDuration: this.review.beat.duration };
   }
   /** One clock for both sources: schedules voice and beat on the same AudioContext start time. Returns timeline origin. */
-  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }, gains: { voice: number; beat: number } = { voice: .9, beat: .7 }, headphones = true) {
+  playReview(takeId: string, plan: { from: number; remaining: number; voiceDelay: number; voiceOffset: number; beatOffset: number }, gains: { voice: number; beat: number } = { voice: .9, beat: .7 }) {
     const c = this.context; const r = this.review;
     if (!c || !r || r.takeId !== takeId || !this.buffer) throw new Error("The take isn't ready yet.");
     this.stopReview(); this.stopPlayback(); this.stopClicks();
@@ -334,10 +338,9 @@ export class SoloAudioEngine {
     const gain = c.createGain(); gain.gain.value = gains.voice; gain.connect(limiter);
     const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
     const sources: AudioBufferSourceNode[] = [];
-    if (headphones) {
-      const beat = c.createBufferSource(); beat.buffer = r.beat; beat.loop = true; beat.connect(beatGain);
-      beat.start(when, plan.beatOffset); beat.stop(end); sources.push(beat);
-    }
+    // Exactly one copy of the original beat; its gain alone decides whether it is heard.
+    const beat = c.createBufferSource(); beat.buffer = r.beat; beat.loop = true; beat.connect(beatGain);
+    beat.start(when, plan.beatOffset); beat.stop(end); sources.push(beat);
     this.reviewNodes = { sources, voice: null, gain, beatGain, limiter, end };
     this.scheduleReviewVoice(when, plan);
     return when - plan.from;
@@ -413,7 +416,7 @@ export class SoloAudioEngine {
   stopClicks() { this.clicks.forEach((o) => { try { o.stop(); } catch { /* already ended */ } }); this.clicks = []; }
   stopPlayback() { try { this.source?.stop(); } catch { /* already stopped */ } this.source?.disconnect(); this.source = null; }
   private clearMic() {
-    this.mic?.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.stop(); }); this.mic = null; this.micHeadphones = null;
+    this.mic?.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.stop(); }); this.mic = null; this.micHeadphones = null; this.echoCancelled = null;
     this.micSource?.disconnect(); this.micGain?.disconnect(); this.micAnalyser?.disconnect(); this.monitorGain?.disconnect();
     this.vocalChain.forEach((n) => n.disconnect()); this.vocalChain = [];
     this.micSource = null; this.micGain = null; this.micAnalyser = null; this.monitorGain = null;

@@ -15,10 +15,9 @@ export function createMixLimiter(c: BaseAudioContext) {
   return l;
 }
 
-export function defaultEdit(length: number, headphones = true): SoloEdit {
-  // Without headphones the mic already captured the beat from the speakers: play the take as-is
-  // (beat layer off) and let the single Volume control drive the whole recording.
-  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: headphones ? DEFAULT_MIX.voice : 1, beat: headphones ? DEFAULT_MIX.beat : 0 };
+export function defaultEdit(length: number): SoloEdit {
+  // Headphone and speaker takes both capture the voice apart from the digital beat: one starting mix.
+  return { trimStart: 0, trimEnd: Math.max(0, length), timingMs: 0, voice: DEFAULT_MIX.voice, beat: DEFAULT_MIX.beat };
 }
 export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
   const trimEnd = Math.max(0, Math.min(length, edit.trimEnd));
@@ -26,12 +25,9 @@ export function clampEdit(edit: SoloEdit, length: number): SoloEdit {
   const clamp = (v: number) => Math.max(0, Math.min(1, v));
   return { trimStart, trimEnd, timingMs: Number.isFinite(edit.timingMs) ? Math.max(-TIMING_LIMIT_MS, Math.min(TIMING_LIMIT_MS, Math.round(edit.timingMs))) : 0, voice: clamp(edit.voice), beat: clamp(edit.beat) };
 }
-/** Speaker takes contain acoustic microphone audio only: never add a second digital beat. */
-export function modeEdit(edit: SoloEdit, headphones: boolean): SoloEdit {
-  return headphones ? { ...edit } : { ...edit, timingMs: 0, beat: 0 };
-}
-export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">, headphones = true) {
-  return { voice: MIX_HEADROOM * edit.voice, beat: headphones ? MIX_HEADROOM * edit.beat : 0 };
+/** One copy of the original digital beat plus the captured voice, in every listening mode. */
+export function reviewGains(edit: Pick<SoloEdit, "voice" | "beat">) {
+  return { voice: MIX_HEADROOM * edit.voice, beat: MIX_HEADROOM * edit.beat };
 }
 /** A temporary empty/invalid field never silently resets the current correction. */
 export function parseTimingInput(value: string): number | null {
@@ -47,13 +43,15 @@ export function effectivePreroll(preroll: number, timingMs: number) {
   return preroll - timingMs / 1000;
 }
 /** Plan for playing (Review) or rendering (export) the edited take from `from` up to trimEnd. */
-export function editPlan(edit: SoloEdit, preroll: number, beatLength: number, from = edit.trimStart, headphones = true) {
-  return reviewSchedule({ from: Math.max(edit.trimStart, from), length: edit.trimEnd, preroll: effectivePreroll(preroll, headphones ? edit.timingMs : 0), beatLength });
+export function editPlan(edit: SoloEdit, preroll: number, beatLength: number, from = edit.trimStart) {
+  return reviewSchedule({ from: Math.max(edit.trimStart, from), length: edit.trimEnd, preroll: effectivePreroll(preroll, edit.timingMs), beatLength });
 }
+/** Bumped whenever the render recipe changes, so earlier cached renders are never reused. */
+export const MIX_VERSION = "mix-v3";
 /** Identifies one exported version: changing take, beat, trim, timing or mix invalidates it. */
 export function exportKey(takeId: string, beatId: string, edit: SoloEdit, headphones = true, preroll = 0) {
-  const e = modeEdit(edit, headphones);
-  return ["mix-v2", takeId, beatId, headphones ? "headphones" : "speakers", preroll, e.trimStart, e.trimEnd, e.timingMs, e.voice, e.beat].join(":");
+  const e = edit;
+  return [MIX_VERSION, takeId, beatId, headphones ? "headphones" : "speakers", preroll, e.trimStart, e.trimEnd, e.timingMs, e.voice, e.beat].join(":");
 }
 export function versionTag(key: string) {
   let h = 2166136261;
@@ -62,18 +60,17 @@ export function versionTag(key: string) {
 }
 
 /** Offline render of exactly what Review plays: same plan, same gains, same looping beat. */
-export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number; headphones?: boolean }): Promise<AudioBuffer> {
+export async function renderSoloMix(input: { voice: AudioBuffer; beat: AudioBuffer; edit: SoloEdit; preroll: number }): Promise<AudioBuffer> {
   const { voice, beat } = input;
-  const headphones = input.headphones !== false;
-  const edit = modeEdit(input.edit, headphones); // snapshot
+  const edit = { ...input.edit }; // snapshot
   const sampleRate = beat.sampleRate;
-  const plan = editPlan(edit, input.preroll, beat.duration, edit.trimStart, headphones);
+  const plan = editPlan(edit, input.preroll, beat.duration, edit.trimStart);
   const frames = Math.round(plan.remaining * sampleRate);
   if (frames <= 0) throw new Error("The selected section is empty.");
   const Ctor = window.OfflineAudioContext ?? (window as typeof window & { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
   if (!Ctor) throw new Error("This browser can't export audio.");
   const c = new Ctor(2, frames, sampleRate);
-  const gains = reviewGains(edit, headphones);
+  const gains = reviewGains(edit);
   const limiter = createMixLimiter(c); limiter.connect(c.destination);
   const beatGain = c.createGain(); beatGain.gain.value = gains.beat; beatGain.connect(limiter);
   const voiceGain = c.createGain(); voiceGain.gain.value = gains.voice; voiceGain.connect(limiter);

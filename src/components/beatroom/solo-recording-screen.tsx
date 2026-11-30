@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Circle, Home, Mic, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, Video, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, Circle, Home, Mic, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, Video, Trash2, Volume2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SoloNameField } from "./solo-name-field";
 import { SoloSaveProgress } from "./solo-save-progress";
 import { uploadErrorMessage } from "./recorder";
-import { clampEdit, defaultEdit, editPlan, exportKey, modeEdit, parseTimingInput, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, type SoloEdit } from "./solo-export";
+import { clampEdit, defaultEdit, editPlan, exportKey, parseTimingInput, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, type SoloEdit } from "./solo-export";
 import { clearSaveCache, phaseLabel, persistSoloFile, prepareSoloFile, runSaveQueue, saveSoloTake, snapshotTake, SAVE_TAKE_ERROR, SAVE_VIDEO_ERROR, type SavePhase, type SaveSnapshot, type SoloFile } from "./solo-save";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
@@ -16,7 +16,6 @@ import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
 import { MirroredWaveform } from "./mirrored-waveform";
 import { snapTrim, voicePeaksFrom } from "./solo-waveform";
-import { SoloInputMeter } from "./solo-input-meter";
 import { useStore } from "./store";
 import { Chip, Modal, Screen, Sheet } from "./ui";
 
@@ -126,35 +125,47 @@ export function SoloRecordingScreen() {
     const next = { ...mix, [key]: value }; setMix(next); engine.setMix(next, settings.headphones);
   };
   const producerUsername = beat?.producer.replace(/^@+/, "").trim();
+  const word = settings.words ? words[position?.wordGroup ?? 0] : undefined;
+  const status = !position ? "Audio not started" : position.countingIn ? `COUNT-IN${position.beat >= 0 ? ` ${position.beat + 1} / 4` : ""}` : lifecycle !== "running" ? "Audio paused" : null;
+  const Output = settings.headphones ? Headphones : Volume2;
+  // Fixed layout: the preview takes the space left by header, beat row, waveform and controls,
+  // so everything fits one portrait screen; scrolling exists only as a fallback on tiny viewports.
   return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
-    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-6 md:px-10">
-      <header className="flex min-h-12 items-center justify-between gap-3">
-        <Button variant="secondary" size="icon" className="h-11 w-11 rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
-        {settings.headphones && <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Headphones className="h-3.5 w-3.5" />Headphones on</span>}
+    <div className="mx-auto flex h-full min-h-[27rem] w-full max-w-xl flex-col px-5">
+      <header className="grid min-h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <Button variant="secondary" size="icon" className="h-11 w-11 justify-self-start rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
+        <h1 className="truncate font-display text-base font-bold">Solo Freestyle</h1>
+        <span aria-label={`Audio output: ${settings.headphones ? "Headphones" : "Phone speaker"}`} className="flex items-center gap-1.5 justify-self-end rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Output className="h-3.5 w-3.5 shrink-0" />{settings.headphones ? "Headphones" : "Speaker"}</span>
       </header>
-      {settings.mode === "video" && <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="mt-4 h-[min(38svh,30rem)] w-full shrink-0 rounded-lg bg-surface object-contain md:h-[min(42svh,30rem)]" />}
-      <div className="mt-5 min-w-0">
-        <h1 className="break-words [overflow-wrap:anywhere] font-display text-2xl font-bold uppercase leading-tight">{beat?.title ?? "Beat unavailable"}</h1>
-        <div className="mt-3 flex min-w-0 items-start gap-3">
-          {beat && validTempo(beat.bpm) && <span className="shrink-0 tabular-nums"><Chip>{beat.bpm} BPM</Chip></span>}
-          {producerUsername && <span className="min-w-0 break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">@{producerUsername}</span>}
+      <div className="mt-2 flex min-h-0 flex-1 items-center justify-center">
+        {/* 9:16 frame sized by the free height; the cap keeps it inside the column width. Overlays are interface only, never captured. */}
+        <div data-solo-frame className="relative aspect-[9/16] h-full overflow-hidden rounded-3xl bg-surface" style={{ maxHeight: "calc((min(100vw, 36rem) - 2.5rem) * 16 / 9)" }}>
+          {settings.mode === "video"
+            ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="absolute inset-0 h-full w-full object-cover" />
+            : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
+          <span role="status" className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-background/60 px-2.5 py-1.5 text-xs font-bold tabular-nums text-foreground backdrop-blur-sm"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{status ?? `REC ${elapsedLabel(position?.elapsed ?? 0)}`}</span>
+          {word && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background/90 via-background/50 to-transparent px-4 pb-4 pt-12 text-center">
+            <p className="text-[11px] text-foreground/70">Word prompt</p>
+            <p key={word} className="mt-1 break-words [overflow-wrap:anywhere] font-display text-2xl font-bold leading-tight motion-safe:animate-fade-up">{word}</p>
+          </div>}
         </div>
       </div>
-      <div className="mt-4 flex justify-center"><span role="status" className="flex min-h-9 items-center gap-2 rounded-full bg-primary/15 px-4 py-2 text-xs font-bold text-primary tabular-nums"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{!position ? "Audio not started" : position.countingIn ? `COUNT-IN${position.beat >= 0 ? ` ${position.beat + 1} / 4` : ""}` : lifecycle !== "running" ? "Audio paused" : `REC ${elapsedLabel(position.elapsed)} / ${durationLabel(position.duration)}`}</span></div>
-      {settings.words && <div className="mt-4 min-h-20 text-center"><p className="text-xs text-muted-foreground">Word prompt</p><p key={words[position?.wordGroup ?? 0]} className="mt-2 break-words [overflow-wrap:anywhere] font-display text-3xl font-bold motion-safe:animate-fade-up">{words[position?.wordGroup ?? 0]}</p></div>}
-      {error && <div role="alert" className="mb-4 text-center text-sm text-primary">{error}</div>}
-      {beat && <div className="mt-4"><MirroredWaveform height={100} combined={!settings.headphones} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
-      <SoloInputMeter engine={engine} />
-      {!settings.headphones && <p className="mt-2 text-center text-xs text-muted-foreground">To hear your voice while recording, plug in headphones and turn on Headphones before starting.</p>}
-      <footer className="sticky bottom-0 -mx-6 mt-6 grid shrink-0 grid-cols-3 items-center gap-3 bg-background px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:-mx-10 md:px-10">
-        <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
-        <div className="flex flex-col items-center gap-2"><Button size="icon" aria-label="Stop take" className="h-20 w-20 rounded-full text-primary-foreground" disabled={preparing} onClick={() => void finish()}><Square className="h-7 w-7" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>
-        <div className="flex flex-col items-center gap-2"><Button variant="secondary" size="icon" aria-label="Headphone Mix" className="h-14 w-14 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
+      <div className="mt-3 flex shrink-0 items-baseline gap-2 text-sm">
+        <h2 className="min-w-0 truncate font-display font-bold uppercase">{beat?.title ?? "Beat unavailable"}</h2>
+        {producerUsername && <span className="min-w-0 truncate text-muted-foreground">@{producerUsername}</span>}
+        {beat && validTempo(beat.bpm) && <span className="ml-auto shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">{beat.bpm} BPM</span>}
+      </div>
+      {error && <div role="alert" className="mt-2 shrink-0 text-center text-sm text-primary">{error}</div>}
+      {beat && <div className="mt-2 shrink-0"><MirroredWaveform height={64} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
+      <footer className="mt-3 grid shrink-0 grid-cols-3 items-center gap-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Retake" className="h-12 w-12 rounded-full" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
+        <div className="flex flex-col items-center gap-1.5"><Button size="icon" aria-label="Stop take" className="h-[4.5rem] w-[4.5rem] rounded-full text-primary-foreground" disabled={preparing} onClick={() => void finish()}><Square className="h-6 w-6" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>
+        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Mix" className="h-12 w-12 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
       </footer>
     </div>
     {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Finishing recording…</p></div>}
     {confirm && !preparing && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopTake(); setRetakeId(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
-    {mixOpen && <Sheet title="Headphone Mix" onClose={() => setMixOpen(false)}><div role="dialog" aria-label="Headphone Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume", max: 1 }, { key: "voice", label: "Hear your voice", max: 1 }, { key: "mic", label: "Mic gain", max: 2 }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider aria-label={row.label} className="h-11" min={0} max={row.max} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}<Button className="h-12 w-full rounded-full" onClick={() => setMixOpen(false)}>Done</Button></div></Sheet>}
+    {mixOpen && <Sheet title="Mix" onClose={() => setMixOpen(false)}><div role="dialog" aria-label="Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume", max: 1 }, { key: "voice", label: "Hear your voice", max: 1 }, { key: "mic", label: "Mic gain", max: 2 }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider aria-label={row.label} className="h-11" min={0} max={row.max} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}{!settings.headphones && <p className="text-xs leading-relaxed text-muted-foreground">Your voice stays out of the speaker while recording to avoid feedback.</p>}<Button className="h-12 w-full rounded-full" onClick={() => setMixOpen(false)}>Done</Button></div></Sheet>}
   </section>;
 }
 
@@ -175,7 +186,7 @@ export function SoloReviewScreen() {
   const [pos, setPos] = useState(0);
   const [confirm, setConfirm] = useState<"retake" | "home" | "discard" | null>(null);
   const hp = take?.headphones !== false;
-  const [edit, setEditState] = useState<SoloEdit>(() => modeEdit(take?.edit ?? defaultEdit(length, hp), hp));
+  const [edit, setEditState] = useState<SoloEdit>(() => ({ ...(take?.edit ?? defaultEdit(length)) }));
   const [timingInput, setTimingInput] = useState(() => String(edit.timingMs));
   const [op, setOp] = useState<"idle" | "saving" | "posting" | "publishing">("idle");
   const [opError, setOpError] = useState<string | null>(null);
@@ -200,7 +211,7 @@ export function SoloReviewScreen() {
   const savedCurrent = !!saved && saved.key === key && take?.saved?.title === take?.name?.trim();
   const nameError = freestyleNameError(take?.name ?? "");
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
-  useEffect(() => { setEditState(modeEdit(take?.edit ?? defaultEdit(length, hp), hp)); setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setFileDur(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setEditState({ ...(take?.edit ?? defaultEdit(length)) }); setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setFileDur(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!take || !take.audio || !ready || !beat) { setLoad("error"); setLoadError(take?.error ?? (beat ? "No take was recorded." : "The beat for this take is unavailable.")); return; }
     let live = true; setLoad("loading"); setLoadError(null);
@@ -236,9 +247,9 @@ export function SoloReviewScreen() {
   const startAt = (from: number) => {
     if (!takeId) return;
     const e = editRef.current;
-    const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from, hp);
+    const plan = editPlan(e, meta.current.preroll, meta.current.beatLength, from);
     if (plan.remaining <= 0) return;
-    origin.current = engine.playReview(takeId, plan, reviewGains(e, hp), hp); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
+    origin.current = engine.playReview(takeId, plan, reviewGains(e)); posRef.current = plan.from; setPos(plan.from); setPlaying(true);
     const v = videoPreview.current; if (v) { v.currentTime = Math.max(0, plan.from + meta.current.preroll); void v.play().catch(() => {}); }
   };
   const toggle = async () => {
@@ -259,14 +270,14 @@ export function SoloReviewScreen() {
   };
   const setEdit = (patch: Partial<SoloEdit>) => {
     if (busy) return;
-    const next = modeEdit(clampEdit({ ...editRef.current, ...patch }, length), hp);
+    const next = clampEdit({ ...editRef.current, ...patch }, length);
     editRef.current = next; setEditState(next); setOpError(null);
     if ("timingMs" in patch) setTimingInput(String(next.timingMs));
     if (take) patchTake(take.id, { edit: next });
-    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next, hp));
-    if ("timingMs" in patch && hp && playing && takeId && origin.current !== null) {
+    if ("voice" in patch || "beat" in patch) engine.setReviewGains(reviewGains(next));
+    if ("timingMs" in patch && playing && takeId && origin.current !== null) {
       const t = Math.max(next.trimStart, Math.min(next.trimEnd, engine.now - origin.current));
-      engine.updateReviewTiming(takeId, editPlan(next, meta.current.preroll, meta.current.beatLength, t, hp));
+      engine.updateReviewTiming(takeId, editPlan(next, meta.current.preroll, meta.current.beatLength, t));
     }
     // Trim changes rebuild playback; timing alone never restarts beat or camera.
     if (("trimStart" in patch || "trimEnd" in patch) && playing) { const t = Math.max(next.trimStart, Math.min(next.trimEnd, posRef.current)); posRef.current = t; setPos(t); if (t < next.trimEnd - .02) { try { startAt(t); } catch { stop(); } } else stop(); }
@@ -275,7 +286,7 @@ export function SoloReviewScreen() {
   /** Freezes the current edits/name into the same snapshot Save all uses, so both share one path. */
   const snapshot = (): SaveSnapshot => {
     if (!take) throw new Error("render:No take.");
-    const edit = modeEdit(clampEdit(editRef.current, length), hp);
+    const edit = clampEdit(editRef.current, length);
     return snapshotTake({ ...take, edit });
   };
   /** Renders + encodes + verifies once per version (take + beat + edits); reused by Save and Post. */
@@ -364,8 +375,8 @@ export function SoloReviewScreen() {
       </div>
       <div className="flex flex-1 flex-col justify-center py-6">
         {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
-          {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" className="mb-4 aspect-video max-h-64 w-full rounded-lg bg-surface object-contain" />}
-          {take && <MirroredWaveform height={150} combined={!hp} duration={take.musicalDuration} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={hp ? edit.timingMs / 1000 : 0}
+          {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" className="mx-auto mb-4 block aspect-[9/16] h-[min(46svh,28rem)] rounded-3xl bg-surface object-cover" />}
+          {take && <MirroredWaveform height={150} duration={take.musicalDuration} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
             trim={{ start: edit.trimStart, end: edit.trimEnd }} disabled={load !== "ready" || busy}
             onTrim={(edge, t) => { const e = editRef.current; const v = snapTrim(edge, t, beatSec, length, edge === "start" ? e.trimEnd : e.trimStart); if (v !== e[edge === "start" ? "trimStart" : "trimEnd"]) setEdit(edge === "start" ? { trimStart: v } : { trimEnd: v }); }}
             onSeek={seek} />}
@@ -374,7 +385,7 @@ export function SoloReviewScreen() {
             <div className="flex justify-center"><Button size="icon" aria-label={playing ? "Pause" : "Play"} disabled={busy || load !== "ready"} onClick={() => void toggle()} className="h-20 w-20 rounded-full bg-foreground text-background hover:bg-foreground/90">{load === "loading" ? <Loader2 className="h-7 w-7 animate-spin" /> : playing ? <Pause className="h-8 w-8" fill="currentColor" /> : <Play className="ml-1 h-8 w-8" fill="currentColor" />}</Button></div>
             <span className="text-right text-sm tabular-nums text-muted-foreground">{elapsedLabel(edit.trimEnd - edit.trimStart)}</span>
           </div>
-          {hp && <div className="mt-6 rounded-2xl border border-border bg-surface p-4">
+          <div className="mt-6 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Voice timing</p>
             <p className="mt-1 text-xs text-muted-foreground">Nudge it if you land ahead of or behind the beat</p>
             <div className="mt-3 flex items-center justify-between gap-3">
@@ -391,16 +402,13 @@ export function SoloReviewScreen() {
               <Button variant="secondary" size="icon" aria-label="Delay voice by 2 ms" className="h-11 w-11 rounded-full" disabled={load !== "ready" || busy || edit.timingMs >= TIMING_LIMIT_MS} onClick={() => setEdit({ timingMs: editRef.current.timingMs + TIMING_STEP_MS })}><Plus className="h-4 w-4" /></Button>
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground"><span>{edit.timingMs === 0 ? "Original position" : edit.timingMs > 0 ? `Voice ${edit.timingMs} ms later` : `Voice ${-edit.timingMs} ms earlier`}</span>{edit.timingMs !== 0 && <Button variant="ghost" className="h-11 px-2 text-xs underline" disabled={busy} onClick={() => setEdit({ timingMs: 0 })}>Reset</Button>}</div>
-          </div>}
-          {hp ? <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
+          </div>
+          <div className="mt-3 space-y-4 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-semibold">Mix</p>
             {(["voice", "beat"] as const).map((k) => <div key={k}><div className="mb-2 flex justify-between text-sm"><span className={k === "voice" ? "text-primary" : "text-muted-foreground"}>{k === "voice" ? "Voice" : "Beat"}</span><span className="tabular-nums text-muted-foreground">{Math.round(edit[k] * 100)}%</span></div>
               <Slider thumbLabel={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
-          </div> : <div className="mt-3 rounded-2xl border border-border bg-surface p-4">
-            <div className="mb-2 flex justify-between text-sm"><span className="font-semibold">Volume</span><span className="tabular-nums text-muted-foreground">{Math.round(edit.voice * 100)}%</span></div>
-            <Slider thumbLabel="Volume" className="h-8" min={0} max={1} step={.01} value={[edit.voice]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ voice: v ?? 0 })} />
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Microphone recording, including sound picked up from your speakers.</p>
-          </div>}
+            {!hp && <p className="text-xs leading-relaxed text-muted-foreground">Recorded through the phone speaker: your microphone may still have picked up a little of the beat.</p>}
+          </div>
           <div className="mt-4">{busy && phase ? <SoloSaveProgress phase={phase} progress={phaseProgress} /> : <p role="status" className="text-center text-xs leading-relaxed text-muted-foreground">{status}</p>}</div>
           {savedCurrent && saved?.visibility === "public" && <Button variant="outline" className="mt-4 h-12 w-full rounded-full" onClick={() => { stop(); const post = s.mySessions.find((x) => x.id === take?.id); if (post) s.push({ k: "session", s: post }); }}><Play className="h-4 w-4" />View post</Button>}
           {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}

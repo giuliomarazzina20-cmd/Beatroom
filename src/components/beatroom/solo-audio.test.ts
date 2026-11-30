@@ -104,11 +104,11 @@ describe("Solo Ready rules", () => {
     expect(timingAdjustment(clicks.map((v) => v + .08), clicks)).toBe(80);
     expect(() => timingAdjustment([1.08, 2.08], clicks)).toThrow();
   });
-  it("requests unprocessed acoustic capture so speaker beat is not cancelled", () => {
+  it("asks for echo cancellation only when the beat plays through the speaker", () => {
     const supported = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     expect(micConstraints(true, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
-    expect(micConstraints(false, supported)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
-    expect(micConstraints(true, {})).toEqual({});
+    expect(micConstraints(false, supported)).toEqual({ echoCancellation: true, noiseSuppression: false, autoGainControl: false });
+    expect(micConstraints(false, {})).toEqual({});
   });
   it("changes listening gains without changing the recorded beat level and prevents speaker monitoring", () => {
     const engine = new SoloAudioEngine();
@@ -278,12 +278,12 @@ describe("Review live voice replacement", () => {
     expect(sources.at(-1)?.start.mock.calls[0]?.slice(0, 2)).toEqual([12.06, 5.3]);
     expect(sources.at(-1)?.start.mock.calls[0]?.[2]).toBeCloseTo(5);
   });
-  it("speaker playback never creates a digital beat source even with stale gains", async () => {
+  it("plays exactly one copy of the original beat next to the voice", async () => {
     const { engine, sources } = setup();
     await engine.prepareReview("t", new Blob(["test"]), {} as import("./data").Beat);
-    engine.playReview("t", { from: 0, remaining: 10, voiceDelay: 0, voiceOffset: .3, beatOffset: 0 }, { voice: .9, beat: 0 }, false);
-    expect(sources).toHaveLength(1);
-    expect(sources[0]?.start.mock.calls[0]?.slice(0, 2)).toEqual([10.06, .3]);
-    expect(sources[0]?.start.mock.calls[0]?.[2]).toBeCloseTo(10);
+    engine.playReview("t", { from: 0, remaining: 10, voiceDelay: 0, voiceOffset: .3, beatOffset: 0 }, { voice: .9, beat: 0 });
+    expect(sources).toHaveLength(2);
+    expect(sources[0]?.start.mock.calls[0]?.slice(0, 2)).toEqual([10.06, 0]);
+    expect(sources[1]?.start.mock.calls[0]?.slice(0, 2)).toEqual([10.06, .3]);
   });
 });

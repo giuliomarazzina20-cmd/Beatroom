@@ -23,10 +23,10 @@ describe("snapshotTake", () => {
     expect(snap.edit.timingMs).toBe(20);
     expect(snap.edit.voice).toBe(.5);
   });
-  it("speaker takes keep no digital beat and no residual voice timing", () => {
+  it("speaker takes keep their own beat level and voice timing, like headphone takes", () => {
     const snap = snapshotTake(take("b", { headphones: false, edit: { trimStart: 0, trimEnd: 8, timingMs: 150, voice: 1, beat: .7 } }));
-    expect(snap.edit.beat).toBe(0);
-    expect(snap.edit.timingMs).toBe(0);
+    expect(snap.edit.beat).toBe(.7);
+    expect(snap.edit.timingMs).toBe(150);
     expect(snap.headphones).toBe(false);
   });
   it("a name-only change keeps the same export key, so the render is reused", () => {

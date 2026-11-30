@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { videoTrim } from "./solo-video";
+import { portraitCrop, videoTrim } from "./solo-video";
 it("trims camera preroll once and keeps video independent of manual voice timing", () => {
   expect(videoTrim({ trimStart: 3, trimEnd: 183.25, timingMs: 200, voice: .85, beat: .7 }, 2.5)).toEqual({ start: 5.5, end: 185.75 });
 });
@@ -12,4 +12,9 @@ it("voice timing never shifts camera footage or changes trim duration", () => {
       expect(zero.end - zero.start).toBeCloseTo(7);
     }
   }
+});
+it("crops saved video to the centered 9:16 frame shown while recording", () => {
+  expect(portraitCrop(1280, 720)).toEqual({ left: 438, top: 1, width: 404, height: 718 });
+  expect(portraitCrop(720, 1280)).toEqual({ left: 0, top: 0, width: 720, height: 1280 });
+  expect(portraitCrop(480, 640)).toEqual({ left: 60, top: 0, width: 360, height: 640 });
 });

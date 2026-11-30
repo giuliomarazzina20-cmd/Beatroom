@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampEdit, DEFAULT_MIX, defaultEdit, editPlan, effectivePreroll, exportKey, modeEdit, parseTimingInput, reviewGains, versionTag } from "./solo-export";
+import { clampEdit, DEFAULT_MIX, defaultEdit, editPlan, effectivePreroll, exportKey, parseTimingInput, reviewGains, versionTag } from "./solo-export";
 import { TIMING_STEP_MS } from "./solo-export";
 import { extFor } from "./recorder";
 
@@ -55,16 +55,17 @@ describe("Solo export version", () => {
 });
 
 describe("Headphones vs speaker takes", () => {
-  it("keeps the separate voice/beat mix for headphone takes", () => {
-    const e = defaultEdit(16, true);
+  it("starts every take, with headphones or through the speaker, on the same separate voice/beat mix", () => {
+    const e = defaultEdit(16);
     expect(e.voice).toBe(DEFAULT_MIX.voice);
     expect(e.beat).toBe(DEFAULT_MIX.beat);
+    expect(reviewGains(e).beat).toBeGreaterThan(0);
   });
-  it("plays a no-headphones take as one track: beat layer off, single volume at full", () => {
-    const e = defaultEdit(16, false);
-    expect(e.voice).toBe(1);
-    expect(e.beat).toBe(0);
-    expect(reviewGains(e).beat).toBe(0);
+  it("mutes the original digital beat at zero beat volume without touching the voice", () => {
+    expect(reviewGains({ voice: .6, beat: 0 })).toEqual({ voice: .54, beat: 0 });
+  });
+  it("keeps Beat and Voice independent", () => {
+    expect(reviewGains({ voice: 0, beat: .5 })).toEqual({ voice: 0, beat: .45 });
   });
 });
 
@@ -90,14 +91,6 @@ describe("voice timing precision", () => {
     for (const text of ["", " ", "-", "2.5", "201", "-201", "abc"]) expect(parseTimingInput(text)).toBeNull();
     expect(parseTimingInput("200")).toBe(200); expect(parseTimingInput("-200")).toBe(-200);
     expect(clampEdit(edit({ timingMs: -202 }), 16).timingMs).toBe(-200);
-  });
-  it("speaker takes ignore residual timing and digital beat but keep volume/trim", () => {
-    const stale = edit({ timingMs: 200, beat: 1, voice: .4, trimStart: 2, trimEnd: 10 });
-    expect(modeEdit(stale, false)).toEqual({ ...stale, timingMs: 0, beat: 0 });
-    expect(editPlan(stale, .3, 30, 2, false).voiceOffset).toBeCloseTo(2.3);
-    expect(reviewGains(stale, false).voice).toBeCloseTo(.36);
-    expect(reviewGains(stale, false).beat).toBe(0);
-    expect(stale.timingMs).toBe(200);
   });
   it("mode and technical alignment invalidate export cache", () => {
     const a = exportKey("t", "b", edit(), true, .3);

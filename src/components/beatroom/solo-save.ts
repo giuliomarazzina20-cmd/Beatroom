@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { REC_BUCKET, uploadRecording } from "./recorder";
 import { renderSoloVideo } from "./solo-video";
 import { encodeMp3 } from "./recording-export";
-import { bufferRms, clampEdit, defaultEdit, exportKey, modeEdit, renderSoloMix, reviewGains, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
+import { bufferRms, clampEdit, defaultEdit, exportKey, MIX_VERSION, renderSoloMix, reviewGains, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
 import { RenderJobs } from "./solo-render-jobs";
 import { reviewPreroll, type SoloTake } from "./solo-take";
 import { BEATS } from "./data";
@@ -32,7 +32,7 @@ function blobVersion(blob: Blob | null | undefined) {
 }
 export function snapshotTake(take: SoloTake): SaveSnapshot {
   const headphones = take.headphones !== false;
-  const edit = modeEdit(clampEdit(take.edit ? { ...take.edit } : defaultEdit(take.musicalDuration, headphones), take.musicalDuration), headphones);
+  const edit = clampEdit(take.edit ? { ...take.edit } : defaultEdit(take.musicalDuration), take.musicalDuration);
   const preroll = reviewPreroll(take).value;
   const key = [exportKey(take.id, take.beat.id, edit, headphones, preroll), take.beat.audioPath, blobVersion(take.audio?.blob), blobVersion(take.video?.blob), "mp3-192-video-avc-aac-or-vp8-opus-v1"].join(":");
   return Object.freeze({ takeId: take.id, name: (take.name ?? "").trim(), edit: Object.freeze(edit), key, headphones, preroll, video: !!take.video, audioBlob: take.audio?.blob ?? null, videoBlob: take.video?.blob ?? null, beat: Object.freeze({ ...take.beat }) });
@@ -41,7 +41,7 @@ export function snapshotTake(take: SoloTake): SaveSnapshot {
 /** One cached render + one authorized upload per take version; a name-only change reuses both. */
 const renders = new RenderJobs<SoloFile>();
 const uploadCache = new Map<string, string>();
-const takePrefix = (takeId: string) => `mix-v2:${takeId}:`;
+const takePrefix = (takeId: string) => `${MIX_VERSION}:${takeId}:`;
 /** Drops cached renders/uploads for one take (or the whole session) so memory stays flat. */
 export function clearSaveCache(takeId?: string) {
   renders.clear(takeId ? takePrefix(takeId) : undefined);
@@ -63,9 +63,9 @@ export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: S
   if (!src) { await engine.prepareReview(snap.takeId, snap.audioBlob, { ...beat, audioPath: snap.beat.audioPath }); src = engine.reviewSources(snap.takeId); }
   if (!src) throw new Error("render:The take isn't loaded yet.");
   timings['decodeMs'] = performance.now() - at; at = performance.now();
-  const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snap.edit, preroll: snap.preroll, headphones: snap.headphones });
+  const mixed = await renderSoloMix({ voice: src.voice, beat: src.beat, edit: snap.edit, preroll: snap.preroll });
   timings['renderMs'] = performance.now() - at; at = performance.now();
-  const g = reviewGains(snap.edit, snap.headphones);
+  const g = reviewGains(snap.edit);
   let blob: Blob, mime: string, duration = mixed.duration;
   if (snap.video) {
     // A video take is saved only as a real video file; never silently downgraded to audio.

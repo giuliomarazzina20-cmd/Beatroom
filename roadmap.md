@@ -329,3 +329,13 @@
 - [x] Ricerca per titolo, producer e hashtag con ordine: titolo esatto, hashtag esatto, approssimati; errori di battitura tollerati
 - [x] Campo "Hashtags" (chip rimovibili) in pubblicazione e modifica beat; chip viola nei risultati
 - [x] Verifica autenticata telefono + schermo grande: hashtag aggiunti da "Edit beat" a due beat reali e poi tolti; non eseguita la pubblicazione di nuovi beat
+
+## Solo Freestyle — schermata di registrazione e altoparlante
+- [x] Schermata unica senza scorrimento: intestazione, anteprima 9:16 ritagliata al centro, REC + timer e parola sopra l'anteprima, riga beat, forma d'onda, Retake/Stop/Mix
+- [x] Review e video salvato con lo stesso ritaglio verticale 9:16, senza specchio
+- [x] Altoparlante: voce registrata a parte con riduzione dell'eco, una sola copia del beat originale in Review ed export, Beat e Voice indipendenti, Voice timing in entrambe le modalità
+- [x] Ready: "How are you listening?" Headphones / Phone speaker, avviso "Headphones give you a cleaner recording"
+- [x] Verifiche: test automatici, prova con fotocamera finta su 375x667 e 1280x1800 (layout, Mix, Retake, Review, export 9:16)
+- [ ] Prova su iPhone/Android reali: allineamento voce/beat/video, eco residua dall'altoparlante, ascolto dell'export (serve il dispositivo dell'utente)
+- [ ] Mockup della schermata: immagine non ricevuta, confronto visivo da fare quando arriva
+
