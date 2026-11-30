@@ -323,3 +323,9 @@
 - [x] Banner "Promote your beat here" + pannello con email, copia e mailto
 - [x] Griglia "Browse by genre" dal catalogo reale, poi "Recommended for you"
 - [x] Verifica autenticata telefono + schermo grande (ricerca, recenti dopo riapertura, pannello promo + copia, genere e ritorno alla stessa posizione); non provati: app email reale e tastiera su telefono vero
+
+## Beat Library — beat recenti, ricerca tollerante, hashtag
+- [x] "Recent searches" = beat selezionati (max 25 per account, per ID, in cima se riaperti o riprodotti)
+- [x] Ricerca per titolo, producer e hashtag con ordine: titolo esatto, hashtag esatto, approssimati; errori di battitura tollerati
+- [x] Campo "Hashtags" (chip rimovibili) in pubblicazione e modifica beat; chip viola nei risultati
+- [x] Verifica autenticata telefono + schermo grande: hashtag aggiunti da "Edit beat" a due beat reali e poi tolti; non eseguita la pubblicazione di nuovi beat

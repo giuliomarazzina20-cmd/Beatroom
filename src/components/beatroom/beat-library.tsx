@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Copy, History, Mail, Search, X } from "lucide-react";
-import { searchMatches } from "./search-match";
-import { addRecentSearch, catalogGenres, loadRecentSearches, storeRecentSearches } from "./recent-searches";
-import { BEATS, GENRES, genresOf } from "./data";
+import { Check, ChevronRight, Copy, Mail, Search, X } from "lucide-react";
+import { searchBeats } from "./beat-search";
+import { addRecentBeat, catalogGenres, loadRecentBeats, storeRecentBeats } from "./recent-searches";
+import { BEATS, GENRES, genresOf, type Beat } from "./data";
 import { exploreSections } from "./call-ui";
 import { useStore } from "./store";
-import { BeatRow, Cover, Logo, SectionTitle, Sheet, beatIdx } from "./ui";
+import { BeatRow, Cover, Logo, PlayBtn, SectionTitle, Sheet, beatIdx } from "./ui";
 
 const PROMO_EMAIL = "beatroomapp@gmail.com";
 const PROMO_MAILTO = "mailto:beatroomapp@gmail.com?subject=Beat%20promotion%20on%20Beatroom";
@@ -42,7 +42,26 @@ function PromoteSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Beat Library tab: search with recent terms, promotion card, genre grid, then recommendations. */
+/** Search row: cover, title, producer and the matching hashtag open the beat; the play control uses the shared player. */
+function SearchBeatRow({ b, tag, onPick }: { b: Beat; tag?: string | undefined; onPick: (b: Beat) => void }) {
+  const s = useStore();
+  const on = s.current?.id === b.id && s.playing;
+  return (
+    <li className="flex min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface pr-3 transition-colors hover:bg-surface-2">
+      <button onClick={() => { onPick(b); s.push({ k: "beat", id: b.id }); }} className="press flex min-w-0 flex-1 items-center gap-3.5 rounded-2xl p-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring">
+        <Cover index={beatIdx(b)} title={b.title} size={64} src={b.cover ?? null} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-display text-base font-bold leading-tight">{b.title}</span>
+          <span className="mt-1 block truncate text-sm font-semibold text-muted-foreground">Prod. {b.producer.replace("@", "")}</span>
+          {tag && <span className="mt-1.5 inline-block max-w-full truncate rounded-full border border-purple-light/60 bg-purple/45 px-2.5 py-0.5 align-top text-xs font-semibold text-foreground">#{tag}</span>}
+        </span>
+      </button>
+      <PlayBtn on={on} onClick={() => { onPick(b); s.play(b); }} size={44} />
+    </li>
+  );
+}
+
+/** Beat Library tab: search with recently selected beats, promotion card, genre grid, then recommendations. */
 export function BeatLibrary() {
   const s = useStore();
   const input = useRef<HTMLInputElement>(null);
@@ -50,13 +69,14 @@ export function BeatLibrary() {
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   const [promo, setPromo] = useState(false);
-  useEffect(() => { setRecent(loadRecentSearches(s.uid)); }, [s.uid]);
+  useEffect(() => { setRecent(loadRecentBeats(s.uid)); }, [s.uid]);
 
   const term = query.trim();
-  const results = term ? BEATS.filter((b) => searchMatches(query, b.title, b.producer)) : [];
-  const remember = (value: string) => {
-    if (!value.trim()) return;
-    setRecent((list) => { const next = addRecentSearch(list, value); storeRecentSearches(s.uid, next); return next; });
+  const results = searchBeats(BEATS, query);
+  const recentBeats = recent.map((id) => BEATS.find((b) => b.id === id)).filter((b): b is Beat => !!b);
+  const remember = (b: Beat) => {
+    const next = addRecentBeat(loadRecentBeats(s.uid), b.id);
+    storeRecentBeats(s.uid, next); setRecent(next);
   };
   const cancel = () => { input.current?.blur(); setQuery(""); setOpen(false); };
 
@@ -79,7 +99,7 @@ export function BeatLibrary() {
       <header className="px-5 pb-5 pt-4 md:px-8">
         <h1 className="font-display text-3xl font-bold tracking-tight">Beat Library</h1>
         <div className="mt-4 flex items-center gap-3">
-          <form role="search" onSubmit={(e) => { e.preventDefault(); remember(query); input.current?.blur(); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-surface px-4 focus-within:outline-2 focus-within:outline-ring">
+          <form role="search" onSubmit={(e) => { e.preventDefault(); input.current?.blur(); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-surface px-4 focus-within:outline-2 focus-within:outline-ring">
             <Search className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <input ref={input} type="text" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} aria-label="Search beats or producers" value={query} onFocus={() => setOpen(true)} onChange={(e) => setQuery(e.target.value)} placeholder="Search beats or producers" className="min-w-0 flex-1 bg-transparent py-3 text-base outline-hidden placeholder:text-muted-foreground lg:py-4" />
             {query && <button type="button" onClick={() => { setQuery(""); input.current?.focus(); }} aria-label="Clear search" className="press -mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"><X className="h-5 w-5" /></button>}
@@ -89,24 +109,18 @@ export function BeatLibrary() {
       </header>
       <div className="lg:px-8">
         {open && !term ? (
-          recent.length > 0 && (
+          recentBeats.length > 0 && (
             <section aria-label="Recent searches">
               <SectionTitle>Recent searches</SectionTitle>
-              <ul className="px-3 md:px-6 lg:px-0">
-                {recent.map((t) => (
-                  <li key={t.toLowerCase()}>
-                    <button onClick={() => { setQuery(t); remember(t); }} className="press flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-                      <History className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate text-base font-semibold">{t}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <ul className="mb-8 grid grid-cols-1 gap-2.5 px-4 md:grid-cols-2 md:px-8 lg:px-0">{recentBeats.map((b) => <SearchBeatRow key={b.id} b={b} onPick={remember} />)}</ul>
             </section>
           )
         ) : open ? (
           <section aria-label="Search results">
-            {results.length ? <div onClickCapture={() => remember(query)} className="mb-8 grid gap-2 px-4 md:grid-cols-2 md:px-8 lg:px-0">{results.map((b) => <BeatRow key={b.id} b={b} pill />)}</div> : <p role="status" className="px-5 py-10 text-center text-base text-muted-foreground">No beats found</p>}
+            {results.length ? <>
+              <SectionTitle>Search results</SectionTitle>
+              <ul className="mb-8 grid grid-cols-1 gap-2.5 px-4 md:grid-cols-2 md:px-8 lg:px-0">{results.map(({ beat, tag }) => <SearchBeatRow key={beat.id} b={beat} tag={tag} onPick={remember} />)}</ul>
+            </> : <p role="status" className="px-5 py-10 text-center text-base text-muted-foreground">No beats found</p>}
           </section>
         ) : (
           <>

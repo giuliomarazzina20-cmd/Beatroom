@@ -253,6 +253,13 @@
       "when": 1795808590317,
       "tag": "0035_story_video_17s",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796062130169,
+      "tag": "0036_beat_hashtags",
+      "breakpoints": true
     }
   ]
 }

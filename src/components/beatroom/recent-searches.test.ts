@@ -1,26 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { addRecentSearch, catalogGenres, RECENT_SEARCH_LIMIT } from "./recent-searches";
+import { addRecentBeat, catalogGenres, RECENT_BEAT_LIMIT } from "./recent-searches";
 
-describe("recent beat searches", () => {
-  it("puts the newest search first", () => {
-    expect(addRecentSearch(["opinel"], "stesweet")).toEqual(["stesweet", "opinel"]);
+describe("recently selected beats", () => {
+  it("puts the newest beat first", () => {
+    expect(addRecentBeat(["db:a"], "db:b")).toEqual(["db:b", "db:a"]);
   });
 
-  it("moves a reused search to the top, ignoring capitalization and surrounding spaces", () => {
-    expect(addRecentSearch(["opinel", "stesweet", "trap"], "  STESWEET ")).toEqual(["STESWEET", "opinel", "trap"]);
+  it("moves a beat selected again to the top without duplicating it", () => {
+    expect(addRecentBeat(["db:a", "db:b", "db:c"], "db:b")).toEqual(["db:b", "db:a", "db:c"]);
   });
 
-  it("ignores empty searches", () => {
-    expect(addRecentSearch(["opinel"], "   ")).toEqual(["opinel"]);
-  });
-
-  it("keeps the 10 most recent unique terms", () => {
+  it("keeps the 25 most recent unique beats", () => {
     let list: string[] = [];
-    for (let i = 1; i <= 12; i++) list = addRecentSearch(list, `term ${i}`);
-    expect(RECENT_SEARCH_LIMIT).toBe(10);
-    expect(list).toHaveLength(10);
-    expect(list[0]).toBe("term 12");
-    expect(list[9]).toBe("term 3");
+    for (let i = 1; i <= 26; i++) list = addRecentBeat(list, `db:${i}`);
+    expect(RECENT_BEAT_LIMIT).toBe(25);
+    expect(list).toHaveLength(25);
+    expect(list[0]).toBe("db:26");
+    expect(list[24]).toBe("db:2");
   });
 });
 

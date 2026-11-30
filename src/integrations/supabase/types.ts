@@ -187,6 +187,7 @@ export type Database = {
           file_name: string
           file_size: number | null
           genre: string
+          hashtags: string[]
           id: string
           mood: string
           plays: number
@@ -208,6 +209,7 @@ export type Database = {
           file_name?: string
           file_size?: number | null
           genre: string
+          hashtags?: string[]
           id?: string
           mood?: string
           plays?: number
@@ -229,6 +231,7 @@ export type Database = {
           file_name?: string
           file_size?: number | null
           genre?: string
+          hashtags?: string[]
           id?: string
           mood?: string
           plays?: number

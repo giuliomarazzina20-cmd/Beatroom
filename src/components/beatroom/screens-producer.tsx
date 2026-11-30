@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Trash2, Pencil } from "lucide-react";
+import { Trash2, Pencil, X } from "lucide-react";
+import { addTags, TAG_LIMIT, TAG_MAX_LENGTH } from "./beat-search";
 import { AUDIO_ACCEPT, validateAudio, detectDuration, fmtBytes } from "./audio";
 import { supabase } from "@/integrations/supabase/client";
 import { ago } from "./notifications";
@@ -254,10 +255,10 @@ export function PublishScreen() {
   );
 }
 
-type BeatForm = { title: string; cover: string | null; bpm: string; genre: string; mood: string; desc: string };
-const emptyForm = (): BeatForm => ({ title: "", cover: null, bpm: "90", genre: "Boom Bap", mood: "", desc: "" });
+type BeatForm = { title: string; cover: string | null; bpm: string; genre: string; mood: string; desc: string; tags: string[] };
+const emptyForm = (): BeatForm => ({ title: "", cover: null, bpm: "90", genre: "Boom Bap", mood: "", desc: "", tags: [] });
 const formErrors = (f: BeatForm) => ({ title: !f.title.trim() ? "Add a title" : null, bpm: !(Number(f.bpm) >= 40 && Number(f.bpm) <= 220) ? "BPM between 40 and 220" : null });
-const formOut = (f: BeatForm) => ({ title: f.title.trim(), cover: f.cover, bpm: Math.round(Number(f.bpm)), genre: f.genre, mood: f.mood, description: f.desc.trim() });
+const formOut = (f: BeatForm) => ({ title: f.title.trim(), cover: f.cover, bpm: Math.round(Number(f.bpm)), genre: f.genre, mood: f.mood, description: f.desc.trim(), hashtags: f.tags });
 const inputCls = "mt-1 w-full rounded-2xl border border-transparent bg-surface px-4 py-3 text-sm outline-none focus:border-purple";
 const labelCls = "text-xs font-semibold uppercase tracking-widest text-muted-foreground";
 
@@ -272,6 +273,28 @@ function CoverPicker({ cover, onChange }: { cover: string | null; onChange: (c: 
   </>;
 }
 
+function HashtagField({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+  const [text, setText] = useState("");
+  const commit = (value: string) => { const next = addTags(tags, value); if (next.length !== tags.length) onChange(next); setText(""); };
+  return (
+    <div>
+      <label htmlFor="beat-hashtags" className={labelCls}>Hashtags <span className="normal-case tracking-normal">(optional)</span></label>
+      {tags.length > 0 && <ul aria-label="Added hashtags" className="mt-2 flex flex-wrap gap-2">{tags.map((t) => (
+        <li key={t} className="flex items-center gap-1 rounded-full border border-purple-light/50 bg-purple/30 py-1 pl-3 pr-1 text-sm font-semibold">
+          <span className="max-w-[60vw] truncate">#{t}</span>
+          <button type="button" onClick={() => onChange(tags.filter((x) => x !== t))} aria-label={`Remove #${t}`} className="press grid h-7 w-7 place-items-center rounded-full hover:bg-background/40 focus-visible:outline-2 focus-visible:outline-ring"><X className="h-4 w-4" /></button>
+        </li>
+      ))}</ul>}
+      <input id="beat-hashtags" value={text} disabled={tags.length >= TAG_LIMIT} maxLength={TAG_MAX_LENGTH + 10} enterKeyHint="done" autoComplete="off" autoCapitalize="none" spellCheck={false}
+        onChange={(x) => { const v = x.target.value; if (/[,\n]/.test(v)) commit(v); else setText(v); }}
+        onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); commit(text); } else if (x.key === "Backspace" && !text && tags.length) onChange(tags.slice(0, -1)); }}
+        onBlur={() => { if (text.trim()) commit(text); }}
+        placeholder={tags.length >= TAG_LIMIT ? `Up to ${TAG_LIMIT} hashtags` : "Shiva type beat"} className={`${inputCls} mt-2 disabled:opacity-60`} />
+      <p className="mt-1 text-xs text-muted-foreground">Press Enter or a comma to add each one. People can find your beat by its hashtags.</p>
+    </div>
+  );
+}
+
 function BeatFields({ f, setF, tried }: { f: BeatForm; setF: (f: BeatForm) => void; tried: boolean }) {
   const e = formErrors(f);
   return <>
@@ -279,6 +302,7 @@ function BeatFields({ f, setF, tried }: { f: BeatForm; setF: (f: BeatForm) => vo
     <label className="block max-w-[180px]"><span className={labelCls}>BPM</span><input value={f.bpm} inputMode="numeric" onChange={(x) => setF({ ...f, bpm: x.target.value.replace(/\D/g, "") })} className={inputCls} />{tried && e.bpm && <span className="mt-1 block text-xs text-primary">{e.bpm}</span>}</label>
     <div><span className={labelCls}>Genres <span className="normal-case tracking-normal text-muted-foreground">(up to 3)</span></span><div className="no-scrollbar mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto overscroll-contain">{PUB_GENRES.map((g) => { const cur = genresOf(f.genre); const on = cur.includes(g); return <button key={g} onClick={() => setF({ ...f, genre: (on ? cur.filter((x) => x !== g) : cur.length >= 3 ? cur : [...cur, g]).join(", ") })} className={`press rounded-full border px-3 py-1.5 text-sm ${on ? "border-primary bg-primary/15" : "border-border text-muted-foreground"}`}>{g}</button>; })}</div></div>
     <div><span className={labelCls}>Mood <span className="normal-case tracking-normal">(optional)</span></span><div className="mt-2 flex flex-wrap gap-2">{MOODS.map((g) => <button key={g} onClick={() => setF({ ...f, mood: f.mood === g ? "" : g })} className={`press rounded-full border px-3 py-1.5 text-sm ${f.mood === g ? "border-purple bg-purple/20 text-purple-light" : "border-border text-muted-foreground"}`}>{g}</button>)}</div></div>
+    <HashtagField tags={f.tags} onChange={(tags) => setF({ ...f, tags })} />
     <label className="block"><span className={labelCls}>Description <span className="normal-case tracking-normal">(optional)</span></span><textarea value={f.desc} maxLength={280} onChange={(x) => setF({ ...f, desc: x.target.value })} rows={3} className={`${inputCls} resize-none`} /></label>
   </>;
 }
@@ -309,7 +333,7 @@ function ManageBeat({ b }: { b: Beat }) {
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState<BeatForm>({ title: b.title, cover: b.cover ?? null, bpm: String(b.bpm), genre: b.genre, mood: b.mood, desc: b.description ?? "" });
+  const [f, setF] = useState<BeatForm>({ title: b.title, cover: b.cover ?? null, bpm: String(b.bpm), genre: b.genre, mood: b.mood, desc: b.description ?? "", tags: b.hashtags ?? [] });
   return <>
     <div className="mt-3 flex gap-2">
       <button onClick={() => setEdit(true)} className="press flex items-center gap-1.5 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold"><Pencil className="h-4 w-4" />Edit beat</button>
@@ -346,6 +370,7 @@ export function BeatDetail({ id }: { id: string }) {
           <h1 className="line-clamp-2 break-words font-display text-3xl font-bold">{b.title}</h1>
           <ProducerLink b={b} />
           <div className="mt-3 flex flex-wrap gap-1.5"><Chip purple>{b.bpm} BPM</Chip><Chip>{b.genre}</Chip>{b.mood && <Chip>{b.mood}</Chip>}<Chip>{b.duration}</Chip></div>
+          {!!b.hashtags?.length && <div className="mt-2 flex flex-wrap gap-1.5">{b.hashtags.map((t) => <Chip key={t} purple>#{t}</Chip>)}</div>}
           {b.description && <p className="mt-3 text-sm">{b.description}</p>}
           <div className="mt-4 grid grid-cols-4 rounded-2xl border border-border bg-surface py-3 text-center">
             <div><p className="font-display text-lg font-bold">{r.count ? r.avg.toFixed(1) : "—"}</p><p className="text-[11px] text-muted-foreground">★ · {r.count} ratings</p></div>

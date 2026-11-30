@@ -82,8 +82,8 @@ export type Store = {
   beatDist: (b: Beat) => { v: number; n: number; total: number }[];
   mode: Mode; setMode: (m: Mode) => void;
   myBeats: Beat[];
-  publishBeat: (d: { title: string; cover: string | null; bpm: number; genre: string; mood: string; description: string; durationSecs: number; file: File; mime: string; ext: string }, onStage: (stage: "preparing" | "uploading" | "processing", pct?: number) => void) => Promise<string | null>;
-  updateBeat: (id: string, d: { title: string; cover: string | null; bpm: number; genre: string; mood: string; description: string }) => Promise<boolean>;
+  publishBeat: (d: { title: string; cover: string | null; bpm: number; genre: string; mood: string; description: string; hashtags: string[]; durationSecs: number; file: File; mime: string; ext: string }, onStage: (stage: "preparing" | "uploading" | "processing", pct?: number) => void) => Promise<string | null>;
+  updateBeat: (id: string, d: { title: string; cover: string | null; bpm: number; genre: string; mood: string; description: string; hashtags: string[] }) => Promise<boolean>;
   deleteBeat: (b: Beat) => Promise<boolean>;
   /** Real audio player state */
   audio: { time: number; dur: number; err: boolean; loading: boolean; vol: number; seek: (t: number) => void; setVol: (v: number) => void };

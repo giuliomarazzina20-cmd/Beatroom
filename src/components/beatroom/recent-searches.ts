@@ -1,24 +1,23 @@
-/** Recent beat searches: newest first, unique ignoring case and surrounding spaces, capped. */
-export const RECENT_SEARCH_LIMIT = 10;
+/** Recently selected beats: beat IDs, newest first, unique, capped. */
+export const RECENT_BEAT_LIMIT = 25;
 
-export function addRecentSearch(list: readonly string[], term: string): string[] {
-  const clean = term.trim();
-  if (!clean) return [...list];
-  const key = clean.toLowerCase();
-  return [clean, ...list.filter((t) => t.trim().toLowerCase() !== key)].slice(0, RECENT_SEARCH_LIMIT);
+export function addRecentBeat(list: readonly string[], id: string): string[] {
+  if (!id) return [...list];
+  return [id, ...list.filter((x) => x !== id)].slice(0, RECENT_BEAT_LIMIT);
 }
 
-const storageKey = (uid: string) => `br_beat_searches:${uid}`;
+const storageKey = (uid: string) => `br_recent_beats:${uid}`;
 
-export function loadRecentSearches(uid: string | null): string[] {
+export function loadRecentBeats(uid: string | null): string[] {
   if (!uid) return [];
   try {
+    localStorage.removeItem(`br_beat_searches:${uid}`); // earlier text-query history
     const raw: unknown = JSON.parse(localStorage.getItem(storageKey(uid)) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string" && t.trim().length > 0).slice(0, RECENT_SEARCH_LIMIT) : [];
+    return Array.isArray(raw) ? [...new Set(raw.filter((t): t is string => typeof t === "string" && t.length > 0))].slice(0, RECENT_BEAT_LIMIT) : [];
   } catch { return []; }
 }
 
-export function storeRecentSearches(uid: string | null, list: readonly string[]): void {
+export function storeRecentBeats(uid: string | null, list: readonly string[]): void {
   if (!uid) return;
   try { localStorage.setItem(storageKey(uid), JSON.stringify(list)); } catch { /* storage full or blocked */ }
 }

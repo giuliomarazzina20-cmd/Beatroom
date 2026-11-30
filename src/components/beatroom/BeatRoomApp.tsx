@@ -455,7 +455,7 @@ export default function BeatRoomApp() {
       const { data: existing, error: readError } = await supabase.from("beats").select("id").eq("id", id).eq("producer_id", uid).maybeSingle();
       if (readError) { toast("Couldn't verify publication. Retry — your upload is retained."); return null; }
       if (!existing) {
-        const { error } = await supabase.from("beats").insert({ id, producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, duration_secs: d.durationSecs, file_name: d.file.name, audio_path: path, audio_mime_type: d.mime, file_size: d.file.size, source_type: "uploaded" });
+        const { error } = await supabase.from("beats").insert({ id, producer_id: uid, title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, hashtags: d.hashtags, duration_secs: d.durationSecs, file_name: d.file.name, audio_path: path, audio_mime_type: d.mime, file_size: d.file.size, source_type: "uploaded" });
         if (error) {
           const { data: committed } = await supabase.from("beats").select("id").eq("id", id).eq("producer_id", uid).maybeSingle();
           if (!committed) { console.error("[publish] insert", error); toast("Couldn't publish the beat. Retry — your upload is retained."); return null; }
@@ -466,7 +466,7 @@ export default function BeatRoomApp() {
       await refreshSocial(uid); forgetBeatUpload(uid, d.file); return "db:" + id;
     },
     updateBeat: async (id, d) => {
-      const { error } = await supabase.from("beats").update({ title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description }).eq("id", id.slice(3));
+      const { error } = await supabase.from("beats").update({ title: d.title, cover_url: d.cover, bpm: d.bpm, genre: d.genre, mood: d.mood, description: d.description, hashtags: d.hashtags }).eq("id", id.slice(3));
       if (error) { toast("Couldn't save changes."); return false; }
       if (uid) await refreshSocial(uid); toast("Beat updated"); return true;
     },
