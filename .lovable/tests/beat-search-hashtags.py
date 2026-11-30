@@ -71,7 +71,7 @@ async def run(browser, w, h, tagging):
         pb = await row(res, "CODEINA").get_by_role("button", name="Play").bounding_box()
         assert pb["x"] + pb["width"] <= w - 16, pb
         await settle(page); await page.screenshot(path=str(S / f"{w}_results.png"))
-        print(w, "hashtag results:", await res.get_by_role("listitem").locator("span.font-display").all_inner_texts())
+        print(w, "hashtag results:", await res.get_by_role("listitem").locator("span.text-\[15px\]").all_inner_texts())
         # select -> opens that beat; back, clear -> on top of recents with cover/title/producer
         await row(res, "GOTHAM").get_by_role("button").first.click()
         await expect(page.get_by_role("button", name="Open player").first).to_be_visible()
@@ -89,14 +89,14 @@ async def run(browser, w, h, tagging):
         await expect(row(res, "CODEINA").get_by_role("button", name="Pause")).to_be_visible()
         await row(res, "CODEINA").get_by_role("button", name="Pause").click()
         await box.fill("")
-        await expect(recent.get_by_role("listitem").locator("span.font-display")).to_have_text(["CODEINA", "GOTHAM"])
+        await expect(recent.get_by_role("listitem").locator("span.text-\[15px\]")).to_have_text(["CODEINA", "GOTHAM"])
         await settle(page); await page.screenshot(path=str(S / f"{w}_recent.png"))
         # tapping a recent opens the same beat and moves it up, no duplicate; survives restart
         await row(recent, "GOTHAM").get_by_role("button").first.click()
         await expect(page.get_by_role("button", name="Open player").first).to_be_visible()
         await expect(page.get_by_text("GOTHAM", exact=True).filter(visible=True).first).to_be_visible()
         await open_lib(page); await box.click()
-        await expect(recent.get_by_role("listitem").locator("span.font-display")).to_have_text(["GOTHAM", "CODEINA"])
+        await expect(recent.get_by_role("listitem").locator("span.text-\[15px\]")).to_have_text(["GOTHAM", "CODEINA"])
         print(w, "recents ok: select, play, reopen, reorder, restart")
         # 25 cap after restart: preload 25 other ids, then select one more
         n = await page.evaluate("""() => { const k = Object.keys(localStorage).find(k => k.startsWith('br_recent_beats:')); const l = JSON.parse(localStorage.getItem(k)); for (let i = 0; i < 30; i++) l.push('db:fake-' + i); localStorage.setItem(k, JSON.stringify(l)); return l.length; }""")
@@ -127,6 +127,6 @@ async def run(browser, w, h, tagging):
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(headless=True)
-        await run(b, 402, 725, None); await run(b, 1280, 1800, False)
+        await run(b, 402, 725, True); await run(b, 1280, 1800, False)
         await b.close()
 asyncio.run(main())

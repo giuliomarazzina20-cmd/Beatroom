@@ -47,16 +47,18 @@ function SearchBeatRow({ b, tag, onPick }: { b: Beat; tag?: string | undefined; 
   const s = useStore();
   const on = s.current?.id === b.id && s.playing;
   return (
-    <li className="flex min-w-0 items-center gap-2 rounded-2xl border border-border bg-surface pr-3 transition-colors hover:bg-surface-2">
-      <button onClick={() => { onPick(b); s.push({ k: "beat", id: b.id }); }} className="press flex min-w-0 flex-1 items-center gap-3.5 rounded-2xl p-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring">
-        <Cover index={beatIdx(b)} title={b.title} size={64} src={b.cover ?? null} />
+    <li className="flex min-w-0 items-center gap-1 pr-2">
+      <button onClick={() => { onPick(b); s.push({ k: "beat", id: b.id }); }} className="press flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+        <Cover index={beatIdx(b)} title={b.title} size={48} rounded="rounded-md" src={b.cover ?? null} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-display text-base font-bold leading-tight">{b.title}</span>
-          <span className="mt-1 block truncate text-sm font-semibold text-muted-foreground">Prod. {b.producer.replace("@", "")}</span>
-          {tag && <span className="mt-1.5 inline-block max-w-full truncate rounded-full border border-purple-light/60 bg-purple/45 px-2.5 py-0.5 align-top text-xs font-semibold text-foreground">#{tag}</span>}
+          <span className={`block truncate text-[15px] font-semibold leading-tight ${s.current?.id === b.id ? "text-primary" : ""}`}>{b.title}</span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
+            <span className="truncate">Prod. {b.producer.replace("@", "")}</span>
+            {tag && <span className="max-w-[55%] shrink-0 truncate rounded-full bg-purple/40 px-2 py-px text-[11px] font-semibold text-foreground">#{tag}</span>}
+          </span>
         </span>
       </button>
-      <PlayBtn on={on} onClick={() => { onPick(b); s.play(b); }} size={44} />
+      <PlayBtn on={on} onClick={() => { onPick(b); s.play(b); }} size={36} />
     </li>
   );
 }
@@ -112,14 +114,14 @@ export function BeatLibrary() {
           recentBeats.length > 0 && (
             <section aria-label="Recent searches">
               <SectionTitle>Recent searches</SectionTitle>
-              <ul className="mb-8 grid grid-cols-1 gap-2.5 px-4 md:grid-cols-2 md:px-8 lg:px-0">{recentBeats.map((b) => <SearchBeatRow key={b.id} b={b} onPick={remember} />)}</ul>
+              <ul className="mb-8 grid grid-cols-1 gap-0.5 px-3 md:grid-cols-2 md:gap-x-4 md:px-6 lg:-mx-2 lg:px-0">{recentBeats.map((b) => <SearchBeatRow key={b.id} b={b} onPick={remember} />)}</ul>
             </section>
           )
         ) : open ? (
           <section aria-label="Search results">
             {results.length ? <>
               <SectionTitle>Search results</SectionTitle>
-              <ul className="mb-8 grid grid-cols-1 gap-2.5 px-4 md:grid-cols-2 md:px-8 lg:px-0">{results.map(({ beat, tag }) => <SearchBeatRow key={beat.id} b={beat} tag={tag} onPick={remember} />)}</ul>
+              <ul className="mb-8 grid grid-cols-1 gap-0.5 px-3 md:grid-cols-2 md:gap-x-4 md:px-6 lg:-mx-2 lg:px-0">{results.map(({ beat, tag }) => <SearchBeatRow key={beat.id} b={beat} tag={tag} onPick={remember} />)}</ul>
             </> : <p role="status" className="px-5 py-10 text-center text-base text-muted-foreground">No beats found</p>}
           </section>
         ) : (
