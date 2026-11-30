@@ -131,36 +131,36 @@ export function SoloRecordingScreen() {
   // Fixed layout: the preview takes the space left by header, beat row, waveform and controls,
   // so everything fits one portrait screen; scrolling exists only as a fallback on tiny viewports.
   return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
-    <div className="mx-auto flex h-full min-h-[27rem] w-full max-w-xl flex-col px-5">
+    <div className="mx-auto flex h-full min-h-[27rem] w-full max-w-xl flex-col px-4">
       <header className="grid min-h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <Button variant="secondary" size="icon" className="h-11 w-11 justify-self-start rounded-full" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
-        <h1 className="truncate font-display text-base font-bold">Solo Freestyle</h1>
-        <span aria-label={`Audio output: ${settings.headphones ? "Headphones" : "Phone speaker"}`} className="flex items-center gap-1.5 justify-self-end rounded-full bg-surface px-3 py-2 text-xs text-muted-foreground"><Output className="h-3.5 w-3.5 shrink-0" />{settings.headphones ? "Headphones" : "Speaker"}</span>
+        <Button variant="ghost" size="icon" className="-ml-2 h-11 w-11 justify-self-start rounded-full [&_svg]:size-6" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
+        <h1 className="truncate font-display text-xl font-bold">Solo freestyle</h1>
+        <span role="img" aria-label={`Audio output: ${settings.headphones ? "Headphones" : "Phone speaker"}`} className="-mr-2 grid h-11 w-11 place-items-center justify-self-end"><Output aria-hidden className="h-6 w-6" /></span>
       </header>
       <div className="mt-2 flex min-h-0 flex-1 items-center justify-center">
         {/* 9:16 frame sized by the free height; the cap keeps it inside the column width. Overlays are interface only, never captured. */}
-        <div data-solo-frame className="relative aspect-[9/16] h-full overflow-hidden rounded-3xl bg-surface" style={{ maxHeight: "calc((min(100vw, 36rem) - 2.5rem) * 16 / 9)" }}>
+        <div data-solo-frame className="relative aspect-[9/16] h-full overflow-hidden rounded-[1.75rem] border border-border bg-surface" style={{ maxHeight: "calc((min(100vw, 36rem) - 2rem) * 16 / 9)" }}>
           {settings.mode === "video"
             ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="absolute inset-0 h-full w-full object-cover" />
             : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
-          <span role="status" className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-background/60 px-2.5 py-1.5 text-xs font-bold tabular-nums text-foreground backdrop-blur-sm"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{status ?? `REC ${elapsedLabel(position?.elapsed ?? 0)}`}</span>
-          {word && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background/90 via-background/50 to-transparent px-4 pb-4 pt-12 text-center">
-            <p className="text-[11px] text-foreground/70">Word prompt</p>
-            <p key={word} className="mt-1 break-words [overflow-wrap:anywhere] font-display text-2xl font-bold leading-tight motion-safe:animate-fade-up">{word}</p>
+          <span role="status" className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--primary)_30%,var(--background))] px-3.5 py-2 text-sm font-bold tabular-nums text-primary"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{status ?? `REC ${elapsedLabel(position?.elapsed ?? 0)}`}</span>
+          {word && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background/90 via-background/50 to-transparent px-4 pb-5 pt-16 text-center">
+            <p className="text-sm text-foreground/70">Word prompt</p>
+            <p key={word} className="mt-1 break-words [overflow-wrap:anywhere] font-display text-[2rem] font-extrabold uppercase leading-tight motion-safe:animate-fade-up">{word}</p>
           </div>}
         </div>
       </div>
-      <div className="mt-3 flex shrink-0 items-baseline gap-2 text-sm">
-        <h2 className="min-w-0 truncate font-display font-bold uppercase">{beat?.title ?? "Beat unavailable"}</h2>
+      <div className="mt-3 flex shrink-0 items-center gap-3 text-sm">
+        <h2 className="min-w-0 truncate font-display text-lg font-bold uppercase">{beat?.title ?? "Beat unavailable"}</h2>
         {producerUsername && <span className="min-w-0 truncate text-muted-foreground">@{producerUsername}</span>}
-        {beat && validTempo(beat.bpm) && <span className="ml-auto shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">{beat.bpm} BPM</span>}
+        {beat && validTempo(beat.bpm) && <span className="ml-auto shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-semibold tabular-nums text-muted-foreground">{beat.bpm} BPM</span>}
       </div>
       {error && <div role="alert" className="mt-2 shrink-0 text-center text-sm text-primary">{error}</div>}
-      {beat && <div className="mt-2 shrink-0"><MirroredWaveform height={64} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
-      <footer className="mt-3 grid shrink-0 grid-cols-3 items-center gap-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Retake" className="h-12 w-12 rounded-full" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Retake</span></div>
-        <div className="flex flex-col items-center gap-1.5"><Button size="icon" aria-label="Stop take" className="h-[4.5rem] w-[4.5rem] rounded-full text-primary-foreground" disabled={preparing} onClick={() => void finish()}><Square className="h-6 w-6" fill="currentColor" /></Button><span className="text-xs text-muted-foreground">Stop</span></div>
-        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Mix" className="h-12 w-12 rounded-full" onClick={() => setMixOpen(true)}><SlidersHorizontal className="h-5 w-5" /></Button><span className="text-xs text-muted-foreground">Mix</span></div>
+      {beat && <div className="mt-2 shrink-0"><MirroredWaveform plain height={64} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
+      <footer className="mt-4 grid shrink-0 grid-cols-3 items-center gap-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full [&_svg]:size-5" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw /></Button><span className="text-sm text-muted-foreground">Retake</span></div>
+        <div className="flex flex-col items-center gap-1.5"><Button size="icon" aria-label="Stop take" className="h-[4.75rem] w-[4.75rem] rounded-full text-primary-foreground [&_svg]:size-6" disabled={preparing} onClick={() => void finish()}><Square fill="currentColor" /></Button><span className="text-sm">Stop</span></div>
+        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Mix" className="h-14 w-14 rounded-full [&_svg]:size-5" onClick={() => setMixOpen(true)}><SlidersHorizontal /></Button><span className="text-sm text-muted-foreground">Mix</span></div>
       </footer>
     </div>
     {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Finishing recording…</p></div>}

@@ -337,5 +337,6 @@
 - [x] Ready: "How are you listening?" Headphones / Phone speaker, avviso "Headphones give you a cleaner recording"
 - [x] Verifiche: test automatici, prova con fotocamera finta su 375x667 e 1280x1800 (layout, Mix, Retake, Review, export 9:16)
 - [ ] Prova su iPhone/Android reali: allineamento voce/beat/video, eco residua dall'altoparlante, ascolto dell'export (serve il dispositivo dell'utente)
-- [ ] Mockup della schermata: immagine non ricevuta, confronto visivo da fare quando arriva
+- [x] Mockup ricevuto: intestazione, etichetta REC rossa, parola più grande, etichetta BPM, forma d'onda senza riquadro né numeri, pulsanti più grandi; verificato su 390x844, 375x667 e 1280x1800
+- [ ] Larghezza del riquadro fotocamera: resta 9:16 (uguale al video salvato) in attesa della risposta dell'utente
 
