@@ -1,4 +1,5 @@
 import { instagramHref, normalizeInstagram } from "./instagram";
+import { searchMatches } from "./search-match";
 import { useFreestylePosts } from "./freestyle-posts";
 import { PostGrid, SessionMediaControls, SessionMediaVisual, useSessionMedia } from "./post-grid";
 import { supabase } from "@/integrations/supabase/client";
@@ -77,22 +78,20 @@ function Ranking() {
 export function SearchScreen() {
   const desk = useIsDesktop();
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"f" | "p" | "b" | "c">("f");
+  const [tab, setTab] = useState<"f" | "p" | "c">("f");
   useEffect(() => { if (desk && tab === "c") setTab("f"); }, [desk, tab]);
-  const f = (x: string) => x.toLowerCase().includes(q.toLowerCase().replace("@", ""));
   const s = useStore();
-  const realMatch = s.profiles.filter((p) => f(p.username) || f(p.display_name));
+  const realMatch = s.profiles.filter((p) => searchMatches(q, p.username, p.display_name));
   const realF = realMatch.filter((p) => p.role !== "producer");
   const realP = realMatch.filter((p) => p.role !== "freestyler");
-  const beats = BEATS.filter((b) => f(b.title) || f(b.producer) || f(b.genre));
-  const tabs: ["f" | "p" | "b" | "c", string][] = [["f", "Freestylers"], ["p", "Producers"], ["b", "Beats"]];
+  const tabs: ["f" | "p" | "c", string][] = [["f", "Freestylers"], ["p", "Producers"]];
   if (!desk) tabs.unshift(["c", "Top"]);
   return (
     <div className="px-5 animate-fade-up md:px-8 lg:pt-4">
       <h1 className="pt-2 font-display text-3xl font-bold tracking-tight">Search</h1>
       <div className="mt-4 flex items-center gap-2 rounded-2xl bg-surface px-4 py-3 lg:py-4">
         <Search className="h-5 w-5 text-muted-foreground" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users, beats, or producers" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground lg:text-base" />
+        <input aria-label="Search users or producers" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users or producers" className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring placeholder:text-muted-foreground lg:text-base" />
       </div>
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
         <div className="min-w-0">
@@ -102,8 +101,7 @@ export function SearchScreen() {
               {realF.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}</div>}
             {tab === "p" && <div className="md:grid md:grid-cols-2 md:gap-x-8">
               {realP.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} producer />)}</div>}
-            {tab === "b" && <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>}
-            {((tab === "f" && !realF.length) || (tab === "p" && !realP.length) || (tab === "b" && !beats.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
+            {((tab === "f" && !realF.length) || (tab === "p" && !realP.length)) && <p className="py-10 text-center text-sm text-muted-foreground">No results for “{q}”</p>}
             {tab === "c" && <Ranking />}
           </div>
         </div>

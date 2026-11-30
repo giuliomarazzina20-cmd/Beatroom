@@ -310,6 +310,7 @@
 - NON ESEGUITE: dispositivi reali, liste >30 con Load more (nessun account ha abbastanza relazioni), sessione scaduta
 
 ## Prompt 24 — griglia post profilo + feed verticale (fatto)
+- [x] Ricerca beat spostata da Search a Beat Library; 2 test e verifica autenticata mobile/desktop: maiuscole/minuscole, risultati vuoti, ripristino categorie e ricerca utenti.
 - [x] PostGrid 3 colonne (celle quadrate, cover beat, icona audio/video, durata, aria-label, skeleton, Retry, "No posts yet", Load more)
 - [x] PostFeedScreen: feed verticale del solo profilo, apertura posizionata sul post selezionato via ID (pagine extra finché non trovato), banner se eliminato
 - [x] Una sola riproduzione: solo il post attivo monta il player; attivare un altro post mette in pausa il player globale; niente autoplay
