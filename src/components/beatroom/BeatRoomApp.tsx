@@ -14,6 +14,7 @@ import { SoloRecordingScreen, SoloReviewScreen, SoloSessionScreen } from "./solo
 import { SoloRecordProvider } from "./solo-record-state";
 import { loadNotifications, markRead, subscribeNotifications, type Notif } from "./notifications";
 import { parseNotificationGo } from "@/lib/notification-target";
+import { profileFromPath, profileShareUrl } from "./profile-link";
 import { FullPlayer } from "./screens-player";
 import { ProducerHome, AnalyticsScreen, PublishScreen, BeatDetail, BeatLivesScreen } from "./screens-producer";
 import { BarChart3 } from "lucide-react";
@@ -347,6 +348,21 @@ export default function BeatRoomApp() {
   const others = useMemo(() => profiles.filter((p) => p.id !== uid), [profiles, uid]);
   const byUser = useMemo(() => new Map(others.map((p) => [p.username, p])), [others]);
   const byId = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  // Shared profile link (/u/name): open that profile once the signed-in account and the accounts list are loaded
+  const sharedProfile = useRef<string | null>(null);
+  useEffect(() => { sharedProfile.current = profileFromPath(window.location.pathname); }, []);
+  useEffect(() => {
+    const wanted = sharedProfile.current?.toLowerCase();
+    if (!wanted || !me) return;
+    if (me.username.toLowerCase() === wanted) { setStack([]); setTab("profile"); }
+    else {
+      const hit = others.find((p) => p.username.toLowerCase() === wanted);
+      if (!hit) return;
+      setStack((x) => [...x, { k: "user", name: hit.username }]);
+    }
+    sharedProfile.current = null;
+    window.history.replaceState(null, "", "/");
+  }, [me, others]);
   const myCounts = useMemo(() => countsFor(uid ?? "", follows), [uid, follows]);
   const names = (ids: string[]) => ids.map((i) => byId.get(i)?.username).filter((x): x is string => !!x);
   const mergedFollowing = useMemo(() => new Set([...following, ...names(myCounts.following)]), [following, myCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -563,7 +579,7 @@ export default function BeatRoomApp() {
     shuffleGenre,
     uid: uid ?? null,
     openShare: async () => {
-      const url = `https://beatroom.app/u/${me?.username}`;
+      const url = profileShareUrl(me?.username ?? "");
       if (typeof navigator !== "undefined" && navigator.share) {
         try { await navigator.share({ title: "Beat Room", text: `Freestyle with me on Beat Room: @${me?.username}`, url }); return; } catch { /* cancelled: fallback */ }
       }

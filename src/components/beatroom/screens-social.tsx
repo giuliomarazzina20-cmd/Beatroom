@@ -7,9 +7,9 @@ import { isVideoMime } from "./recorder";
 import { RecordingDownload } from "./recording-download";
 import { notifTarget } from "./notifications";
 import { PushSettings } from "./PushSettings";
-import { ModeSwitch } from "./screens-producer";
+import { headerModeLabel, profileShareUrl, roleLine } from "./profile-link";
 import { useEffect, useRef, useState } from "react";
-import { Search, QrCode, Pencil, Play, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid, Plus } from "lucide-react";
+import { Search, Menu, ChevronDown, Play, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, LogOut, Mic, Music2, LayoutGrid, Plus } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
 import { BeatListRow } from "./home-beats";
 import { useStore } from "./store";
@@ -388,9 +388,47 @@ export function SessionCard({ s: x }: { s: Session }) {
   );
 }
 
+/** Followers / Following / Buddies column: real value above its label. */
+function Count({ v, l, onClick }: { v: number; l: string; onClick: () => void }) {
+  return <button onClick={onClick} className="press flex min-h-11 min-w-0 flex-col items-center justify-center"><span className="font-display text-lg font-bold leading-tight tabular-nums">{v}</span><span className="max-w-full text-[13px] leading-tight text-muted-foreground">{l}</span></button>;
+}
+
+/** Own-profile header: mode menu in the centre (accounts with both roles only) and settings on the right. */
+function ProfileHeader({ onSettings }: { onSettings: () => void }) {
+  const s = useStore();
+  const [open, setOpen] = useState(false);
+  const label = headerModeLabel(s.me.role, s.mode);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <div className="relative z-20 mx-auto grid max-w-5xl grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center px-4 pt-2 md:px-8 lg:pt-6">
+      <span aria-hidden />
+      <div className="flex min-h-11 justify-center">
+        {label && <button aria-haspopup="menu" aria-expanded={open} aria-label={`${label} mode, change mode`} onClick={() => setOpen((o) => !o)} className="press flex min-h-11 items-center gap-1 px-3 font-display text-xl font-bold tracking-tight">{label}<ChevronDown aria-hidden className={`h-5 w-5 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} /></button>}
+      </div>
+      <button onClick={onSettings} aria-label="Settings" className="press grid h-11 w-11 place-items-center"><Menu className="h-7 w-7" /></button>
+      {label && open && <>
+        <button aria-hidden tabIndex={-1} onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default" />
+        <div className="pointer-events-none absolute inset-x-0 top-full z-50 flex justify-center">
+          <div role="menu" aria-label="Profile mode" className="pointer-events-auto mt-1 w-52 animate-fade-up rounded-2xl border border-border bg-surface-2 p-1 shadow-xl">
+            {(["freestyler", "producer"] as const).map((m) => (
+              <button key={m} role="menuitemradio" aria-checked={s.mode === m} onClick={() => { setOpen(false); if (s.mode !== m) s.setMode(m); }} className="press flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left text-[15px] font-semibold capitalize hover:bg-surface">
+                {m}{s.mode === m && <Check aria-hidden className="h-4 w-4 text-primary" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      </>}
+    </div>
+  );
+}
+
 export function ProfileScreen() {
   const s = useStore();
-  const [qr, setQr] = useState(false);
   // Downloads stays selected when returning to Freestyler; Producer uses Saved instead.
   const t = s.mode === "producer" ? Math.min(s.profileTab, 1) : s.profileTab;
   const pubs = s.mySessions.filter((x) => x.visibility === "public");
@@ -428,6 +466,24 @@ export function ProfileScreen() {
     return () => animations.forEach((animation) => animation.cancel());
   }, [s.mode]);
   const [settings, setSettings] = useState(false);
+  const ig = normalizeInstagram(s.me.instagram);
+  // Avatar ≈ 21% of the screen width on phones, like the reference profile
+  const [avatar, setAvatar] = useState(84);
+  useEffect(() => {
+    const fit = () => setAvatar(Math.round(Math.min(96, Math.max(64, window.innerWidth * 0.21))));
+    fit(); window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  const shareProfile = async () => {
+    const url = profileShareUrl(s.me.username);
+    if (!url) return;
+    if (navigator.share) {
+      try { await navigator.share({ title: "Beat Room", text: `@${s.me.username} on Beat Room`, url }); return; }
+      catch (e) { if ((e as Error)?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); s.toast("Link copiato"); }
+    catch { s.toast("Couldn't copy the link"); }
+  };
   const [roleBusy, setRoleBusy] = useState(false);
   const mb = s.myBeats;
   const pUses = mb.reduce((a, b) => a + beatStats(b).uses, 0);
@@ -435,12 +491,7 @@ export function ProfileScreen() {
   const pAvg = pr.reduce((a, r) => a + r.count, 0) ? pr.reduce((a, r) => a + r.avg * r.count, 0) / pr.reduce((a, r) => a + r.count, 0) : 0;
   return (
     <div ref={profileRef} className="animate-fade-up" data-profile-mode={s.mode}>
-      <div className="flex items-center justify-end gap-2 px-5 pt-2 md:px-8 lg:pt-6">
-        <ModeSwitch className="mr-auto" />
-        <button onClick={() => s.push({ k: "edit" })} aria-label="Edit profile" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Pencil className="h-4 w-4" /></button>
-        <button onClick={() => setQr(true)} aria-label="QR code" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><QrCode className="h-5 w-5" /></button>
-        <button onClick={() => setSettings(true)} aria-label="Settings" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><Settings className="h-5 w-5" /></button>
-      </div>
+      <ProfileHeader onSettings={() => setSettings(true)} />
       {settings && <Sheet onClose={() => setSettings(false)} title="Account">
         <p className="text-sm text-muted-foreground">Signed in as <span className="text-foreground">@{s.me.username}</span></p>
         <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
@@ -458,7 +509,7 @@ export function ProfileScreen() {
                 else s.toast("Couldn't change your role. Try again.");
               }} className="press glow-red mt-3 w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-60">{roleBusy ? "…" : s.me.role === "producer" ? "Add Freestyler mode" : "Add Producer mode"}</button>
             </>
-          ) : <p className="mt-1 text-xs text-muted-foreground">You have both modes. Use the switch at the top left of your profile. To change role, open Edit profile.</p>}
+          ) : <p className="mt-1 text-xs text-muted-foreground">You have both modes. Use the menu at the top of your profile. To change role, open Edit profile.</p>}
         </div>
         <PushSettings toast={s.toast} />
         <Button variant="secondary" className="mt-4 w-full" onClick={() => { setSettings(false); s.push({ k: "close-friends" }); }}>Close friends</Button>
@@ -466,44 +517,44 @@ export function ProfileScreen() {
         <button onClick={() => s.logout()} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-semibold text-primary-foreground"><LogOut className="h-4 w-4" />Sign out</button>
         <p className="mt-3 text-center text-xs text-muted-foreground">Your profile, beats and follows stay saved. Sign in again anytime.</p>
       </Sheet>}
-      <div className="px-5 md:px-8">
-        <section className="relative mx-auto mt-3 max-w-5xl overflow-hidden rounded-3xl border border-border bg-surface">
-          <div aria-hidden className="h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--primary)_45%,transparent),transparent_60%),radial-gradient(120%_140%_at_100%_0%,color-mix(in_oklab,var(--purple)_50%,transparent),transparent_60%)] md:h-28" />
-          <div className="-mt-12 px-5 pb-5 md:px-7">
-            <div className="flex items-end gap-4">
-              <div data-profile-mode-content className="shrink-0 rounded-full border-4 border-surface"><StoryAvatar owner={s.uid ?? ""} name={s.me.name} username={s.me.username} photo={s.me.photo} size={92} onEmpty={() => s.push({ k: "edit" })} /></div>
-              <button onClick={() => s.push({ k: "story-create" })} aria-label="Add story" title="Add story" className="press -ml-9 mb-0 grid h-8 w-8 shrink-0 place-items-center self-end rounded-full border-2 border-surface bg-primary text-primary-foreground"><Plus className="h-4 w-4" /></button>
-              <div className="min-w-0 flex-1 pb-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <h1 className="min-w-0 truncate font-display text-2xl font-bold leading-tight tracking-tight">{s.me.name}</h1>
-                  {s.me.role && <span data-profile-mode-content><RoleBadge role={s.mode} /></span>}
-                </div>
-                <p className="truncate text-sm text-muted-foreground">@{s.me.username}</p>
-              </div>
-              <button onClick={() => s.push({ k: "edit" })} className="press mb-1 hidden shrink-0 rounded-full bg-surface-2 px-4 py-2 text-sm font-semibold sm:block">Edit profile</button>
-            </div>
-            {s.me.bio && <p className="mt-3 line-clamp-3 max-w-2xl whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/90" title={s.me.bio}>{s.me.bio}</p>}
-            {!P && <p data-profile-mode-content className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Mic className="h-3.5 w-3.5 text-primary" />{fsTimeLabel(mins)}</p>}
-            <div data-profile-mode-content className={`mt-4 grid ${P ? "grid-cols-6" : "grid-cols-3"} divide-x divide-border rounded-2xl bg-background/60 py-2.5`}>
-              {P && <><Stat v={mb.length} l="Beats" /><Stat v={kfmt(pUses)} l="Uses" red /></>}
-              <Stat v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
-              <Stat v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
-              <Stat v={new Set(s.buddies.map((b) => b.name)).size} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
-              {P && <Stat v={pAvg ? pAvg.toFixed(1) : "—"} l="Rating" />}
-            </div>
-            <button onClick={() => s.push({ k: "edit" })} className="press mt-3 w-full rounded-full bg-surface-2 py-2.5 text-sm font-semibold sm:hidden">Edit profile</button>
+      <div className="mx-auto max-w-5xl px-4 pt-3 md:px-8">
+        <div className="flex items-center gap-4">
+          <div className="relative shrink-0">
+            <StoryAvatar owner={s.uid ?? ""} name={s.me.name} username={s.me.username} photo={s.me.photo} size={avatar} onEmpty={() => s.push({ k: "edit" })} />
+            <button onClick={() => s.push({ k: "story-create" })} aria-label="Add story" title="Add story" className="press absolute bottom-0.5 right-0.5 grid h-6 w-6 place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground"><Plus className="h-3.5 w-3.5" strokeWidth={3} /></button>
           </div>
-        </section>
-      </div>
-      <div className="mx-auto mt-5 max-w-5xl px-5 md:px-8">
-        <div data-profile-mode-content className="flex gap-1 rounded-full border border-border bg-surface p-1 text-sm font-semibold sm:max-w-md">
-          {(P ? ["Beats", "Saved"] : ["Posts", "Saved", "Downloads"]).map((l, i) => <button key={l} onClick={() => s.setProfileTab(i)} className={`flex-1 rounded-full py-2 transition-colors duration-200 ${t === i ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{l}</button>)}
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-display text-xl font-bold leading-tight tracking-tight" title={s.me.username}>{s.me.username}</h1>
+            <div className="mt-2 grid grid-cols-3 gap-1">
+              <Count v={s.myFollowers.length} l="Followers" onClick={() => s.push({ k: "follows", mode: "followers" })} />
+              <Count v={s.following.size} l="Following" onClick={() => s.push({ k: "follows", mode: "following" })} />
+              <Count v={new Set(s.buddies.map((b) => b.name)).size} l="Buddies" onClick={() => s.push({ k: "follows", mode: "buddies" })} />
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 space-y-1 text-[15px] leading-snug">
+          {ig && <a href={instagramHref(ig)} target="_blank" rel="noopener noreferrer" className="press flex min-h-8 w-fit max-w-full items-center gap-2 text-foreground/90">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="shrink-0"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
+            <span className="truncate">@{ig}</span><span className="sr-only">on Instagram</span>
+          </a>}
+          {s.me.bio.trim() && <p className="max-w-2xl whitespace-pre-line break-words text-foreground">{s.me.bio}</p>}
+          <p className="text-muted-foreground">{roleLine(s.me.role)}</p>
+          {P
+            ? <p data-profile-mode-content className="flex items-center gap-2 text-muted-foreground"><Music2 className="h-4 w-4 shrink-0 text-purple-light" />{mb.length} {mb.length === 1 ? "beat" : "beats"}, {kfmt(pUses)} uses{pAvg ? `, ${pAvg.toFixed(1)} rating` : ""}</p>
+            : <p data-profile-mode-content className="flex items-center gap-2 text-muted-foreground"><Mic className="h-4 w-4 shrink-0 text-primary" />{myFs === "err" ? "Freestyle time unavailable" : fsTimeLabel(mins)}</p>}
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:max-w-md">
+          <button onClick={() => s.push({ k: "edit" })} className="press min-h-10 rounded-xl bg-surface-2 px-3 text-[15px] font-semibold">Modifica</button>
+          <button onClick={() => void shareProfile()} className="press min-h-10 rounded-xl bg-surface-2 px-3 text-[15px] font-semibold">Condividi profilo</button>
+        </div>
+        <div data-profile-mode-content role="tablist" className="mt-4 flex border-b border-border text-[15px] font-semibold">
+          {(P ? ["Beats", "Saved"] : ["Posts", "Saved", "Downloads"]).map((l, i) => <button key={l} role="tab" aria-selected={t === i} onClick={() => s.setProfileTab(i)} className={`-mb-px min-h-11 flex-1 border-b-2 transition-colors duration-200 ${t === i ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{l}</button>)}
         </div>
       </div>
       <div data-profile-mode-content className="mx-auto grid max-w-5xl grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 [&>p]:col-span-full">
         {P && t === 0 && (mb.length ? mb.map((b) => <BeatListRow key={b.id} b={b} />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
         {P && t === 1 && (savedB.length ? savedB.map((b) => <BeatListRow key={b.id} b={b} />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
-        {!P && t === 0 && (pubs.length ? <div className="col-span-full"><PostGrid authorId={s.uid ?? ""} authorName={s.me.username} /></div> : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.push({ k: "room" })} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Start a Beat Room</button></div>)}
+        {!P && t === 0 && (pubs.length ? <div className="col-span-full"><PostGrid authorId={s.uid ?? ""} authorName={s.me.username} /></div> : <div className="col-span-full flex flex-col items-center gap-4 py-16 text-center"><p className="font-display text-xl font-bold">Nessun post</p><button onClick={() => s.push({ k: "room" })} className="press rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground">Avvia una Beatroom</button></div>)}
         {!P && t === 1 && (
           <>
             {privs.length > 0 && <>
@@ -524,7 +575,6 @@ export function ProfileScreen() {
           </div>
         )) : <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground"><WifiOff className="h-6 w-6" />No downloaded beats.<br />Use the download icon on a beat.</div>)}
       </div>
-      {qr && <QrModal onClose={() => setQr(false)} />}
     </div>
   );
 }
