@@ -100,6 +100,8 @@ export type Store = {
   beatEl: () => HTMLAudioElement | null;
   /** Next/previous in the playback queue (saved first, then random). */
   skip: (d: 1 | -1) => void;
+  /** Starts a random beat of the genre; Next stays inside that genre until a beat of another genre is chosen. */
+  shuffleGenre: (g: string) => void;
   uid: string | null;
   openShare: () => void;
 };

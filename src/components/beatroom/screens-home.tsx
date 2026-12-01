@@ -2,7 +2,7 @@ import { notifTarget, ago } from "./notifications";
 import { FreestylePosts } from "./screens-social";
 import { useEffect, useRef, useState } from "react";
 import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
-import { Bell, Eye, Heart, Send, Users, Clock, Radio } from "lucide-react";
+import { Bell, Eye, Heart, Send, Users, Clock, Radio, Shuffle } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
 import { HomeBeatRow, BeatInfoSheet, BeatListRow } from "./home-beats";
@@ -106,9 +106,18 @@ export function HomeScreen() {
 
 export function GenreScreen({ g }: { g: string }) {
   const s = useStore();
+  const beats = BEATS.filter((b) => genresOf(b.genre).includes(g));
+  const playable = beats.some((b) => b.audioPath);
   return (
     <Screen onBack={s.pop} title={g} sub="Beats curated for your flow.">
-      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => genresOf(b.genre).includes(g)).map((b) => <BeatListRow key={b.id} b={b} />)}</div>
+      {playable && (
+        <div className="px-4 pt-4">
+          <button onClick={() => s.shuffleGenre(g)} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary font-display text-sm font-bold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:w-auto md:px-8">
+            <Shuffle size={18} aria-hidden /> Shuffle play
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{beats.map((b) => <BeatListRow key={b.id} b={b} />)}</div>
     </Screen>
   );
 }

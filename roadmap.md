@@ -360,3 +360,6 @@
 - [x] Fotocamera Solo: richiesta senza vincoli che ritagliano, zoom minimo, bande nere se il formato è molto diverso, stesso inquadramento in Review e nel video salvato
 - [x] Specchio solo sull'elemento video della fotocamera frontale in registrazione; video salvato non specchiato
 - [ ] Prova su iPhone (Safari) e Android (Chrome) reali: serve il dispositivo dell'utente
+
+## Riproduzione casuale per genere
+- [x] Tasto "Shuffle play" in cima a ogni genere; i beat successivi restano in quel genere, ciascuno una volta per giro (verificato con Drill)

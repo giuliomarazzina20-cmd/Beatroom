@@ -2,7 +2,8 @@ import { WatchScreen } from "./screens-watch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, Library, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
 import { audioUrl, uploadAudio, AUDIO_BUCKET, beatUploadReceipt, forgetBeatUpload, verifyBeatUpload } from "./audio";
-import { baseRating, BEATS, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
+import { baseRating, BEATS, genresOf, isDbBeat, registerBeats, type Beat, type Session, type BeatRatingRec, type UserRatingRec } from "./data";
+import { nextShuffled } from "./genre-shuffle";
 import { StoreCtx, type Scr, type Store, type Tab, type Me, type Buddy, type Mode } from "./store";
 import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
@@ -145,11 +146,27 @@ export default function BeatRoomApp() {
   const hist = useRef<string[]>([]);
   const qRef = useRef({ current, saved, aTime: 0 });
   qRef.current = { current, saved, aTime };
+  // Genre shuffle: while set, Next (button, swipe, lock screen, end of beat) stays inside that genre.
+  const genreScope = useRef<{ g: string; heard: Set<string> } | null>(null);
+  const nextInGenre = useCallback((cur: Beat | null) => {
+    const scope = genreScope.current; if (!scope) return undefined;
+    const inGenre = BEATS.filter((b) => isDbBeat(b) && b.audioPath && genresOf(b.genre).includes(scope.g));
+    const pick = nextShuffled(inGenre.map((b) => b.id), scope.heard, cur?.id ?? null);
+    if (pick.restarted) scope.heard = new Set();
+    const next = inGenre.find((b) => b.id === pick.id);
+    if (next) scope.heard.add(next.id);
+    return next;
+  }, []);
   const skip = useCallback((d: 1 | -1) => {
     if (soloOwnsAudio.current) return;
     const { current: cur, saved: sv } = qRef.current;
     const pool = BEATS.filter((b) => isDbBeat(b) && b.audioPath);
     if (!pool.length) return;
+    if (d === 1 && genreScope.current) {
+      const next = nextInGenre(cur);
+      if (next) { if (cur) hist.current = [...hist.current, cur.id].slice(-50); setCurrent(next); setPlaying(true); return; }
+      genreScope.current = null;
+    }
     if (d === -1) {
       const a = audioRef.current;
       if (a && a.currentTime > 3) { a.currentTime = 0; setATime(0); return; } // restart first, like music apps
@@ -169,7 +186,16 @@ export default function BeatRoomApp() {
     if (!next) return;
     if (cur) hist.current = [...hist.current, cur.id].slice(-50);
     setCurrent(next); setPlaying(true);
-  }, []);
+  }, [nextInGenre]);
+  const shuffleGenre = useCallback((g: string) => {
+    if (soloOwnsAudio.current || stackRef.current.some((x) => x.k === "call")) return;
+    genreScope.current = { g, heard: new Set() };
+    const cur = qRef.current.current;
+    const next = nextInGenre(cur);
+    if (!next) { genreScope.current = null; return; }
+    if (cur && cur.id !== next.id) hist.current = [...hist.current, cur.id].slice(-50);
+    setCurrent(next); setPlaying(true);
+  }, [nextInGenre]);
   useEffect(() => {
     const register = () => setHandlers({
       nexttrack: () => skip(1),
@@ -364,8 +390,13 @@ export default function BeatRoomApp() {
     replace: (s) => setStack((x) => [...x.slice(0, -1), s]),
     reset: () => setStack([]),
     current, playing,
-    play: (b) => { if (current?.id === b.id && aErr) { toast("Audio unavailable"); return; } if (current?.id === b.id) setPlaying((p) => !p); else { setCurrent(b); setPlaying(true); } },
-    setPlaying, stop: () => { setCurrent(null); setPlaying(false); },
+    play: (b) => { if (current?.id === b.id && aErr) { toast("Audio unavailable"); return; } if (current?.id === b.id) setPlaying((p) => !p); else {
+      // Choosing a beat of another genre ends the genre shuffle; one of the same genre keeps it going.
+      const scope = genreScope.current;
+      if (scope) { if (genresOf(b.genre).includes(scope.g)) scope.heard.add(b.id); else genreScope.current = null; }
+      setCurrent(b); setPlaying(true);
+    } },
+    setPlaying, stop: () => { genreScope.current = null; setCurrent(null); setPlaying(false); },
     saved,
     toggleSave: (b) => {
       const was = saved.has(b.id);
@@ -529,6 +560,7 @@ export default function BeatRoomApp() {
     toast,
     beatEl: () => audioRef.current,
     skip,
+    shuffleGenre,
     uid: uid ?? null,
     openShare: async () => {
       const url = `https://beatroom.app/u/${me?.username}`;
