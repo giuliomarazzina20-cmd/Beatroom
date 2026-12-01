@@ -340,3 +340,9 @@
 - [x] Mockup ricevuto: intestazione, etichetta REC rossa, parola più grande, etichetta BPM, forma d'onda senza riquadro né numeri, pulsanti più grandi; verificato su 390x844, 375x667 e 1280x1800
 - [x] Larghezza del riquadro fotocamera: confermato 9:16, uguale al video salvato
 
+
+## Fotocamera Solo e pulsante di promozione
+- [x] "Promote your beat here" visibile agli account con ruolo producer (prima era legato alla modalità Producer, dove la libreria non esiste)
+- [x] Fotocamera Solo: richiesta senza vincoli che ritagliano, zoom minimo, bande nere se il formato è molto diverso, stesso inquadramento in Review e nel video salvato
+- [x] Specchio solo sull'elemento video della fotocamera frontale in registrazione; video salvato non specchiato
+- [ ] Prova su iPhone (Safari) e Android (Chrome) reali: serve il dispositivo dell'utente

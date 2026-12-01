@@ -14,6 +14,7 @@ import { durationLabel, validTempo, type SoloCaptureResult } from "./solo-audio"
 import { buildSoloTake, freestyleNameError, validSoloTake, reviewPreroll } from "./solo-take";
 import { elapsedLabel, musicalPosition } from "./solo-record-clock";
 import { useSoloRecord } from "./solo-record-state";
+import { frameFit, mirrorsPreview } from "./solo-video";
 import { MirroredWaveform } from "./mirrored-waveform";
 import { snapTrim, voicePeaksFrom } from "./solo-waveform";
 import { useStore } from "./store";
@@ -27,7 +28,20 @@ export function SoloRecordingScreen() {
   const [bars] = useState(() => engine.session?.bars ?? 1);
   const [words, setWords] = useState(() => takeWords(bars));
   const cameraPreview = useRef<HTMLVideoElement | null>(null);
-  useEffect(() => { const v = cameraPreview.current; if (v && engine.camera) { v.srcObject = engine.camera; void v.play().catch(() => {}); } return () => { if (v) v.srcObject = null; }; }, [engine]);
+  const [view, setView] = useState<{ fit: "cover" | "contain"; mirror: boolean }>(() => ({ fit: "cover", mirror: mirrorsPreview(engine.camera?.getVideoTracks()[0]?.getSettings().facingMode, engine.cameraFacing) }));
+  useEffect(() => {
+    const v = cameraPreview.current, stream = engine.camera; if (!v || !stream) return;
+    // Re-read on every size change (rotation, camera change) so fit and mirroring follow the active camera.
+    const measure = () => {
+      const t = stream.getVideoTracks()[0]?.getSettings() ?? {}, box = v.getBoundingClientRect();
+      const fit = frameFit(v.videoWidth, v.videoHeight);
+      console.info("[solo-camera]", { width: t.width, height: t.height, aspectRatio: t.aspectRatio, facingMode: t.facingMode, videoWidth: v.videoWidth, videoHeight: v.videoHeight, boxWidth: Math.round(box.width), boxHeight: Math.round(box.height), fit });
+      setView({ fit, mirror: mirrorsPreview(t.facingMode, engine.cameraFacing) });
+    };
+    v.addEventListener("loadedmetadata", measure); v.addEventListener("resize", measure);
+    v.srcObject = stream; void v.play().catch(() => {});
+    return () => { v.removeEventListener("loadedmetadata", measure); v.removeEventListener("resize", measure); v.srcObject = null; };
+  }, [engine]);
   const readPosition = () => {
     const session = engine.session;
     return session ? musicalPosition(engine.now, session.startAt, session.bpm, session.bars, session.countInAt, session.duration) : null;
@@ -141,7 +155,7 @@ export function SoloRecordingScreen() {
         {/* 9:16 frame sized by the free height; the cap keeps it inside the column width. Overlays are interface only, never captured. */}
         <div data-solo-frame className="relative aspect-[9/16] h-full overflow-hidden rounded-[1.75rem] border border-border bg-surface" style={{ maxHeight: "calc((min(100vw, 36rem) - 2rem) * 16 / 9)" }}>
           {settings.mode === "video"
-            ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" className="absolute inset-0 h-full w-full object-cover" />
+            ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" data-fit={view.fit} data-mirrored={view.mirror} className={`absolute inset-0 h-full w-full ${view.fit === "contain" ? "bg-black object-contain" : "object-cover"} ${view.mirror ? "-scale-x-100" : ""}`} />
             : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
           <span role="status" className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--primary)_30%,var(--background))] px-3.5 py-2 text-sm font-bold tabular-nums text-primary"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{status ?? `REC ${elapsedLabel(position?.elapsed ?? 0)}`}</span>
           {word && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background/90 via-background/50 to-transparent px-4 pb-5 pt-16 text-center">
@@ -198,6 +212,7 @@ export function SoloReviewScreen() {
   const [saved, setSaved] = useState<SoloSaved | null>(null);
   const [postOpen, setPostOpen] = useState(false);
   const videoPreview = useRef<HTMLVideoElement | null>(null);
+  const [videoFit, setVideoFit] = useState<"cover" | "contain">("cover");
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const origin = useRef<number | null>(null), posRef = useRef(0), lock = useRef(false), meta = useRef({ preroll: take ? reviewPreroll(take).value : 0, beatLength: 0 });
   const editRef = useRef(edit); editRef.current = edit;
@@ -375,7 +390,7 @@ export function SoloReviewScreen() {
       </div>
       <div className="flex flex-1 flex-col justify-center py-6">
         {load === "error" ? <div role="alert" className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center"><p className="text-sm">{loadError} Nothing was saved.</p>{ready && <Button variant="ghost" className="mt-2 h-11 text-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}</div> : <>
-          {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" className="mx-auto mb-4 block aspect-[9/16] h-[min(46svh,28rem)] rounded-3xl bg-surface object-cover" />}
+          {videoUrl && <video ref={videoPreview} src={videoUrl} muted playsInline preload="auto" aria-label="Recorded video" onLoadedMetadata={(e) => setVideoFit(frameFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))} className={`mx-auto mb-4 block aspect-[9/16] h-[min(46svh,28rem)] rounded-3xl ${videoFit === "contain" ? "bg-black object-contain" : "bg-surface object-cover"}`} />}
           {take && <MirroredWaveform height={150} duration={take.musicalDuration} bars={take.bars} beatSec={beatSec} beatPeaks={take.beatPeaks ?? []} voicePeaks={take.voicePeaks ?? []} position={pos} voiceShift={edit.timingMs / 1000}
             trim={{ start: edit.trimStart, end: edit.trimEnd }} disabled={load !== "ready" || busy}
             onTrim={(edge, t) => { const e = editRef.current; const v = snapTrim(edge, t, beatSec, length, edge === "start" ? e.trimEnd : e.trimStart); if (v !== e[edge === "start" ? "trimStart" : "trimEnd"]) setEdit(edge === "start" ? { trimStart: v } : { trimEnd: v }); }}

@@ -71,7 +71,7 @@ export function BeatLibrary() {
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   const [promo, setPromo] = useState(false);
-  const promotionAvailable = canPromoteBeat(s.mode);
+  const promotionAvailable = canPromoteBeat(s.me.role);
   useEffect(() => { if (!promotionAvailable) setPromo(false); }, [promotionAvailable]);
   useEffect(() => { setRecent(loadRecentBeats(s.uid)); }, [s.uid]);
 

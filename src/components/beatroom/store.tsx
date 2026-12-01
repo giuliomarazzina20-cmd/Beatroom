@@ -58,8 +58,8 @@ export type Scr =
   | { k: "watch"; room: string };
 
 export type Mode = "freestyler" | "producer";
-/** Promotion belongs to the active Producer mode, not the account's available roles. */
-export const canPromoteBeat = (mode: Mode): boolean => mode === "producer";
+/** Promotion is for accounts with a producer role; the Beat Library tab only exists outside Producer mode, so the mode switch cannot gate it. */
+export const canPromoteBeat = (role: Role | undefined): boolean => role === "producer" || role === "both";
 /** "rec" = solo Record (freestyler, opened from the Beat Room chooser) or Analytics (producer); "library" = Beat Library. */
 export type Tab = "home" | "rec" | "library" | "search" | "profile";
 export type Me = { name: string; username: string; bio: string; genres: string[]; instagram: string; photo: string | null; city?: string; role?: Role; id?: string };

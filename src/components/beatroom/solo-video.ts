@@ -4,6 +4,17 @@ export function videoTrim(edit: SoloEdit, preroll: number) {
   return { start: Math.max(0, edit.trimStart + preroll), end: Math.max(0, edit.trimEnd + preroll) };
 }
 
+/** How a camera frame sits in the 9:16 box: cover while the centered crop keeps at least 70% of the picture, else contain (black bars instead of a cut face). */
+export function frameFit(width: number, height: number): "cover" | "contain" {
+  if (!(width > 0) || !(height > 0)) return "cover";
+  const kept = width / height > 9 / 16 ? (height * 9 / 16) / width : (width * 16 / 9) / height;
+  return kept >= .7 ? "cover" : "contain";
+}
+/** Preview mirroring follows the camera that is really active; the requested one is only the fallback. */
+export function mirrorsPreview(actual: string | undefined, requested: "user" | "environment") {
+  return (actual === "user" || actual === "environment" ? actual : requested) === "user";
+}
+
 /** Centered 9:16 region of a frame, matching the object-cover preview; even sizes for the encoders. */
 export function portraitCrop(width: number, height: number) {
   const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
@@ -24,7 +35,9 @@ export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: Solo
   try {
     // Same centered vertical framing the user saw while recording and in Review.
     const source = await input.getPrimaryVideoTrack();
-    const crop = source ? portraitCrop(await source.getDisplayWidth(), await source.getDisplayHeight()) : null;
+    const sw = source ? await source.getDisplayWidth() : 0, sh = source ? await source.getDisplayHeight() : 0;
+    // Very different formats (e.g. landscape) are saved whole, exactly as the letterboxed preview showed them.
+    const crop = source && frameFit(sw, sh) === "cover" ? portraitCrop(sw, sh) : null;
     const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: mp4 ? "avc" : "vp8", bitrate: 2_000_000, ...(crop ? { crop } : {}) }, trim: videoTrim(edit, preroll), copy: false });
     // Conversion progress measures processed timestamps, not upload or the final operation.
     let lastPercent = -1;

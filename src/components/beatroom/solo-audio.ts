@@ -169,12 +169,22 @@ export class SoloAudioEngine {
     })();
     return this.micJob;
   }
+  /** Camera asked for; the preview reads the active one from the track and falls back to this. */
+  readonly cameraFacing = "user" as const;
   async enableCamera(enabled: boolean) {
     if (!enabled) { this.releaseCamera(); return; }
     if (this.camera?.active) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera recording is unavailable.");
     const gen = this.generation; let expired = false;
-    const request = navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 24, max: 30 } } }).then((stream) => {
+    // Only facingMode and an ideal landscape size: portrait/min/max/aspect hints make browsers crop the sensor frame (a zoomed picture).
+    const video: MediaTrackConstraints & { resizeMode?: string } = { facingMode: this.cameraFacing, width: { ideal: 1280 }, height: { ideal: 720 } };
+    if ((navigator.mediaDevices.getSupportedConstraints() as { resizeMode?: boolean }).resizeMode) video.resizeMode = "none";
+    const request = navigator.mediaDevices.getUserMedia({ audio: false, video }).then(async (stream) => {
+      const track = stream.getVideoTracks()[0];
+      try {
+        const zoom = (track?.getCapabilities?.() as { zoom?: { min?: number } } | undefined)?.zoom;
+        if (track && typeof zoom?.min === "number") await track.applyConstraints({ advanced: [{ zoom: zoom.min } as MediaTrackConstraintSet] });
+      } catch { /* zoom is optional */ }
       if (expired || gen !== this.generation) { stream.getTracks().forEach((t) => t.stop()); throw new Error("Camera request cancelled."); }
       return stream;
     });
