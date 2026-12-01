@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Bookmark, ChevronLeft, Download, Loader2, Play, Pause, Check } from "lucide-react";
+import { ChevronLeft, Play, Pause, Check } from "lucide-react";
 import logo from "@/assets/beatroom-logo.png";
 import { BEATS, type Beat } from "./data";
 import { useStore } from "./store";
@@ -171,40 +171,6 @@ export function PlayBtn({ on, onClick, size = 40 }: { on: boolean; onClick: () =
     <button onClick={onClick} aria-label={on ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full ${on ? "bg-primary text-primary-foreground" : "bg-foreground text-background"}`} style={{ width: size, height: size }}>
       {on ? <Pause className="h-4 w-4" fill="currentColor" /> : <Play className="h-4 w-4 translate-x-px" fill="currentColor" />}
     </button>
-  );
-}
-
-export function BeatRow({ b, pill, onSelect, selected, noProducerLink, onPreview }: { b: Beat; pill?: boolean; onSelect?: () => void; selected?: boolean; noProducerLink?: boolean; onPreview?: () => void }) {
-  const s = useStore();
-  const isCur = s.current?.id === b.id;
-  const on = isCur && s.playing;
-  const r = s.beatRating(b);
-  return (
-    <div className={`flex w-full max-w-full items-center gap-2.5 overflow-hidden ${pill ? `rounded-2xl border bg-surface p-2 pr-2.5 transition-colors hover:bg-surface-2 ${selected ? "border-purple" : isCur ? "border-primary/40" : "border-border"}` : "px-5 py-2"}`}>
-      <button onClick={onSelect ?? (() => s.play(b))} className="press relative shrink-0">
-        <Cover index={beatIdx(b)} title={b.title} size={52} />
-        {on && <span className="absolute inset-0 grid place-items-center rounded-xl bg-background/50"><Wave playing bars={4} tall={16} /></span>}
-      </button>
-      <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect ?? (() => s.play(b))}>
-        <button onClick={(e) => { if (onSelect) return; e.stopPropagation(); s.push({ k: "beat", id: b.id }); }} className={`block max-w-full truncate text-left font-display text-[15px] font-bold leading-tight hover:underline ${isCur ? "text-primary" : ""}`}>{b.title}</button>
-        <button disabled={noProducerLink} onClick={(e) => { e.stopPropagation(); s.push({ k: "producer", name: b.producer }); }} className="mt-0.5 block max-w-full truncate text-left text-xs font-semibold text-foreground/85 underline-offset-2 enabled:hover:underline">
-          Prod. {b.producer.replace("@", "")}
-        </button>
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground"><span className="text-primary">★</span> {r.avg.toFixed(1)} · {r.count} · {b.genre}</p>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <div className="flex items-center">
-          <button className="press p-1" onClick={() => s.toggleSave(b)} aria-label="Save">
-            <Bookmark className={`h-[18px] w-[18px] ${s.saved.has(b.id) ? "text-primary" : "text-muted-foreground"}`} fill={s.saved.has(b.id) ? "currentColor" : "none"} />
-          </button>
-          <button className="press p-1" onClick={() => s.download(b)} aria-label="Download">
-            {s.downloading === b.id ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Download className={`h-[18px] w-[18px] ${s.downloads.has(b.id) ? "text-purple-light" : "text-muted-foreground"}`} />}
-          </button>
-        </div>
-        <p className="whitespace-nowrap pr-1 text-[11px] font-semibold tabular-nums text-muted-foreground"><span className="text-purple-light">{b.bpm} BPM</span> · {b.duration}</p>
-      </div>
-      <PlayBtn on={on} onClick={onPreview ?? (() => s.play(b))} size={onPreview ? 44 : 40} />
-    </div>
   );
 }
 

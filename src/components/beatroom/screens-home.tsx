@@ -5,11 +5,11 @@ import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
 import { Bell, Eye, Heart, Send, Users, Clock, Radio } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
-import { HomeBeatRow, BeatInfoSheet } from "./home-beats";
+import { HomeBeatRow, BeatInfoSheet, BeatListRow } from "./home-beats";
 import { StoryTray } from "./story-viewer";
 import { loadLives, loadMyPrivateLives, type LiveRow } from "./live";
 import { homeCameraSwipe } from "@/lib/story-composition";
-import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, BeatRow, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
+import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, Sheet, Chip, beatIdx, ProgressRing } from "./ui";
 
 const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
@@ -108,7 +108,7 @@ export function GenreScreen({ g }: { g: string }) {
   const s = useStore();
   return (
     <Screen onBack={s.pop} title={g} sub="Beats curated for your flow.">
-      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => genresOf(b.genre).includes(g)).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-4 md:grid-cols-2">{BEATS.filter((b) => genresOf(b.genre).includes(g)).map((b) => <BeatListRow key={b.id} b={b} />)}</div>
     </Screen>
   );
 }
@@ -124,7 +124,7 @@ export function PlaylistScreen({ id }: { id: string }) {
         <h1 className="mt-4 font-display text-2xl font-bold">{pl.title}</h1>
         <p className="text-sm text-muted-foreground">{pl.beats.length} beats · Saved playlist</p>
       </div>
-      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-5 md:grid-cols-2">{pl.beats.map((id) => <BeatRow key={id} b={beatById(id)} pill />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 pb-40 pt-5 md:grid-cols-2">{pl.beats.map((id) => <BeatListRow key={id} b={beatById(id)} />)}</div>
     </Screen>
   );
 }

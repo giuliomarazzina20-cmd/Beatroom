@@ -11,6 +11,7 @@ import { ModeSwitch } from "./screens-producer";
 import { useEffect, useRef, useState } from "react";
 import { Search, QrCode, Pencil, Play, Bookmark, Share2, Check, Camera, Lock, TrendingUp, TrendingDown, Minus, WifiOff, MoreHorizontal, Settings, LogOut, Mic, Music2, LayoutGrid, Plus } from "lucide-react";
 import { BEATS, USERS, PRODUCERS, FREESTYLER_RANKING, PRODUCER_RANKING, FOLLOWING, SAVED_SESSIONS, GENRES, userByName, producerByName, beatById, beatStats, isDbBeat, fmt, kfmt, durSecs, type Session } from "./data";
+import { BeatListRow } from "./home-beats";
 import { useStore } from "./store";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ import { AvatarPicker, RolePicker } from "./screens-auth";
 import { StoryAvatar } from "./story-viewer";
 import { ProducerBeatList } from "./producer-beats";
 import { PostActions } from "./post-interactions";
-import { Avatar, Cover, Screen, BeatRow, Chip, Modal, Logo, beatIdx, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
+import { Avatar, Cover, Screen, Chip, Modal, Logo, beatIdx, Sheet, useIsDesktop, fileToDataUrl, validUsername } from "./ui";
 
 function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
   return (
@@ -325,9 +326,9 @@ function MockProducerProfile({ name }: { name: string }) {
         <button onClick={() => s.toggleFollow(p.name)} className={`press mt-4 w-full rounded-full py-3 font-semibold ${s.following.has(p.name) ? "bg-surface-2" : "bg-primary"}`}>{s.following.has(p.name) ? "Following" : "Follow"}</button>
       </div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Top beats</h2>
-      <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
+      <div className="grid grid-cols-1 gap-2 px-4 lg:grid-cols-2">{beats.map((b) => <BeatListRow key={b.id} b={b} />)}</div>
       <h2 className="px-5 pb-2 pt-6 font-display text-lg font-bold">Recent</h2>
-      <div className="space-y-2 px-4 pb-40">{[...beats].reverse().slice(0, 2).map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />)}</div>
+      <div className="space-y-2 px-4 pb-40">{[...beats].reverse().slice(0, 2).map((b) => <BeatListRow key={b.id} b={b} />)}</div>
     </Screen>
   );
 }
@@ -500,8 +501,8 @@ export function ProfileScreen() {
         </div>
       </div>
       <div data-profile-mode-content className="mx-auto grid max-w-5xl grid-cols-1 gap-2 p-4 md:px-8 lg:grid-cols-2 [&>p]:col-span-full">
-        {P && t === 0 && (mb.length ? mb.map((b) => <BeatRow key={b.id} b={b} pill noProducerLink />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
-        {P && t === 1 && (savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
+        {P && t === 0 && (mb.length ? mb.map((b) => <BeatListRow key={b.id} b={b} />) : <div className="px-1 text-sm text-muted-foreground">No beats yet. <button onClick={() => s.push({ k: "publish" })} className="font-semibold text-primary">Publish your first beat</button></div>)}
+        {P && t === 1 && (savedB.length ? savedB.map((b) => <BeatListRow key={b.id} b={b} />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>)}
         {!P && t === 0 && (pubs.length ? <div className="col-span-full"><PostGrid authorId={s.uid ?? ""} authorName={s.me.username} /></div> : <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No posts yet. Save a freestyle as public and it shows up here.<button onClick={() => s.push({ k: "room" })} className="press rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground">Start a Beat Room</button></div>)}
         {!P && t === 1 && (
           <>
@@ -513,12 +514,12 @@ export function ProfileScreen() {
             <p className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-primary lg:col-span-2"><Mic className="h-3.5 w-3.5" />Saved freestyles</p>
             {savedS.length ? savedS.map((x) => <SessionCard key={x.id} s={x} />) : <p className="px-1 text-sm text-muted-foreground">No saved freestyles.</p>}
             <p className="flex items-center gap-1.5 px-1 pt-4 text-xs font-semibold uppercase tracking-widest text-purple-light lg:col-span-2"><Music2 className="h-3.5 w-3.5" />Saved beats</p>
-            {savedB.length ? savedB.map((b) => <BeatRow key={b.id} b={b} pill />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>}
+            {savedB.length ? savedB.map((b) => <BeatListRow key={b.id} b={b} />) : <p className="px-1 text-sm text-muted-foreground">Save a beat using the bookmark icon.</p>}
           </>
         )}
         {!P && t === 2 && (dl.length ? dl.map((b) => (
           <div key={b.id}>
-            <BeatRow b={b} pill />
+            <BeatListRow b={b} />
             <p className="flex items-center gap-1 px-3 pt-1 text-[11px] text-purple-light"><Check className="h-3 w-3" />Available offline</p>
           </div>
         )) : <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground"><WifiOff className="h-6 w-6" />No downloaded beats.<br />Use the download icon on a beat.</div>)}

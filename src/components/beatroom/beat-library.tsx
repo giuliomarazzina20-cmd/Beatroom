@@ -5,7 +5,8 @@ import { addRecentBeat, catalogGenres, loadRecentBeats, storeRecentBeats } from 
 import { BEATS, GENRES, genresOf, type Beat } from "./data";
 import { exploreSections } from "./call-ui";
 import { canPromoteBeat, useStore } from "./store";
-import { BeatRow, Cover, Logo, PlayBtn, SectionTitle, Sheet, beatIdx } from "./ui";
+import { BeatListRow } from "./home-beats";
+import { Cover, Logo, SectionTitle, Sheet, beatIdx } from "./ui";
 
 const PROMO_EMAIL = "beatroomapp@gmail.com";
 const PROMO_MAILTO = "mailto:beatroomapp@gmail.com?subject=Beat%20promotion%20on%20Beatroom";
@@ -39,27 +40,6 @@ function PromoteSheet({ onClose }: { onClose: () => void }) {
         <a href={PROMO_MAILTO} className="press mt-2 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-primary px-5 py-4 font-display text-lg font-bold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Mail className="h-5 w-5" aria-hidden="true" />Email Beatroom</a>
       </div>
     </Sheet>
-  );
-}
-
-/** Search row: cover, title, producer and the matching hashtag open the beat; the play control uses the shared player. */
-function SearchBeatRow({ b, tag, onPick }: { b: Beat; tag?: string | undefined; onPick: (b: Beat) => void }) {
-  const s = useStore();
-  const on = s.current?.id === b.id && s.playing;
-  return (
-    <li className="flex min-w-0 items-center gap-1 pr-2">
-      <button onClick={() => { onPick(b); s.push({ k: "beat", id: b.id }); }} className="press flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-        <Cover index={beatIdx(b)} title={b.title} size={48} rounded="rounded-md" src={b.cover ?? null} />
-        <span className="min-w-0 flex-1">
-          <span className={`block truncate text-[15px] font-semibold leading-tight ${s.current?.id === b.id ? "text-primary" : ""}`}>{b.title}</span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
-            <span className="truncate">Prod. {b.producer.replace("@", "")}</span>
-            {tag && <span className="max-w-[55%] shrink-0 truncate rounded-full bg-purple/40 px-2 py-px text-[11px] font-semibold text-foreground">#{tag}</span>}
-          </span>
-        </span>
-      </button>
-      <PlayBtn on={on} onClick={() => { onPick(b); s.play(b); }} size={36} />
-    </li>
   );
 }
 
@@ -116,14 +96,14 @@ export function BeatLibrary() {
           recentBeats.length > 0 && (
             <section aria-label="Recent searches">
               <SectionTitle>Recent searches</SectionTitle>
-              <ul className="mb-8 grid grid-cols-1 gap-0.5 px-3 md:grid-cols-2 md:gap-x-4 md:px-6 lg:-mx-2 lg:px-0">{recentBeats.map((b) => <SearchBeatRow key={b.id} b={b} onPick={remember} />)}</ul>
+              <ul className="mb-8 grid grid-cols-1 gap-y-2 pl-5 pr-2 md:grid-cols-2 md:gap-x-6 md:pl-8 md:pr-6 lg:px-0">{recentBeats.map((b) => <BeatListRow key={b.id} as="li" b={b} onPick={remember} />)}</ul>
             </section>
           )
         ) : open ? (
           <section aria-label="Search results">
             {results.length ? <>
               <SectionTitle>Search results</SectionTitle>
-              <ul className="mb-8 grid grid-cols-1 gap-0.5 px-3 md:grid-cols-2 md:gap-x-4 md:px-6 lg:-mx-2 lg:px-0">{results.map(({ beat, tag }) => <SearchBeatRow key={beat.id} b={beat} tag={tag} onPick={remember} />)}</ul>
+              <ul className="mb-8 grid grid-cols-1 gap-y-2 pl-5 pr-2 md:grid-cols-2 md:gap-x-6 md:pl-8 md:pr-6 lg:px-0">{results.map(({ beat, tag }) => <BeatListRow key={beat.id} as="li" b={beat} tag={tag} onPick={remember} />)}</ul>
             </> : <p role="status" className="px-5 py-10 text-center text-base text-muted-foreground">No beats found</p>}
           </section>
         ) : (
@@ -152,7 +132,7 @@ export function BeatLibrary() {
                 </section>
                 <section aria-label="Recommended for you">
                   <SectionTitle>Recommended for you</SectionTitle>
-                  <div className="mb-8 grid gap-2 px-4 md:grid-cols-2 md:px-8 lg:px-0">{suggested.map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
+                  <div className="mb-8 grid grid-cols-1 gap-y-2 pl-5 pr-2 md:grid-cols-2 md:gap-x-6 md:pl-8 md:pr-6 lg:px-0">{suggested.map((b) => <BeatListRow key={b.id} b={b} />)}</div>
                 </section>
               </>
             )}
