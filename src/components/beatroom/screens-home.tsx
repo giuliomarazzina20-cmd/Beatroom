@@ -5,6 +5,7 @@ import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
 import { Bell, Eye, Heart, Send, Users, Clock, Radio } from "lucide-react";
 import { BEATS, PLAYLISTS, GENRES, genresOf, LIVES, LIVE_COMMENTS, beatById, fmt } from "./data";
 import { useStore } from "./store";
+import { HomeBeatRow, BeatInfoSheet } from "./home-beats";
 import { StoryTray } from "./story-viewer";
 import { loadLives, loadMyPrivateLives, type LiveRow } from "./live";
 import { homeCameraSwipe } from "@/lib/story-composition";
@@ -19,6 +20,8 @@ export function HomeScreen() {
   const savedB = BEATS.filter((b) => s.saved.has(b.id));
   const online = s.buddies.filter((b) => b.online);
   const swipe = useRef<{ x: number; y: number; time: number } | null>(null);
+  const [infoId, setInfoId] = useState<string | null>(null);
+  const info = infoId ? BEATS.find((b) => b.id === infoId) : undefined;
   return (
     <div className="animate-fade-up" onTouchStart={e => {
       const target = e.target as HTMLElement;
@@ -51,13 +54,13 @@ export function HomeScreen() {
               <button key={b.id} onClick={() => s.play(b)} className="press w-36 shrink-0 text-left">
                 <Cover index={beatIdx(b)} title={b.title} size={144} rounded="rounded-2xl" big />
                 <p className="mt-2 truncate text-sm font-semibold">{b.title}</p>
-                <p className="truncate text-xs text-muted-foreground">Prod. {b.producer.replace("@", "")} · {b.bpm} BPM · {b.genre}</p>
+                <p className="truncate text-xs text-muted-foreground">Prod. {b.producer.replace("@", "")}</p>
               </button>
             ))}
           </div>
 
           <SectionTitle>For you</SectionTitle>
-          <div className="mb-7 grid gap-2 px-4 md:grid-cols-2 md:px-8 lg:px-0">{BEATS.slice(0, 10).map((b) => <BeatRow key={b.id} b={b} pill />)}</div>
+          <ul className="mb-7 grid grid-cols-1 gap-y-2 pl-5 pr-2 md:grid-cols-2 md:gap-x-6 md:pl-8 md:pr-6 lg:px-0">{BEATS.slice(0, 10).map((b) => <HomeBeatRow key={b.id} b={b} onInfo={(x) => setInfoId(x.id)} />)}</ul>
 
           <SectionTitle>Freestyles</SectionTitle>
           <div className="mb-7 px-4 md:px-8 lg:px-0"><FreestylePosts /></div>
@@ -96,6 +99,7 @@ export function HomeScreen() {
           </div>
         </aside>
       </div>
+      {info && <BeatInfoSheet b={info} onClose={() => setInfoId(null)} />}
     </div>
   );
 }
