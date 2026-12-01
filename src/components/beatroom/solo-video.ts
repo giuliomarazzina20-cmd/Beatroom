@@ -23,7 +23,7 @@ export function portraitCrop(width: number, height: number) {
 }
 
 /** Compose edited camera footage with the exact offline Review mix, not the raw microphone. */
-export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: SoloEdit, preroll: number, onProgress?: (progress: number) => void) {
+export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: SoloEdit, preroll: number, onProgress?: (progress: number) => void, mirrored = false) {
   const loadedAt = performance.now();
   const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, Mp4OutputFormat, WebMOutputFormat, AudioBufferSource, AudioSampleSink, VideoSampleSink, Conversion, canEncodeVideo, canEncodeAudio } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
@@ -38,7 +38,9 @@ export async function renderSoloVideo(blob: Blob, mixed: AudioBuffer, edit: Solo
     const sw = source ? await source.getDisplayWidth() : 0, sh = source ? await source.getDisplayHeight() : 0;
     // Very different formats (e.g. landscape) are saved whole, exactly as the letterboxed preview showed them.
     const crop = source && frameFit(sw, sh) === "cover" ? portraitCrop(sw, sh) : null;
-    const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: mp4 ? "avc" : "vp8", bitrate: 2_000_000, ...(crop ? { crop } : {}) }, trim: videoTrim(edit, preroll), copy: false });
+    // Bake the take's preview orientation into pixels, not optional player metadata.
+    // Centered crop/letterbox is symmetric; interface overlays are not in the raw footage.
+    const conversion = await Conversion.init({ input, output, composable: true, audio: { discard: true }, video: { codec: mp4 ? "avc" : "vp8", bitrate: 2_000_000, flip: mirrored, allowTransformationMetadata: false, ...(crop ? { crop } : {}) }, trim: videoTrim(edit, preroll), copy: false });
     // Conversion progress measures processed timestamps, not upload or the final operation.
     let lastPercent = -1;
     conversion.onProgress = (progress) => {

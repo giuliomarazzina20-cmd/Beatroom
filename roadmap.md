@@ -1,3 +1,7 @@
+# Solo — stessa orientazione in registrazione, Review e file
+- [x] Specchiatura congelata per take; Review e Save/Save all/Post usano la stessa orientazione, inclusa nell’identità del file, senza modificare file esistenti, chiamate o storie.
+- [x] Browser autenticato a 402×725 e 1280×1800: frontale 720×1280 e posteriore 1280×720 sintetiche, Recording/Review coerenti, due Save privati reali e lettura dei pixel dai file salvati. Rimossi solo i due file/record di prova; 73 test passati e compilazione OK. Dispositivi fisici non verificati; Post e Save all condividono il percorso verificato ma non sono stati eseguiti nel browser.
+
 # Home — pulizia e accesso Live
 - [x] Intestazione con "Beatroom" centrato e tasto Live rosso a sinistra; rimossi riquadro "Live now" e sezione generi; schermata Live con stato vuoto e "Start a live" che apre la scelta Buddy/Random. Provato da account reale a 402×725 e 1280×1800.
 - [x] Scelta utente: Demo Room tolta dalla schermata Live, che mostra solo live vere o lo stato vuoto. Verificato a 402×725 e 1280×1800.

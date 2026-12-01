@@ -24,7 +24,8 @@ export type SoloTake = {
   status: "ready" | "failed";
   error: string | null;
   audio: { blob: Blob; mime: string; fileDuration: number | null; decodable: boolean } | null;
-  video?: { blob: Blob; mime: string } | null;
+  /** Orientation frozen at capture start; absent on legacy takes means native orientation. */
+  video?: { blob: Blob; mime: string; mirrored?: boolean } | null;
   beat: { id: string; title: string; audioPath: string | null; producer?: string; duration?: string; genre?: string; mood?: string };
   bpm: number; bars: number; words: string[];
   /** Real musical time played (stops early when Stop is pressed); not derived from bars. */

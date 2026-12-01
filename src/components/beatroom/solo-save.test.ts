@@ -15,6 +15,16 @@ const take = (id: string, over: Partial<SoloTake> = {}): SoloTake => ({
 const item = (t: SoloTake): SaveQueueItem => ({ take: t, snap: snapshotTake(t) });
 
 describe("snapshotTake", () => {
+  it("freezes each take's preview orientation for Save, Save all and Post", () => {
+    const video = { blob: new Blob(["video"]), mime: "video/webm", mirrored: true };
+    const t = take("front", { video });
+    const snap = snapshotTake(t);
+    video.mirrored = false;
+    expect(snap.videoMirrored).toBe(true);
+    expect(snapshotTake(t).videoMirrored).toBe(false);
+    expect(snapshotTake(t).key).not.toBe(snap.key);
+    expect(snapshotTake(take("legacy", { video: { blob: video.blob, mime: video.mime } })).videoMirrored).toBe(false);
+  });
   it("freezes name and edits so later mutations can't change an in-flight save", () => {
     const t = take("a", { edit: { trimStart: 1, trimEnd: 9, timingMs: 20, voice: .5, beat: .5 } });
     const snap = snapshotTake(t);

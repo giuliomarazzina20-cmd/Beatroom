@@ -3,6 +3,7 @@ import { recMime } from "./recorder";
 import { audioUrl } from "./audio";
 import type { Beat } from "./data";
 import { createMixLimiter } from "./solo-export";
+import { mirrorsPreview } from "./solo-video";
 
 export type SoloSettings = { beatId: string | null; countIn: boolean; words: boolean; headphones: boolean; mode: "audio" | "video"; calibrationMs: number | null };
 export const SOLO_DEFAULTS: SoloSettings = { beatId: null, countIn: true, words: true, headphones: false, mode: "audio", calibrationMs: null };
@@ -68,7 +69,7 @@ const VOICE_TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;code
 export function pickVoiceMime(supported: (m: string) => boolean = (m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) {
   return VOICE_TYPES.find((m) => supported(m)) ?? "";
 }
-export type SoloCaptureResult = { blob: Blob; mime: string; fileDuration: number; captureStartedAt: number | null; stoppedAt: number; video?: { blob: Blob; mime: string } | null };
+export type SoloCaptureResult = { blob: Blob; mime: string; fileDuration: number; captureStartedAt: number | null; stoppedAt: number; video?: { blob: Blob; mime: string; mirrored?: boolean } | null };
 export type SoloLifecycle = "idle" | "running" | "suspended" | "closed";
 export type SoloTimeline = { startAt: number; bpm: number; bars: number; duration: number; endAt: number; countInAt: number | null; calibrationMs: number | null; captureStartedAt: number | null; peaks: number[] };
 /** Scoped to solo Record only: never taps or reuses the live-call context. */
@@ -104,7 +105,7 @@ export class SoloAudioEngine {
   /** Headphone-mode vocal polish between mic gain and capture: rumble filter + gentle leveling. */
   private vocalChain: AudioNode[] = [];
   session: SoloTimeline | null = null;
-  private capture: { recorder: MediaRecorder; mime: string; startedAt: number | null; stoppedAt: number | null; interrupted: boolean; done: Promise<Blob>; video: boolean } | null = null;
+  private capture: { recorder: MediaRecorder; mime: string; startedAt: number | null; stoppedAt: number | null; interrupted: boolean; done: Promise<Blob>; video: boolean; mirrored: boolean } | null = null;
 
   /** Must be called synchronously in a click handler before fetching/permissions. */
   async resume() {
@@ -271,7 +272,8 @@ export class SoloAudioEngine {
     try { recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 128000, ...(video ? { videoBitsPerSecond: 2_000_000 } : {}) }); }
     catch { throw new Error("Recording couldn't start on this device. Try again."); }
     const chunks: Blob[] = [];
-    const cap = { recorder, video, mime: recorder.mimeType || mime, startedAt: null as number | null, stoppedAt: null as number | null, interrupted: false, done: null as unknown as Promise<Blob> };
+    const mirrored = video && mirrorsPreview(this.camera?.getVideoTracks()[0]?.getSettings().facingMode, this.cameraFacing);
+    const cap = { recorder, video, mirrored, mime: recorder.mimeType || mime, startedAt: null as number | null, stoppedAt: null as number | null, interrupted: false, done: null as unknown as Promise<Blob> };
     cap.done = new Promise<Blob>((resolve, reject) => {
       recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
       recorder.onstop = () => {
@@ -312,7 +314,7 @@ export class SoloAudioEngine {
     if (!cap) throw new Error("No audio was captured for this take.");
     if (cap.recorder.state !== "inactive") cap.recorder.stop();
     const blob = await bounded(cap.done, "Finishing the take took too long. Try again.", 10000);
-    const result = { blob, mime: blob.type || cap.mime, fileDuration: 0, captureStartedAt: cap.startedAt, stoppedAt, video: cap.video ? { blob, mime: blob.type || cap.mime } : null };
+    const result = { blob, mime: blob.type || cap.mime, fileDuration: 0, captureStartedAt: cap.startedAt, stoppedAt, video: cap.video ? { blob, mime: blob.type || cap.mime, mirrored: cap.mirrored } : null };
     if (!blob.size) throw Object.assign(new Error("No audio was captured. Check your microphone and try again."), { result });
     const c = this.context; if (!c) throw Object.assign(new Error("Audio closed before the take was ready."), { result });
     try {

@@ -6,6 +6,13 @@ const session: SoloTimeline = { startAt: 10, bpm: 120, bars: 8, duration: 16, en
 const base = { session, beat: { id: "db:1", title: "T", audioPath: "p/b/x.mp3" }, words: [], gains: { mic: 1, voiceMonitor: 0, beatMonitor: 1 } };
 
 describe("Solo take capture", () => {
+  it("retains the front/rear preview orientation independently for each finalized take", () => {
+    const blob = new Blob(["video"]);
+    for (const mirrored of [true, false]) {
+      const t = buildSoloTake({ ...base, capture: { blob, stoppedAt: 15, video: { blob, mime: "video/webm", mirrored } }, error: null });
+      expect(t.video?.mirrored).toBe(mirrored);
+    }
+  });
   it("snapshots source metadata, gains and peaks independently of the next capture", () => {
     const beat = { ...base.beat, producer: "producer-a" }, words = ["first"], voicePeaks = [.2];
     const timeline = { ...session, peaks: [.5] }, gains = { ...base.gains };

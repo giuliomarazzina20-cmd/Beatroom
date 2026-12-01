@@ -21,7 +21,7 @@ export type SoloFile = { key: string; blob: Blob; duration: number; mime: string
  * Frozen copy of everything one save needs. Late edits, renames or callbacks can never
  * change an in-flight save: the snapshot is taken when the operation starts.
  */
-export type SaveSnapshot = { takeId: string; name: string; edit: SoloEdit; key: string; headphones: boolean; preroll: number; video: boolean; audioBlob: Blob | null; videoBlob: Blob | null; beat: SoloTake["beat"] };
+export type SaveSnapshot = { takeId: string; name: string; edit: SoloEdit; key: string; headphones: boolean; preroll: number; video: boolean; videoMirrored: boolean; audioBlob: Blob | null; videoBlob: Blob | null; beat: SoloTake["beat"] };
 const sourceIds = new WeakMap<Blob, number>();
 let sourceId = 0;
 function blobVersion(blob: Blob | null | undefined) {
@@ -34,8 +34,9 @@ export function snapshotTake(take: SoloTake): SaveSnapshot {
   const headphones = take.headphones !== false;
   const edit = clampEdit(take.edit ? { ...take.edit } : defaultEdit(take.musicalDuration), take.musicalDuration);
   const preroll = reviewPreroll(take).value;
-  const key = [exportKey(take.id, take.beat.id, edit, headphones, preroll), take.beat.audioPath, blobVersion(take.audio?.blob), blobVersion(take.video?.blob), "mp3-192-video-avc-aac-or-vp8-opus-v1"].join(":");
-  return Object.freeze({ takeId: take.id, name: (take.name ?? "").trim(), edit: Object.freeze(edit), key, headphones, preroll, video: !!take.video, audioBlob: take.audio?.blob ?? null, videoBlob: take.video?.blob ?? null, beat: Object.freeze({ ...take.beat }) });
+  const videoMirrored = take.video?.mirrored === true;
+  const key = [exportKey(take.id, take.beat.id, edit, headphones, preroll), take.beat.audioPath, blobVersion(take.audio?.blob), blobVersion(take.video?.blob), "mp3-192-video-avc-aac-or-vp8-opus-v1", ...(videoMirrored ? ["mirrored-frames-v1"] : [])].join(":");
+  return Object.freeze({ takeId: take.id, name: (take.name ?? "").trim(), edit: Object.freeze(edit), key, headphones, preroll, video: !!take.video, videoMirrored, audioBlob: take.audio?.blob ?? null, videoBlob: take.video?.blob ?? null, beat: Object.freeze({ ...take.beat }) });
 }
 
 /** One cached render + one authorized upload per take version; a name-only change reuses both. */
@@ -73,7 +74,7 @@ export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: S
     if ((g.voice > 0 || g.beat > 0) && bufferRms(mixed) < 1e-4) throw new Error("video:The final mix is silent.");
     onPhase?.("preparing-video");
     // The video encoder consumes the AudioBuffer directly: no unused MP3 encode/decode.
-    blob = await renderSoloVideo(snap.videoBlob, mixed, snap.edit, snap.preroll, (p) => onPhase?.("preparing-video", p));
+    blob = await renderSoloVideo(snap.videoBlob, mixed, snap.edit, snap.preroll, (p) => onPhase?.("preparing-video", p), snap.videoMirrored);
     mime = blob.type;
     timings['videoMs'] = performance.now() - at;
   } else {
