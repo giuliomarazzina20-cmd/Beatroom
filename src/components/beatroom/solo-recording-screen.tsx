@@ -155,7 +155,7 @@ export function SoloRecordingScreen() {
         {/* 9:16 frame sized by the free height; the cap keeps it inside the column width. Overlays are interface only, never captured. */}
         <div data-solo-frame className="relative aspect-[9/16] h-full overflow-hidden rounded-[1.75rem] border border-border bg-surface" style={{ maxHeight: "calc((min(100vw, 36rem) - 2rem) * 16 / 9)" }}>
           {settings.mode === "video"
-            ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" data-fit={view.fit} data-mirrored={view.mirror} className={`absolute inset-0 h-full w-full ${view.fit === "contain" ? "bg-black object-contain" : "object-cover"} ${view.mirror ? "-scale-x-100" : ""}`} />
+            ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" data-fit={view.fit} data-mirrored={view.mirror} style={view.mirror ? { transform: "scaleX(-1)" } : undefined} className={`absolute inset-0 h-full w-full ${view.fit === "contain" ? "bg-black object-contain" : "object-cover"}`} />
             : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
           <span role="status" className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--primary)_30%,var(--background))] px-3.5 py-2 text-sm font-bold tabular-nums text-primary"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{status ?? `REC ${elapsedLabel(position?.elapsed ?? 0)}`}</span>
           {word && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background/90 via-background/50 to-transparent px-4 pb-5 pt-16 text-center">
