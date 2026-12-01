@@ -4,7 +4,7 @@ import { searchBeats } from "./beat-search";
 import { addRecentBeat, catalogGenres, loadRecentBeats, storeRecentBeats } from "./recent-searches";
 import { BEATS, GENRES, genresOf, type Beat } from "./data";
 import { exploreSections } from "./call-ui";
-import { useStore } from "./store";
+import { canPromoteBeat, useStore } from "./store";
 import { BeatRow, Cover, Logo, PlayBtn, SectionTitle, Sheet, beatIdx } from "./ui";
 
 const PROMO_EMAIL = "beatroomapp@gmail.com";
@@ -71,6 +71,8 @@ export function BeatLibrary() {
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
   const [promo, setPromo] = useState(false);
+  const promotionAvailable = canPromoteBeat(s.mode);
+  useEffect(() => { if (!promotionAvailable) setPromo(false); }, [promotionAvailable]);
   useEffect(() => { setRecent(loadRecentBeats(s.uid)); }, [s.uid]);
 
   const term = query.trim();
@@ -126,13 +128,13 @@ export function BeatLibrary() {
           </section>
         ) : (
           <>
-            <div className="mb-7 px-4 md:px-8 lg:px-0">
+            {promotionAvailable && <div className="mb-7 px-4 md:px-8 lg:px-0">
               <button onClick={() => setPromo(true)} className="press flex w-full items-center gap-4 overflow-hidden rounded-2xl bg-burgundy py-2.5 pl-4 pr-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <Vinyl size={56} />
                 <span className="min-w-0 flex-1 font-display text-lg font-bold leading-tight">Promote your beat here</span>
                 <ChevronRight className="h-6 w-6 shrink-0" aria-hidden="true" />
               </button>
-            </div>
+            </div>}
             {BEATS.length === 0 ? (
               <p className="mx-5 rounded-2xl bg-surface px-5 py-10 text-center text-sm text-muted-foreground md:mx-8 lg:mx-0">No beats published yet. New beats appear here as soon as producers publish them.</p>
             ) : (
@@ -157,7 +159,7 @@ export function BeatLibrary() {
           </>
         )}
       </div>
-      {promo && <PromoteSheet onClose={() => setPromo(false)} />}
+      {promotionAvailable && promo && <PromoteSheet onClose={() => setPromo(false)} />}
     </div>
   );
 }
