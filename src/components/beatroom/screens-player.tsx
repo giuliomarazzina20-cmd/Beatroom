@@ -41,7 +41,7 @@ export function FullPlayer() {
   }, [b, real, s.playing]);
   if (!b) return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-background">
-      <div className="text-center"><p className="text-muted-foreground">Nothing is playing.</p><button onClick={s.pop} className="press mt-3 rounded-full bg-surface px-4 py-2 font-semibold">Close</button></div>
+      <div className="text-center"><p className="text-muted-foreground">Nothing is playing.</p><button aria-label="Close player" onClick={s.pop} className="press mt-3 rounded-full bg-surface px-4 py-2 font-semibold">Close</button></div>
     </div>
   );
   const time = real ? s.audio.time : fake;

@@ -354,9 +354,9 @@ function ChatConversation({ userId, active }: { userId: string; active: boolean 
   const openProfile = () => other && s.push({ k: "user", name: other.username });
 
   const ui = (
-    <div ref={frame} className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col bg-background safe-top">
+    <div ref={frame} data-swipe-back-scope className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col bg-background safe-top">
       <header className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2">
-        <button onClick={s.pop} aria-label="Back" className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        <button data-swipe-back onClick={s.pop} aria-label="Back" className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         <button onClick={openProfile} disabled={!other} className="press flex min-w-0 items-center gap-2.5 text-left">
           <Avatar name={other?.display_name ?? "?"} photo={other?.avatar_url ?? null} size={36} />
           <span className="min-w-0"><span className="block truncate text-sm font-semibold">{other?.display_name ?? "Unavailable profile"}</span>{other && <span className="block truncate text-[11px] text-muted-foreground">@{other.username}</span>}</span>

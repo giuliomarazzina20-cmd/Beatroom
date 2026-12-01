@@ -100,9 +100,9 @@ export function Screen({ title, onBack, children, right, sub, keyboardSafe = fal
     return () => { viewport.removeEventListener("resize", update); viewport.removeEventListener("scroll", update); };
   }, [keyboardSafe]);
   const content = (
-    <div ref={frame} className={`${keyboardSafe ? "fixed inset-x-0 top-0 h-dvh z-40 overflow-x-hidden" : "absolute inset-0 z-20 animate-fade-up"} flex flex-col bg-background safe-top`}>
+    <div ref={frame} data-swipe-back-scope className={`${keyboardSafe ? "fixed inset-x-0 top-0 h-dvh z-40 overflow-x-hidden" : "absolute inset-0 z-20 animate-fade-up"} flex flex-col bg-background safe-top`}>
       <div className="flex items-center justify-between px-3 py-2">
-        <button onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        <button data-swipe-back onClick={onBack} aria-label="Back" className="press grid h-10 w-10 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         {right ?? <span className="w-10" />}
       </div>
       <div ref={scroll} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y">
@@ -132,7 +132,7 @@ function Overlay({ children }: { children: ReactNode }) {
 
 export function Sheet({ onClose, children, title }: { onClose: () => void; children: ReactNode; title?: string }) {
   return (
-    <Overlay><div className="fixed inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px] lg:items-center lg:justify-center lg:p-8" onClick={onClose}>
+    <Overlay><div data-swipe-back-scope data-swipe-dismiss className="fixed inset-0 z-50 flex items-end bg-background/70 backdrop-blur-[2px] lg:items-center lg:justify-center lg:p-8" onClick={onClose}>
       <div className="no-scrollbar max-h-[88dvh] w-full touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl border-t border-border bg-surface p-5 safe-bottom animate-sheet-up md:mx-auto md:max-w-xl lg:max-w-lg lg:rounded-3xl lg:border lg:animate-fade-up" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-muted-foreground/40 lg:hidden" />
         {title && <h2 className="mb-3 font-display text-2xl font-bold">{title}</h2>}
@@ -144,7 +144,7 @@ export function Sheet({ onClose, children, title }: { onClose: () => void; child
 
 export function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
-    <Overlay><div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up" onClick={onClose}>
+    <Overlay><div data-swipe-back-scope data-swipe-dismiss className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm animate-fade-up" onClick={onClose}>
       <div className="no-scrollbar max-h-[90dvh] w-full max-w-md touch-pan-y overflow-y-auto overscroll-contain rounded-3xl border border-border bg-surface p-6" onClick={(e) => e.stopPropagation()}>{children}</div>
     </div></Overlay>
   );

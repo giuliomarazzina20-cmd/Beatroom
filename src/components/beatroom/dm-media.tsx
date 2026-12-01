@@ -288,7 +288,7 @@ export function DmPhotoViewer({ url, onClose, onError }: { url: string; onClose:
             <img src={url} alt="Shared photo enlarged" onError={onError} draggable={false} className="block max-h-full max-w-full select-none object-contain" />
           </div>
         </div>
-        <Button variant="secondary" size="icon" className="dm-photo-back absolute h-11 w-11 rounded-full" aria-label="Back to conversation" title="Back to conversation" onClick={close}><ArrowLeft className="h-5 w-5" /></Button>
+        <Button data-swipe-back variant="secondary" size="icon" className="dm-photo-back absolute h-11 w-11 rounded-full" aria-label="Back to conversation" title="Back to conversation" onClick={close}><ArrowLeft className="h-5 w-5" /></Button>
       </DialogPrimitive.Content>
     </DialogPortal>
   </Dialog>;

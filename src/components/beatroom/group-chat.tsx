@@ -184,9 +184,9 @@ export function GroupChatScreen({ groupId, active = true }: { groupId: string; a
   const pending = local.filter((l) => !msgs.some((m) => m.id === l.id));
 
   const ui = (
-    <div ref={frame} className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col bg-background safe-top">
+    <div ref={frame} data-swipe-back-scope className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col bg-background safe-top">
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <button onClick={s.pop} aria-label="Back" className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
+        <button data-swipe-back onClick={s.pop} aria-label="Back" className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface"><ChevronLeft className="h-5 w-5" /></button>
         <button onClick={() => setInfo(true)} disabled={!group.data} className="press flex min-w-0 items-center gap-2.5 text-left">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><Users className="h-4 w-4" /></span>
           <span className="min-w-0"><span className="block truncate text-sm font-semibold">{group.data?.name ?? (group.isSuccess ? "Group unavailable" : "Group")}</span><span className="block truncate text-[11px] text-muted-foreground">{members.length ? `${members.length} members` : ""}</span></span>

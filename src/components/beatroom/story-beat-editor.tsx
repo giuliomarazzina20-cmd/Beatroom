@@ -39,7 +39,7 @@ export function StoryBeatEditor({ current, duration, hasOriginal, preview, onDon
   const term = search.toLowerCase().replace(/^@/, "");
   const rows = BEATS.filter(b => b.audioPath && b.producerId && (!saved || s.saved.has(b.id)) && `${b.title} ${b.producer}`.toLowerCase().includes(term));
   return <div role="dialog" aria-label="Story beat" className="absolute inset-0 z-30 flex flex-col bg-background/95 pt-[max(12px,env(safe-area-inset-top))]">
-    <div className="flex items-center justify-between px-3"><Button variant="ghost" onClick={() => { stop(); onCancel(); }}><X />Cancel</Button>{draft && <Button variant="ghost" disabled={loading || !buffer.current} onClick={() => { stop(); onDone(draft); }}><Check />Done</Button>}</div>
+    <div className="flex items-center justify-between px-3"><Button data-swipe-back variant="ghost" onClick={() => { stop(); onCancel(); }}><X />Cancel</Button>{draft && <Button variant="ghost" disabled={loading || !buffer.current} onClick={() => { stop(); onDone(draft); }}><Check />Done</Button>}</div>
     <div className="relative mx-auto my-3 aspect-[9/16] min-h-0 w-auto max-w-[40%] flex-1 overflow-hidden rounded-lg">{preview}</div>
     <div className="flex max-h-[60%] min-h-0 flex-col rounded-t-3xl border-t border-border bg-surface px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-4">
       <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/40" />

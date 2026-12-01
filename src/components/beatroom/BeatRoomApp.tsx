@@ -37,6 +37,7 @@ import { RoomChooser, BuddiesScreen, Preflight, RandomScreen, WaitingScreen, Cal
 import { replaceSessionRating } from "./session-recordings";
 import { FREESTYLE_COLUMNS, persistFreestyle, toSession, type FreestyleRecord } from "./freestyle-record";
 import { POST_QUERY, useQueryClient } from "./freestyle-posts";
+import { useAppSwipes } from "./app-swipes";
 
 const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review", "solo-session", "story-create"];
 
@@ -48,6 +49,8 @@ export default function BeatRoomApp() {
   const queryClient = useQueryClient();
   const [splash, setSplash] = useState<"on" | "fade" | "done">("on");
   const [tab, setTab] = useState<Tab>("home");
+  const tabTrail = useRef<Tab[]>([]);
+  const tabRef = useRef(tab); tabRef.current = tab;
   const [profileTab, setProfileTab] = useState(0);
   const [stack, setStack] = useState<Scr[]>([]);
   const stackRef = useRef<Scr[]>([]); stackRef.current = stack;
@@ -266,6 +269,7 @@ export default function BeatRoomApp() {
   }, []);
   useEffect(() => {
     if (uid === undefined) return;
+    tabTrail.current = [];
     if (uid === null) { setMe(null); setNeedsProfile(false); setProfiles([]); setFollows([]); setMySessions([]); setSaved(new Set()); setNotifs([]); return; }
     refreshSocial(uid);
     const unsub = subscribeNotifications(uid, (row) => {
@@ -354,7 +358,7 @@ export default function BeatRoomApp() {
 
   const store: Store = useMemo(() => ({
     tab, profileTab, setProfileTab,
-    goTab: (t, pt) => { setStack([]); setTab(t); if (pt !== undefined) setProfileTab(pt); },
+    goTab: (t, pt) => { if (t !== tabRef.current) tabTrail.current = [...tabTrail.current, tabRef.current].slice(-30); setStack([]); setTab(t); if (pt !== undefined) setProfileTab(pt); },
     push: (s) => setStack((x) => [...x, s]),
     pop: () => setStack((x) => x.slice(0, -1)),
     replace: (s) => setStack((x) => [...x.slice(0, -1), s]),
@@ -583,6 +587,22 @@ export default function BeatRoomApp() {
   };
   const nav = (t: Tab) => store.goTab(t);
   const roomOn = top?.k === "room" || (!P && tab === "rec" && !top);
+  useAppSwipes(() => {
+    // The shared catalog player must never change the beat controlled by an active call.
+    if (stackRef.current.some(screen => screen.k === "call") || soloOwnsAudio.current) return;
+    skip(1);
+  }, () => {
+    const previous = tabTrail.current.pop();
+    if (previous) { setStack([]); setTab(previous); }
+  }, () => !stackRef.current.length && tabTrail.current.length > 0);
+  const backSelectors: Partial<Record<Scr["k"], string>> = {
+    room: 'button[aria-label="Close"]', preflight: 'button[aria-label="Close"]',
+    random: 'button[aria-label="Cancel"]', waiting: 'button[aria-label="Cancel"]',
+    call: 'button[aria-label="Leave Call"]', watch: 'button[aria-label="Back"]',
+    "solo-recording": 'button[aria-label="Close take"]',
+    "solo-review": 'button[aria-label="Back to session"]',
+    player: 'button[aria-label="Close player"]',
+  };
 
   return (
     <StoreCtx.Provider value={store}>
@@ -608,7 +628,7 @@ export default function BeatRoomApp() {
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
           {hydrated && uid === null && <AuthScreen />}
           {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); }} />}
-          {me && <div className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
+          {me && <div data-swipe-back-scope data-swipe-tab-back={tab !== "rec" || P ? "" : undefined} data-swipe-back-selector={tab === "rec" && !P ? 'button[aria-label="Close recording flow"]' : undefined} className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
               {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
               {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen active={soloActive && !top} />)}
@@ -618,12 +638,12 @@ export default function BeatRoomApp() {
             </div>
           </div>}
 
-          {stack.map((s, i) => <div key={i} className={i === stack.length - 1 ? "" : "hidden"}>{renderScr(s, i === stack.length - 1)}</div>)}
+          {stack.map((s, i) => <div key={i} data-swipe-back-scope data-swipe-back-selector={backSelectors[s.k]} className={i === stack.length - 1 ? "" : "hidden"}>{renderScr(s, i === stack.length - 1)}</div>)}
 
           {showNav && current && !soloActive && (
-            <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] z-30 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-2 pr-3 backdrop-blur animate-fade-up md:inset-x-auto md:right-6 md:w-[420px] lg:bottom-6">
-              <button onClick={() => store.push({ k: "player" })} aria-label="Open player" className="shrink-0"><Cover index={beatIdx(current)} title={current.title} size={42} rounded="rounded-lg" /></button>
-              <button onClick={() => store.push({ k: "player" })} aria-label="Open player" className="min-w-0 flex-1 text-left">
+            <div data-mini-player className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] z-30 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-2 pr-3 backdrop-blur animate-fade-up md:inset-x-auto md:right-6 md:w-[420px] lg:bottom-6">
+              <button data-mini-beat-content onClick={() => store.push({ k: "player" })} aria-label="Open player" className="shrink-0"><Cover index={beatIdx(current)} title={current.title} size={42} rounded="rounded-lg" /></button>
+              <button data-mini-beat-content onClick={() => store.push({ k: "player" })} aria-label="Open player" className="min-w-0 flex-1 text-left">
                 <p className="truncate font-display text-sm font-bold">{current.title}</p>
                 <p className="truncate text-xs text-muted-foreground">{current.producer}</p>
               </button>

@@ -184,7 +184,7 @@ export function StoryCreateScreen({ active }: { active: boolean }) {
   const canvasPreview = selection && (selection.info.kind === "photo" ? <img src={selection.url} alt="Story preview" className="h-full w-full object-contain" /> : <video src={selection.url} muted playsInline className="h-full w-full object-contain" />);
   const beat = composition.beat ? BEATS.find(b => b.id === `db:${composition.beat?.id}`) : null;
 
-  return createPortal(<div ref={frame} data-story-create className="story-creator fixed inset-0 z-40 flex flex-col bg-background">
+  return createPortal(<div ref={frame} data-story-create data-swipe-back-scope data-swipe-back-selector='button[aria-label="Close story creator"]' className="story-creator fixed inset-0 z-40 flex flex-col bg-background">
     <input ref={input} type="file" accept={ACCEPT} className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void choose(f); }} />
     <header className={`z-20 flex shrink-0 items-center justify-between px-3 pb-2 pt-[max(12px,env(safe-area-inset-top))] ${tool ? "invisible" : ""}`}>
       <Button variant="ghost" size="icon" aria-label="Close story creator" onClick={back}><X /></Button>

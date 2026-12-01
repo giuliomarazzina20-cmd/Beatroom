@@ -1,6 +1,7 @@
 # Beatroom rules
 
 - Screens use store.tsx context and an internal screen stack — why: preserve existing navigation.
+- app-swipes.ts arbitrates touch-only mini-player Next and left-edge Back through marked scopes and existing guarded controls (including portals); tab history stays in the shell — why: avoid duplicate gestures, bypassed confirmations or unsynchronized call beats.
 - Shell: <768 mobile, 768–1024 wide column with bottom nav; ≥1024 sidebar except fullscreen, desktop grids; useIsDesktop — why: one adapted product.
 - Social profiles/follows use Cloud via social.ts and merge mocks by username — why: real account visibility.
 - Buddy = mutual follow, derived from the follows table (no separate table) — why: brief defines Buddy as mutual follow.

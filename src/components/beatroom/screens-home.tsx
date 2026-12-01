@@ -238,7 +238,7 @@ export function LiveScreen({ id }: { id: string }) {
     <div className="absolute inset-0 z-20 flex flex-col bg-background safe-top animate-fade-up lg:flex-row lg:pt-0">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col lg:px-6 lg:py-5">
       <div className="flex items-center justify-between px-4 py-2">
-        <button onClick={s.pop} className="press rounded-full bg-surface px-3 py-2 text-sm font-semibold">Close</button>
+        <button data-swipe-back onClick={s.pop} className="press rounded-full bg-surface px-3 py-2 text-sm font-semibold">Close</button>
         <div className="flex items-center gap-2 text-xs font-semibold">
           <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-1"><span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />LIVE {fmt(secs)}</span>
           <span className="flex items-center gap-1 rounded-full bg-surface px-2 py-1"><Eye className="h-3 w-3" />{l.viewers + Math.floor(secs / 20)}</span>

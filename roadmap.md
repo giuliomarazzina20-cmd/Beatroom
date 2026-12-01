@@ -1,3 +1,9 @@
+# Gesti — mini-player e ritorno
+- [x] Mini-player: swipe verso sinistra passa al beat successivo con la coda esistente, senza aprire il player o toccare chiamate/registrazioni.
+- [x] Ritorno confermato: swipe dal bordo sinistro verso destra richiama il ritorno/chiusura esistente, comprese conferme e blocchi durante salvataggi; scroll, slider e gesti dedicati restano indipendenti. Pannelli condivisi, chat in portal, Review, storie e schermate nello stack usano i propri controlli; le sezioni principali hanno una cronologia temporanea.
+- [x] Chromium autenticato, touch CDP a 402×725 e 1280×1800: beat reale MISS ME → TIMBALAND con riproduzione effettiva; tap apre il player, ritorno mantiene sorgente/tempo e zero eventi audio; Buddies → chooser → Home, libreria → Home, Live → Home, swipe brevi/inversi/verticali/annullati, conferma di scarto durante cattura locale + annullamento, Stop → Review → sessione con take conservato e conferma uscita. Nessun upload; 73 test e compilazione OK, schermate controllate. Non eseguiti flussi remoti, ogni singolo pannello, salvataggio in corso o dispositivi fisici.
+- [ ] Gesti e conflitti con navigazione nativa su iPhone/Android/PWA fisici — richiedono dispositivi reali.
+
 # Solo — stessa orientazione in registrazione, Review e file
 - [x] Specchiatura congelata per take; Review e Save/Save all/Post usano la stessa orientazione, inclusa nell’identità del file, senza modificare file esistenti, chiamate o storie.
 - [x] Browser autenticato a 402×725 e 1280×1800: frontale 720×1280 e posteriore 1280×720 sintetiche, Recording/Review coerenti, due Save privati reali e lettura dei pixel dai file salvati. Rimossi solo i due file/record di prova; 73 test passati e compilazione OK. Dispositivi fisici non verificati; Post e Save all condividono il percorso verificato ma non sono stati eseguiti nel browser.

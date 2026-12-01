@@ -39,7 +39,7 @@ export function InviteScreen({ id }: { id: string }) {
       {dead ? (<>
         <p className="font-display text-2xl font-bold">Invite expired</p>
         <p className="mt-2 text-sm text-muted-foreground">This Beat Room invitation is no longer active.</p>
-        <button onClick={() => s.pop()} className="press mt-6 rounded-full bg-surface-2 px-6 py-3 font-semibold">Back</button>
+        <button data-swipe-back onClick={() => s.pop()} className="press mt-6 rounded-full bg-surface-2 px-6 py-3 font-semibold">Back</button>
       </>) : <p className="text-sm text-muted-foreground">Opening invite…</p>}
     </div>
   );
