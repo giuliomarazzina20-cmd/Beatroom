@@ -49,14 +49,14 @@ async function profilesFor(rows: { profile_id: string; total: number }[]): Promi
   return { rows: ids.map((id) => byId.get(id)).filter((p): p is Profile => !!p), total: Number(rows[0]?.total ?? 0) };
 }
 
-/** Paginated relation list with an exact server-side total (server function; raw follow rows are only visible to the people involved). */
+/** Owner-only paginated relation list; the database checks identity and applies follow-row permissions. */
 export async function listRelations(userId: string, mode: RelMode, page: number): Promise<RelPage> {
   const { data, error } = await supabase.rpc("list_profile_relations", { _user: userId, _mode: mode, _offset: page * REL_PAGE, _limit: REL_PAGE });
   if (error) throw error;
   return profilesFor((data ?? []) as { profile_id: string; total: number }[]);
 }
 
-/** People the viewer follows who follow the profile owner ("Followed by…"); always scoped to the signed-in viewer. */
+/** "Followed by…" respects follow-row permissions for both edges, never revealing third-party private connections. */
 export async function mutualConnections(_viewerId: string, ownerId: string): Promise<RelPage> {
   const { data, error } = await supabase.rpc("followed_by_mutuals", { _owner: ownerId, _offset: 0, _limit: 50 });
   if (error) throw error;

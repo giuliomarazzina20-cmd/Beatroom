@@ -557,6 +557,7 @@ export function QrModal({ onClose }: { onClose: () => void }) {
 export function FollowsScreen({ mode, name }: { mode: "followers" | "following" | "buddies" | "mutual"; name?: string | undefined }) {
   const s = useStore();
   const ownerId = name ? s.real(name)?.profile.id : s.uid;
+  const privateList = mode !== "mutual" && !!ownerId && ownerId !== s.uid;
   const [rows, setRows] = useState<Profile[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [state, setState] = useState<"loading" | "err" | "ok">("loading");
@@ -565,6 +566,7 @@ export function FollowsScreen({ mode, name }: { mode: "followers" | "following" 
   const load = async (page: number) => {
     if (!ownerId) return;
     const token = ++req.current;
+    if (privateList) { setRows([]); setTotal(null); setState("ok"); setMore(false); return; }
     if (page === 0) setState("loading"); else setMore(true);
     try {
       const d = mode === "mutual"
@@ -594,7 +596,7 @@ export function FollowsScreen({ mode, name }: { mode: "followers" | "following" 
       <div className="px-5 pb-10 pt-3 md:grid md:grid-cols-2 md:gap-x-8">
         {state === "loading" && <p role="status" className="py-6 text-sm text-muted-foreground">Loading…</p>}
         {state === "err" && <div role="alert" className="py-6"><p className="text-sm text-muted-foreground">Couldn't load this list.</p><Button variant="ghost" onClick={() => void load(0)}>Try again</Button></div>}
-        {state === "ok" && !rows.length && <p className="py-6 text-sm text-muted-foreground">{empty}</p>}
+        {state === "ok" && !rows.length && <p className="py-6 text-sm text-muted-foreground">{privateList ? "This list is private." : empty}</p>}
         {rows.map((p) => <UserRow key={p.id} name={p.username} info={`${p.display_name} · ${ROLE_LABEL[p.role]}`} />)}
       </div>
       {hasMore && <div className="px-5 pb-10"><Button variant="outline" disabled={more} onClick={() => void load(Math.floor(rows.length / REL_PAGE))}>{more ? "Loading…" : `Load more (${rows.length} of ${total})`}</Button></div>}

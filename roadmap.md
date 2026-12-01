@@ -1,3 +1,7 @@
+# Sicurezza — connessioni private (1 dicembre)
+- [x] Proteggere solo list_profile_relations e followed_by_mutuals: entrambe SECURITY INVOKER, liste complete personali, nessuna relazione privata fra terzi, conteggi invariati.
+- [x] Cinque test superati, inclusi SQL installato, quattro identità isolate, tre modalità, paginazione e permessi anon/autenticato. Browser con account reale: 25 Following completi, conteggi altrui invariati, richieste dirette alle tre liste e mutual altrui vuote, apertura lista personale → profilo altrui → avviso privato; zero errori pagina e compilazione OK. Condivisione post/storie e letture del grafo controllate nel codice, nessun messaggio o record esistente modificato. Aggiornati soltanto i due problemi selezionati.
+
 # Gesti — mini-player e ritorno
 - [x] Mini-player: swipe verso sinistra passa al beat successivo con la coda esistente, senza aprire il player o toccare chiamate/registrazioni.
 - [x] Ritorno confermato: swipe dal bordo sinistro verso destra richiama il ritorno/chiusura esistente, comprese conferme e blocchi durante salvataggi; scroll, slider e gesti dedicati restano indipendenti. Pannelli condivisi, chat in portal, Review, storie e schermate nello stack usano i propri controlli; le sezioni principali hanno una cronologia temporanea.
@@ -28,7 +32,7 @@
 # Selected security findings — November 26
 - [x] Protect play/use counters: service-only daily authorized access events; verified participation trigger once per room/beat; old client calls revoked/removed. Twelve tests passed, authenticated playback across three layouts passed; three repeated signed accesses produced one event. Existing totals/notifications retained. Both selected findings marked fixed.
 - [ ] Restrict push destinations — awaiting confirmation before limiting supported external providers.
-- [ ] Owner-only relationship/mutual lists — awaiting confirmation because this removes existing public profile features.
+- [x] Owner-only relationship/mutual lists — superseded by the selected security fixes of December 1; verification tracked above.
 
 # Modifica 04 — Minimize beat player
 - [x] Add upper-area downward drag to expanded solo player only; reuse Stories distance threshold, intentional velocity fallback and existing pop; exclude inputs/buttons, scrolled/zoomed state, mouse and secondary touch; cancellation/blur cleanup and reduced-motion return.

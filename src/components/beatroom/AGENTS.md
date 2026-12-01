@@ -8,7 +8,7 @@
 - Published beats merge into BEATS as db:<uuid> via registerBeats — why: all lists show real uploads.
 - Producer mode = role producer, or role both + switch (localStorage br_mode); it swaps Home/Record tab/central button/profile — why: brief keeps one nav with adapted destinations.
 - Profile mode switches update the mounted profile in place; mode-specific presentation animates without remounting — why: preserve navigation, scroll and interactive state during repeated switching.
-- Profile relationship lists accept an optional owner username and derive names from the existing social graph — why: keep counts, follow actions and back navigation consistent without separate data.
+- Profile relationship lists retain optional owner usernames, but list_profile_relations is owner-only SECURITY INVOKER and followed_by_mutuals applies follow-row RLS to both edges; profile counts remain aggregate-only — why: list and mutual lookups must not disclose private third-party connections.
 - Camera switching replaces only the video stream through existing sender effects; microphone capture stays independent — why: preserve calls and public viewers during camera changes.
 - Edit Profile uses a body-level keyboard-safe Screen tracking the visual viewport only at normal zoom — why: avoid transformed-parent positioning and keyboard clipping without disabling accessible zoom.
 - Notifications originate only in database triggers; beat plays use service-only daily listener/access events and uses derive from verified participation once per room/beat — why: clients cannot increment counters or manufacture use notifications.

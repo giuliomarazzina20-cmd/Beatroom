@@ -22,6 +22,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           beat_id: string
           body: string
@@ -59,6 +60,7 @@ export type Database = {
           event_key: string
           kind: string
         }
+        ComputedFields: never
         Insert: {
           beat_id: string
           event_key: string
@@ -88,6 +90,7 @@ export type Database = {
           reviewer_id: string
           session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           beat_id: string
           created_at?: string
@@ -134,6 +137,7 @@ export type Database = {
           status: string
           turn_on: boolean
         }
+        ComputedFields: never
         Insert: {
           bars?: number
           beat_key: string
@@ -198,6 +202,7 @@ export type Database = {
           updated_at: string
           uses: number
         }
+        ComputedFields: never
         Insert: {
           audio_mime_type?: string | null
           audio_path?: string | null
@@ -258,6 +263,7 @@ export type Database = {
           member_id: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           member_id: string
@@ -290,6 +296,7 @@ export type Database = {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -319,6 +326,7 @@ export type Database = {
           user_a: string
           user_b: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -363,6 +371,7 @@ export type Database = {
           last_read_seq: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           joined_at?: string
@@ -402,6 +411,7 @@ export type Database = {
           sender_id: string | null
           seq: number
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -448,6 +458,7 @@ export type Database = {
           last_seq: number
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -493,6 +504,7 @@ export type Database = {
           size: number
           status: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           conversation_id: string
@@ -562,6 +574,7 @@ export type Database = {
           seq: number
           story_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           conversation_id: string
@@ -618,6 +631,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           last_read_seq?: number
@@ -654,6 +668,7 @@ export type Database = {
           following_id: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           follower_id: string
@@ -691,6 +706,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -728,6 +744,7 @@ export type Database = {
           freestyle_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           freestyle_id: string
@@ -764,6 +781,7 @@ export type Database = {
           started_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ended_at: string
           id?: string
@@ -804,6 +822,7 @@ export type Database = {
           user_id: string
           visibility: string
         }
+        ComputedFields: never
         Insert: {
           audio_mime?: string | null
           audio_path?: string | null
@@ -845,6 +864,7 @@ export type Database = {
           id: number
           token: string
         }
+        ComputedFields: never
         Insert: {
           id?: number
           token?: string
@@ -868,6 +888,7 @@ export type Database = {
           viewer_count: number
           visibility: string
         }
+        ComputedFields: never
         Insert: {
           beat_key: string
           heartbeat_at?: string
@@ -903,6 +924,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           beat_ratings?: boolean
           followed_producer_new_beats?: boolean
@@ -942,6 +964,7 @@ export type Database = {
           title: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           body?: string
@@ -998,6 +1021,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
           username: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           bio?: string
@@ -1042,6 +1066,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -1077,6 +1102,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           beat_key: string
           created_at?: string
@@ -1105,6 +1131,7 @@ export type Database = {
           room_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           last_seen?: string
           room_id: string
@@ -1141,6 +1168,7 @@ export type Database = {
           state: string
           width: number | null
         }
+        ComputedFields: never
         Insert: {
           audience?: string
           created_at?: string
@@ -1183,15 +1211,16 @@ export type Database = {
       }
       story_compositions: {
         Row: {
-          composition: Json
+          composition: NonNullable<Json>
           story_id: string
         }
+        ComputedFields: never
         Insert: {
-          composition?: Json
+          composition?: NonNullable<Json>
           story_id: string
         }
         Update: {
-          composition?: Json
+          composition?: NonNullable<Json>
           story_id?: string
         }
         Relationships: [
@@ -1210,6 +1239,7 @@ export type Database = {
           story_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           story_id: string
@@ -1244,6 +1274,7 @@ export type Database = {
           story_id: string
           variant: string
         }
+        ComputedFields: never
         Insert: {
           path: string
           ready?: boolean
@@ -1279,6 +1310,7 @@ export type Database = {
           size: number
           status: string
         }
+        ComputedFields: never
         Insert: {
           audience: string
           created_at?: string
@@ -1319,6 +1351,7 @@ export type Database = {
           viewed_at: string
           viewer_id: string
         }
+        ComputedFields: never
         Insert: {
           story_id: string
           viewed_at?: string
@@ -1367,7 +1400,7 @@ export type Database = {
       delete_story: { Args: { _id: string }; Returns: boolean }
       dm_conversation_with: { Args: { _other: string }; Returns: string }
       dm_unread_counts: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           chat_id: string
           chat_kind: string
@@ -1718,7 +1751,7 @@ export type Database = {
         }
       }
       story_status: { Args: { _id: string }; Returns: Json }
-      story_tray: { Args: never; Returns: Json }
+      story_tray: { Args: Record<PropertyKey, never>; Returns: Json }
       story_viewers: { Args: { _id: string; _offset?: number }; Returns: Json }
     }
     Enums: {
