@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Circle, Home, Mic, Minus, Plus, Globe, Headphones, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, Video, Trash2, Volume2, X } from "lucide-react";
+import { Check, ChevronLeft, Circle, Home, Mic, Minus, Plus, Globe, Loader2, Pause, Play, RotateCcw, SlidersHorizontal, Square, Video, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,9 +10,10 @@ import { clampEdit, defaultEdit, editPlan, exportKey, parseTimingInput, reviewGa
 import { clearSaveCache, phaseLabel, persistSoloFile, prepareSoloFile, runSaveQueue, saveSoloTake, snapshotTake, SAVE_TAKE_ERROR, SAVE_VIDEO_ERROR, type SavePhase, type SaveSnapshot, type SoloFile } from "./solo-save";
 import { takeWords } from "@/data/freestyleWords";
 import { BEATS } from "./data";
-import { durationLabel, validTempo, type SoloCaptureResult } from "./solo-audio";
+import { durationLabel, type SoloCaptureResult } from "./solo-audio";
 import { buildSoloTake, freestyleNameError, validSoloTake, reviewPreroll } from "./solo-take";
-import { elapsedLabel, musicalPosition } from "./solo-record-clock";
+import { elapsedLabel, musicalPosition, timelineFill } from "./solo-record-clock";
+import { CALL_REVEAL_MS } from "./call-ui";
 import { useSoloRecord } from "./solo-record-state";
 import { frameFit, mirrorsPreview } from "./solo-video";
 import { MirroredWaveform } from "./mirrored-waveform";
@@ -22,21 +23,20 @@ import { Chip, Modal, Screen, Sheet } from "./ui";
 
 export function SoloRecordingScreen() {
   const s = useStore();
-  const { engine, settings: readySettings, addTake, retakeId, setRetakeId, error, setError, lifecycle } = useSoloRecord();
+  const { engine, settings: readySettings, addTake, retakeId, setRetakeId, error, setError, lifecycle, mix, setMix } = useSoloRecord();
   const [settings] = useState(() => ({ ...readySettings }));
   const beat = BEATS.find((b) => b.id === settings.beatId);
   const [bars] = useState(() => engine.session?.bars ?? 1);
   const [words, setWords] = useState(() => takeWords(bars));
   const cameraPreview = useRef<HTMLVideoElement | null>(null);
-  const [view, setView] = useState<{ fit: "cover" | "contain"; mirror: boolean }>(() => ({ fit: "cover", mirror: mirrorsPreview(engine.camera?.getVideoTracks()[0]?.getSettings().facingMode, engine.cameraFacing) }));
+  const [view, setView] = useState<{ mirror: boolean }>(() => ({ mirror: mirrorsPreview(engine.camera?.getVideoTracks()[0]?.getSettings().facingMode, engine.cameraFacing) }));
   useEffect(() => {
     const v = cameraPreview.current, stream = engine.camera; if (!v || !stream) return;
     // Re-read on every size change (rotation, camera change) so fit and mirroring follow the active camera.
     const measure = () => {
       const t = stream.getVideoTracks()[0]?.getSettings() ?? {}, box = v.getBoundingClientRect();
-      const fit = frameFit(v.videoWidth, v.videoHeight);
-      console.info("[solo-camera]", { width: t.width, height: t.height, aspectRatio: t.aspectRatio, facingMode: t.facingMode, videoWidth: v.videoWidth, videoHeight: v.videoHeight, boxWidth: Math.round(box.width), boxHeight: Math.round(box.height), fit });
-      setView({ fit, mirror: mirrorsPreview(t.facingMode, engine.cameraFacing) });
+      console.info("[solo-camera]", { width: t.width, height: t.height, aspectRatio: t.aspectRatio, facingMode: t.facingMode, videoWidth: v.videoWidth, videoHeight: v.videoHeight, boxWidth: Math.round(box.width), boxHeight: Math.round(box.height), fit: "cover" });
+      setView({ mirror: mirrorsPreview(t.facingMode, engine.cameraFacing) });
     };
     v.addEventListener("loadedmetadata", measure); v.addEventListener("resize", measure);
     v.srcObject = stream; void v.play().catch(() => {});
@@ -48,9 +48,16 @@ export function SoloRecordingScreen() {
   };
   const [position, setPosition] = useState(readPosition);
   const [confirm, setConfirm] = useState<"discard" | "retake" | null>(null);
+  // Secondary controls: hidden at take start; the countdown pauses while Mix or a confirmation is open.
+  const [ctrl, setCtrl] = useState(false), [touches, setTouches] = useState(0);
   const [mixOpen, setMixOpen] = useState(false);
-  // With headphones you hear yourself by default; on speakers monitoring stays off to avoid feedback.
-  const [mix, setMix] = useState(() => ({ beat: 1, voice: settings.headphones ? .8 : 0, mic: 1 }));
+  const closeMix = () => { setMixOpen(false); setCtrl(true); setTouches((n) => n + 1); };
+  useEffect(() => {
+    if (!ctrl || mixOpen || confirm) return;
+    const t = window.setTimeout(() => setCtrl(false), CALL_REVEAL_MS);
+    return () => clearTimeout(t);
+  }, [ctrl, mixOpen, confirm, touches]);
+  // The live mix belongs to the Solo session ("Hear your voice" starts at zero once), so it survives Mix closing, Retake and the next take.
   const mixRef = useRef(mix); mixRef.current = mix;
   const finished = useRef(false), starting = useRef(false);
   const mounted = useRef(true);
@@ -138,48 +145,33 @@ export function SoloRecordingScreen() {
   const changeMix = (key: keyof typeof mix, value: number) => {
     const next = { ...mix, [key]: value }; setMix(next); engine.setMix(next, settings.headphones);
   };
-  const producerUsername = beat?.producer.replace(/^@+/, "").trim();
   const word = settings.words ? words[position?.wordGroup ?? 0] : undefined;
   const status = !position ? "Audio not started" : position.countingIn ? `COUNT-IN${position.beat >= 0 ? ` ${position.beat + 1} / 4` : ""}` : lifecycle !== "running" ? "Audio paused" : null;
-  const Output = settings.headphones ? Headphones : Volume2;
-  // Fixed layout: the preview takes the space left by header, beat row, waveform and controls,
-  // so everything fits one portrait screen; scrolling exists only as a fallback on tiny viewports.
-  return <section data-solo-recording className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-background safe-top">
-    <div className="mx-auto flex h-full min-h-[27rem] w-full max-w-xl flex-col px-4">
-      <header className="grid min-h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <Button variant="ghost" size="icon" className="-ml-2 h-11 w-11 justify-self-start rounded-full [&_svg]:size-6" aria-label="Close take" onClick={() => setConfirm("discard")}><X /></Button>
-        <h1 className="truncate font-display text-xl font-bold">Solo freestyle</h1>
-        <span role="img" aria-label={`Audio output: ${settings.headphones ? "Headphones" : "Phone speaker"}`} className="-mr-2 grid h-11 w-11 place-items-center justify-self-end"><Output aria-hidden className="h-6 w-6" /></span>
-      </header>
-      <div className="mt-2 flex min-h-0 flex-1 items-center justify-center">
-        {/* 9:16 frame sized by the free height; the cap keeps it inside the column width. Overlays are interface only, never captured. */}
-        <div data-solo-frame className="relative aspect-[9/16] h-full overflow-hidden rounded-[1.75rem] border border-border bg-surface" style={{ maxHeight: "calc((min(100vw, 36rem) - 2rem) * 16 / 9)" }}>
-          {settings.mode === "video"
-            ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" data-fit={view.fit} data-mirrored={view.mirror} style={view.mirror ? { transform: "scaleX(-1)" } : undefined} className={`absolute inset-0 h-full w-full ${view.fit === "contain" ? "bg-black object-contain" : "object-cover"}`} />
-            : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
-          <span role="status" className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-[color-mix(in_oklab,var(--primary)_30%,var(--background))] px-3.5 py-2 text-sm font-bold tabular-nums text-primary"><span className="h-2 w-2 shrink-0 rounded-full bg-primary" />{status ?? `REC ${elapsedLabel(position?.elapsed ?? 0)}`}</span>
-          {word && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-background/90 via-background/50 to-transparent px-4 pb-5 pt-16 text-center">
-            <p className="text-sm text-foreground/70">Word prompt</p>
-            <p key={word} className="mt-1 break-words [overflow-wrap:anywhere] font-display text-[2rem] font-extrabold uppercase leading-tight motion-safe:animate-fade-up">{word}</p>
-          </div>}
-        </div>
+  const fill = position && !position.countingIn ? timelineFill(position.elapsed, position.duration) : 0;
+  // Camera edge to edge; X, word and Stop never move. Retake, Mix and the beat timeline fade as one group
+  // with the call screen's reveal class and timeout. Every offset below is measured from the safe-area edge.
+  return <section data-solo-recording className="absolute inset-0 z-20 touch-manipulation select-none overflow-hidden bg-background" onPointerDownCapture={() => { if (ctrl) setTouches((n) => n + 1); }}>
+    {/* Background layer: the only tap target that toggles the secondary controls. Panels and buttons are siblings, never children. */}
+    <div data-solo-frame className="absolute inset-0" onClick={() => setCtrl((c) => !c)}>
+      {settings.mode === "video"
+        ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" data-fit="cover" data-mirrored={view.mirror} style={view.mirror ? { transform: "scaleX(-1)" } : undefined} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+        : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
+    </div>
+    <Button variant="glass" size="icon" aria-label="Close take" className="absolute z-10 h-11 w-11 rounded-full [&_svg]:size-6" style={{ left: "calc(env(safe-area-inset-left) + 16px)", top: "calc(env(safe-area-inset-top) + 12px)" }} onClick={() => setConfirm("discard")}><X /></Button>
+    {status && <span role="status" className="call-glass pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold tabular-nums" style={{ top: "calc(env(safe-area-inset-top) + 16px)" }}>{status}</span>}
+    {error && <div role="alert" className="call-glass pointer-events-none absolute inset-x-4 z-10 rounded-2xl px-4 py-2 text-center text-sm text-primary" style={{ top: "calc(env(safe-area-inset-top) + 68px)" }}>{error}</div>}
+    <div data-solo-controls className="pointer-events-none absolute inset-x-0 z-10 h-0" style={{ bottom: "env(safe-area-inset-bottom)" }}>
+      {word && <p key={word} data-solo-word className="absolute inset-x-4 bottom-[120px] break-words text-center font-display text-[2rem] font-extrabold uppercase leading-tight [overflow-wrap:anywhere] [text-shadow:0_2px_12px_var(--background)] motion-safe:animate-fade-up">{word}</p>}
+      <Button variant="glass" size="icon" aria-label="Stop take" className="pointer-events-auto absolute bottom-[44px] left-[calc(50%-30px)] h-[60px] w-[60px] rounded-full [&_svg]:size-6" disabled={preparing} onClick={() => void finish()}><Square fill="currentColor" /></Button>
+      <div data-solo-secondary aria-hidden={!ctrl} className="call-reveal pointer-events-auto absolute inset-x-0 bottom-0 h-0">
+        <Button variant="glass" size="icon" aria-label="Retake" tabIndex={ctrl ? 0 : -1} className="absolute bottom-[50px] left-[calc(50%-100px)] h-12 w-12 rounded-full [&_svg]:size-5" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw /></Button>
+        <Button variant="glass" size="icon" aria-label="Mix" tabIndex={ctrl ? 0 : -1} className="absolute bottom-[50px] left-[calc(50%+52px)] h-12 w-12 rounded-full [&_svg]:size-5" onClick={() => setMixOpen(true)}><SlidersHorizontal /></Button>
+        <div role="progressbar" aria-label="Beat progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)} data-solo-timeline className="pointer-events-none absolute inset-x-6 bottom-[22.5px] h-[3px] overflow-hidden rounded-full bg-foreground/25"><div className="h-full rounded-full bg-foreground" style={{ width: `${fill * 100}%` }} /></div>
       </div>
-      <div className="mt-3 flex shrink-0 items-center gap-3 text-sm">
-        <h2 className="min-w-0 truncate font-display text-lg font-bold uppercase">{beat?.title ?? "Beat unavailable"}</h2>
-        {producerUsername && <span className="min-w-0 truncate text-muted-foreground">@{producerUsername}</span>}
-        {beat && validTempo(beat.bpm) && <span className="ml-auto shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-semibold tabular-nums text-muted-foreground">{beat.bpm} BPM</span>}
-      </div>
-      {error && <div role="alert" className="mt-2 shrink-0 text-center text-sm text-primary">{error}</div>}
-      {beat && <div className="mt-2 shrink-0"><MirroredWaveform plain height={64} duration={position?.duration} bars={bars} beatSec={60 / beat.bpm} beatPeaks={engine.session?.peaks ?? []} voicePeaks={peaks.current} position={position && !position.countingIn ? position.elapsed : 0} liveIndex={live.current.index} liveValue={live.current.index >= 0 ? live.current.value : undefined} /></div>}
-      <footer className="mt-4 grid shrink-0 grid-cols-3 items-center gap-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Retake" className="h-14 w-14 rounded-full [&_svg]:size-5" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw /></Button><span className="text-sm text-muted-foreground">Retake</span></div>
-        <div className="flex flex-col items-center gap-1.5"><Button size="icon" aria-label="Stop take" className="h-[4.75rem] w-[4.75rem] rounded-full text-primary-foreground [&_svg]:size-6" disabled={preparing} onClick={() => void finish()}><Square fill="currentColor" /></Button><span className="text-sm">Stop</span></div>
-        <div className="flex flex-col items-center gap-1.5"><Button variant="secondary" size="icon" aria-label="Mix" className="h-14 w-14 rounded-full [&_svg]:size-5" onClick={() => setMixOpen(true)}><SlidersHorizontal /></Button><span className="text-sm text-muted-foreground">Mix</span></div>
-      </footer>
     </div>
     {preparing && <div role="status" aria-live="polite" className="absolute inset-0 z-30 grid place-items-center bg-background/80"><p className="flex items-center gap-2 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" />Finishing recording…</p></div>}
     {confirm && !preparing && <Modal onClose={() => setConfirm(null)}><div role="dialog" aria-modal="true" aria-label="Discard this take?"><h2 className="font-display text-xl font-bold">Discard this take?</h2><div className="mt-6 grid grid-cols-2 gap-3"><Button variant="secondary" className="h-12" onClick={() => setConfirm(null)}>Cancel</Button><Button className="h-12" onClick={() => { if (confirm === "retake") void restart(); else { engine.stopTake(); setRetakeId(null); s.pop(); } }}>Discard</Button></div></div></Modal>}
-    {mixOpen && <Sheet title="Mix" onClose={() => setMixOpen(false)}><div role="dialog" aria-label="Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume", max: 1 }, { key: "voice", label: "Hear your voice", max: 1 }, { key: "mic", label: "Mic gain", max: 2 }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider aria-label={row.label} className="h-11" min={0} max={row.max} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}{!settings.headphones && <p className="text-xs leading-relaxed text-muted-foreground">Your voice stays out of the speaker while recording to avoid feedback.</p>}<Button className="h-12 w-full rounded-full" onClick={() => setMixOpen(false)}>Done</Button></div></Sheet>}
+    {mixOpen && <Sheet title="Mix" onClose={closeMix}><div role="dialog" aria-label="Mix" className="space-y-4">{([{ key: "beat", label: "Beat volume" }, { key: "voice", label: "Hear your voice" }] as const).map((row) => <div key={row.key}><div className="flex items-center justify-between gap-2 text-sm"><span>{row.label}</span><span className="text-xs tabular-nums text-muted-foreground">{Math.round(mix[row.key] * 100)}%</span></div><Slider thumbLabel={row.label} className="h-11" min={0} max={1} step={.01} value={[mix[row.key]]} disabled={row.key === "voice" && !settings.headphones} onValueChange={(v) => changeMix(row.key, v[0] ?? 0)} /></div>)}{!settings.headphones && <p className="text-xs leading-relaxed text-muted-foreground">Your voice stays out of the speaker while recording to avoid feedback.</p>}<Button className="h-12 w-full rounded-full" onClick={closeMix}>Done</Button></div></Sheet>}
   </section>;
 }
 

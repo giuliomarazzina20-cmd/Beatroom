@@ -349,8 +349,10 @@
 .call-beat-list { mask-image: var(--call-list-mask); -webkit-mask-image: var(--call-list-mask); }
 .call-vinyl { animation: br-slow-spin 24s linear infinite; }
 .call-vinyl-paused { animation-play-state: paused; }
-.call-reveal { transition: opacity 140ms ease; }
-.call-reveal[aria-hidden="true"] { opacity: 0; pointer-events: none; visibility: hidden; transform: translateY(-6px); }
+/* Tap-to-reveal controls (calls and Solo recording): 300 ms opacity both ways, fixed position; visibility flips only after the fade-out ends. */
+.call-reveal { transition: opacity 300ms ease, visibility 0s linear 0s; }
+.call-reveal[aria-hidden="true"] { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 300ms ease, visibility 0s linear 300ms; }
+.call-reveal[aria-hidden="true"] * { pointer-events: none; }
 .call-panel-enter { animation: br-fade-up 140ms ease-out both; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .call-glass, .call-glass-cluster button { background: var(--surface); }

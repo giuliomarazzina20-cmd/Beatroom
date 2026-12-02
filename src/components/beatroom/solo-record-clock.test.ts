@@ -47,3 +47,18 @@ it("ends full-beat takes on the actual file boundary rather than a rounded bar",
   expect(musicalPosition(183.24, 0, 120, 92, null, 183.25).ended).toBe(false);
   expect(musicalPosition(183.25, 0, 120, 92, null, 183.25)).toMatchObject({ ended: true, duration: 183.25, elapsed: 183.25 });
 });
+
+describe("recording timeline", () => {
+  it("fills by beat position over beat duration", async () => {
+    const { timelineFill } = await import("./solo-record-clock");
+    expect(timelineFill(15, 60)).toBe(0.25);
+    expect(timelineFill(0, 60)).toBe(0);
+    expect(timelineFill(60, 60)).toBe(1);
+    expect(timelineFill(75, 60)).toBe(1);
+    expect(timelineFill(5, 0)).toBe(0);
+  });
+  it("starts a session with voice monitoring at zero", async () => {
+    const { SOLO_SESSION_MIX } = await import("./solo-record-state");
+    expect(SOLO_SESSION_MIX.voice).toBe(0);
+  });
+});

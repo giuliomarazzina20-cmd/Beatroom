@@ -24,7 +24,13 @@ type SoloState = {
   retakeId: string | null;
   setRetakeId: (id: string | null) => void;
   resetSession: () => void;
+  /** Live Recording mix, kept for the whole session; a new session starts from SOLO_SESSION_MIX. */
+  mix: SoloLiveMix;
+  setMix: (m: SoloLiveMix) => void;
 };
+export type SoloLiveMix = { beat: number; voice: number; mic: number };
+/** "Hear your voice" starts at zero; mic is the independent recording gain. */
+export const SOLO_SESSION_MIX: SoloLiveMix = { beat: 1, voice: 0, mic: 1 };
 const Context = createContext<SoloState | null>(null);
 const newSessionId = () => globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}`;
 
@@ -38,8 +44,9 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
   const [takes, setTakes] = useState<SoloTake[]>([]);
   const [openTakeId, setOpenTakeId] = useState<string | null>(null);
   const [retakeId, setRetakeId] = useState<string | null>(null);
+  const [mix, setMix] = useState<SoloLiveMix>({ ...SOLO_SESSION_MIX });
   const activeRef = useRef(active); activeRef.current = active;
-  const resetSession = useCallback(() => { setSessionId(newSessionId()); setTakes([]); setOpenTakeId(null); setRetakeId(null); clearSaveCache(); }, []);
+  const resetSession = useCallback(() => { setSessionId(newSessionId()); setTakes([]); setOpenTakeId(null); setRetakeId(null); setMix({ ...SOLO_SESSION_MIX }); clearSaveCache(); }, []);
   useEffect(() => { setSettings(uid ? readSoloSettings(uid) : { ...SOLO_DEFAULTS }); setLoadedFor(uid); setError(null); resetSession(); engine.dispose(); }, [uid, engine, resetSession]);
   useEffect(() => {
     if (!uid || loadedFor !== uid) return;
@@ -65,6 +72,6 @@ export function SoloRecordProvider({ uid, active, children }: { uid: string | nu
   const patchTake = useCallback((id: string, patch: Partial<SoloTake>) => setTakes((list) => list.map((t) => t.id === id ? { ...t, ...patch, id: t.id } : t)), []);
   const removeTake = useCallback((id: string) => { clearSaveCache(id); setTakes((list) => list.filter((x) => x.id !== id)); setOpenTakeId((open) => (open === id ? null : open)); }, []);
   const take = takes.find((t) => t.id === openTakeId) ?? null;
-  return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, sessionId, takes, openTakeId, take, addTake, updateTake, patchTake, selectedTakes: selectedSoloTakes(takes), removeTake, openReview: setOpenTakeId, retakeId, setRetakeId, resetSession }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ engine, settings, update: (v) => setSettings((s) => ({ ...s, ...v })), lifecycle, error, setError, sessionId, takes, openTakeId, take, addTake, updateTake, patchTake, selectedTakes: selectedSoloTakes(takes), removeTake, openReview: setOpenTakeId, retakeId, setRetakeId, resetSession, mix, setMix }}>{children}</Context.Provider>;
 }
 export function useSoloRecord() { const value = useContext(Context); if (!value) throw new Error("Solo recording provider is missing"); return value; }

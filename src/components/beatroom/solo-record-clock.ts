@@ -12,3 +12,7 @@ export function elapsedLabel(seconds: number) {
   const n = Math.floor(Math.max(0, seconds));
   return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 }
+/** Filled share of the Recording timeline: beat position over beat duration, 0 before the beat and 1 at its end. */
+export function timelineFill(elapsed: number, duration: number) {
+  return duration > 0 && Number.isFinite(elapsed) ? Math.max(0, Math.min(1, elapsed / duration)) : 0;
+}
