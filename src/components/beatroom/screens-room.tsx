@@ -19,6 +19,8 @@ import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 import { SessionRecordings, playbackDelta } from "./session-recordings";
 import { SessionEnd } from "./session-end";
 import { CallDeviceIcon } from "./call-device-icon";
+import { WordPrompt, useTickedValue } from "./word-prompt-view";
+import { callWord, wordGroupAt } from "./word-prompt";
 
 const LS = { perm: "br_perm_ok" };
 /** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
@@ -791,6 +793,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             })}
           </div>
         )}
+        <CallWord beatId={beat.id} bpm={beat.bpm} seconds={() => realBeat ? (s.current?.id === beat.id ? s.beatEl()?.currentTime ?? 0 : 0) : beatPos.current} />
       </div>
       {pipName && (
         <Pip onTap={() => { if (remotes.length === 1) setFocus((f) => (f === meName ? null : meName)); }}
@@ -1043,3 +1046,9 @@ function BeatRowSelect({ b, on, onClick }: { b: Beat; on: boolean; onClick: () =
     </button>
   );
 }
+
+/** Word over the call video: every 4 bars of the shared beat, the same word for every participant; its position is local. */
+const CallWord = memo(function CallWord({ beatId, bpm, seconds }: { beatId: string; bpm: number; seconds: () => number }) {
+  const group = useTickedValue(() => wordGroupAt(seconds(), bpm));
+  return <WordPrompt word={callWord(beatId, group)} anchor="video" />;
+});

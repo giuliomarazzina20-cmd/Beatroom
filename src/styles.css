@@ -354,6 +354,25 @@
 .call-reveal[aria-hidden="true"] { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 300ms ease, visibility 0s linear 300ms; }
 .call-reveal[aria-hidden="true"] * { pointer-events: none; }
 .call-panel-enter { animation: br-fade-up 140ms ease-out both; }
+/* Word prompt: the position layer never animates; only the text rolls, clipped to the word's own area. */
+.word-prompt-clip { display: grid; justify-items: center; align-items: center; overflow: hidden; padding: 8px 14px; perspective: 600px; }
+.word-prompt-text {
+  grid-area: 1 / 1; max-width: 100%; text-align: center; overflow-wrap: anywhere;
+  font-family: var(--font-display); font-size: 2rem; font-weight: 800; line-height: 1.1; text-transform: uppercase;
+  color: var(--foreground); text-shadow: 0 1px 2px var(--background), 0 0 6px var(--background), 0 2px 14px var(--background);
+  backface-visibility: hidden; transform-origin: 50% 50%;
+}
+.word-prompt-out { animation: br-word-out 300ms ease-in-out both; }
+.word-prompt-in { animation: br-word-in 300ms ease-in-out both; }
+@keyframes br-word-out { from { transform: translateY(0) rotateX(0deg); opacity: 1; } to { transform: translateY(-55%) rotateX(-90deg); opacity: 0; } }
+@keyframes br-word-in { from { transform: translateY(55%) rotateX(90deg); opacity: 0; } to { transform: translateY(0) rotateX(0deg); opacity: 1; } }
+@keyframes br-word-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes br-word-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .word-prompt-out { animation: br-word-fade-out 150ms ease both; }
+  .word-prompt-in { animation: br-word-fade-in 150ms ease both; }
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .call-glass, .call-glass-cluster button { background: var(--surface); }
 }

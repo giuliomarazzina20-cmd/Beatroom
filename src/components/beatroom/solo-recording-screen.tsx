@@ -17,6 +17,7 @@ import { CALL_REVEAL_MS } from "./call-ui";
 import { useSoloRecord } from "./solo-record-state";
 import { frameFit, mirrorsPreview } from "./solo-video";
 import { MirroredWaveform } from "./mirrored-waveform";
+import { WordPrompt } from "./word-prompt-view";
 import { snapTrim, voicePeaksFrom } from "./solo-waveform";
 import { useStore } from "./store";
 import { Chip, Modal, Screen, Sheet } from "./ui";
@@ -156,12 +157,12 @@ export function SoloRecordingScreen() {
       {settings.mode === "video"
         ? <video ref={cameraPreview} muted playsInline autoPlay aria-label="Camera preview" data-fit="cover" data-mirrored={view.mirror} style={view.mirror ? { transform: "scaleX(-1)" } : undefined} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
         : <div className="absolute inset-0 grid place-items-center"><Mic aria-hidden className="h-12 w-12 text-muted-foreground/40" /></div>}
+      {word && <WordPrompt word={word} anchor="stop" />}
     </div>
     <Button variant="glass" size="icon" aria-label="Close take" className="absolute z-10 h-11 w-11 rounded-full [&_svg]:size-6" style={{ left: "calc(env(safe-area-inset-left) + 16px)", top: "calc(env(safe-area-inset-top) + 12px)" }} onClick={() => setConfirm("discard")}><X /></Button>
     {status && <span role="status" className="call-glass pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold tabular-nums" style={{ top: "calc(env(safe-area-inset-top) + 16px)" }}>{status}</span>}
     {error && <div role="alert" className="call-glass pointer-events-none absolute inset-x-4 z-10 rounded-2xl px-4 py-2 text-center text-sm text-primary" style={{ top: "calc(env(safe-area-inset-top) + 68px)" }}>{error}</div>}
     <div data-solo-controls className="pointer-events-none absolute inset-x-0 z-10 h-0" style={{ bottom: "env(safe-area-inset-bottom)" }}>
-      {word && <p key={word} data-solo-word className="absolute inset-x-4 bottom-[120px] break-words text-center font-display text-[2rem] font-extrabold uppercase leading-tight [overflow-wrap:anywhere] [text-shadow:0_2px_12px_var(--background)] motion-safe:animate-fade-up">{word}</p>}
       <Button variant="glass" size="icon" aria-label="Stop take" className="pointer-events-auto absolute bottom-[44px] left-[calc(50%-30px)] h-[60px] w-[60px] rounded-full [&_svg]:size-6" disabled={preparing} onClick={() => void finish()}><Square fill="currentColor" /></Button>
       <div data-solo-secondary aria-hidden={!ctrl} className="call-reveal pointer-events-auto absolute inset-x-0 bottom-0 h-0">
         <Button variant="glass" size="icon" aria-label="Retake" tabIndex={ctrl ? 0 : -1} className="absolute bottom-[50px] left-[calc(50%-100px)] h-12 w-12 rounded-full [&_svg]:size-5" onClick={() => !position || position.countingIn ? void restart() : setConfirm("retake")}><RotateCcw /></Button>
