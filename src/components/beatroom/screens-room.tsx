@@ -16,7 +16,6 @@ import { CALL_REVEAL_MS, callLibrary, createCallActionLock, exploreSections, mov
 import { ReorderList, SwipeRow } from "./call-queue";
 import { CallBeatTitle } from "./call-beat-title";
 import { randomPartner, randomRoom, searchFailed } from "./random-match";
-import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 import { SessionRecordings, playbackDelta } from "./session-recordings";
 import { SessionEnd } from "./session-end";
 import { CallDeviceIcon } from "./call-device-icon";
@@ -205,15 +204,6 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
   const matched = useRef(false);
   const enterTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(enterTimer.current), []);
-  const inviteSimon = () => {
-    if (matched.current) return;
-    matched.current = true;
-    const channel = chRef.current;
-    if (channel) void channel.untrack().finally(() => supabase.removeChannel(channel));
-    chRef.current = null;
-    setFound(SIMON_NAME);
-    enterTimer.current = window.setTimeout(() => s.replace({ k: "call", cfg: simonSession(cfg, s.me.name) }), SIMON_ACCEPT_MS);
-  };
   useEffect(() => { if (found || failed) return; const i = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(i); }, [found, failed]);
   useEffect(() => {
     if (!me) return;
@@ -261,7 +251,6 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
           <LoaderLogo />
           {failed ? <div role="alert" className="max-w-xs text-center"><p className="text-lg">Couldn't start the search.</p><p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p><Button onClick={() => { setFailed(false); setSecs(0); setAttempt((n) => n + 1); }} className="mt-4 h-12 w-full rounded-full">Try again</Button></div>
             : <><p role="status" className="text-lg">Searching for a freestyler…</p><span className="font-display text-sm tabular-nums text-muted-foreground">{fmt(secs)}</span></>}
-          <Button variant="secondary" onClick={inviteSimon} className="h-12 w-full max-w-xs rounded-full"><UserPlus />Invite Simon</Button>
           {secs > 30 && <p className="max-w-xs text-center text-xs text-muted-foreground">Nobody else is searching right now. Keep this screen open — you'll be matched as soon as someone joins.</p>}
           <div className="w-full max-w-xs">
             <p className="mb-2 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">Session</p>
@@ -273,10 +262,10 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 animate-fade-up">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">{found === SIMON_NAME ? "Simon accepted" : "Freestyler found"}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Freestyler found</p>
           <div className="animate-pulse-ring rounded-full"><Avatar name={found} photo={prof?.avatar_url ?? null} size={128} active /></div>
           <p className="font-display text-3xl font-bold">{prof?.display_name ?? found}</p>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">{found === SIMON_NAME ? <>Bot<span className="h-4 w-4"><CallDeviceIcon device="camera" off indicator /></span><span className="h-4 w-4"><CallDeviceIcon device="microphone" off indicator /></span></> : `@${found}`}</div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">@{found}</div>
           <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Wave playing bars={4} tall={12} />Entering Beat Room…</div>
         </div>
       )}
