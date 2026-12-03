@@ -15,6 +15,7 @@ import monochrome from "@/assets/beatroom-monochrome.asset.json";
 import { CALL_REVEAL_MS, callLibrary, createCallActionLock, exploreSections, moveItem, pickNext } from "./call-ui";
 import { ReorderList, SwipeRow } from "./call-queue";
 import { CallBeatTitle } from "./call-beat-title";
+import { randomPartner, randomRoom, searchFailed } from "./random-match";
 import { simonSession, SIMON_ACCEPT_MS, SIMON_NAME } from "./simon";
 import { SessionRecordings, playbackDelta } from "./session-recordings";
 import { SessionEnd } from "./session-end";
@@ -196,6 +197,8 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
   const [vis, setVis] = useState<"private" | "public">("private");
   const [found, setFound] = useState<string | null>(null);
   const [secs, setSecs] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const visRef = useRef(vis); visRef.current = vis;
   const chRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const at = useRef(Date.now());
@@ -211,30 +214,40 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
     setFound(SIMON_NAME);
     enterTimer.current = window.setTimeout(() => s.replace({ k: "call", cfg: simonSession(cfg, s.me.name) }), SIMON_ACCEPT_MS);
   };
-  useEffect(() => { if (found) return; const i = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(i); }, [found]);
+  useEffect(() => { if (found || failed) return; const i = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(i); }, [found, failed]);
   useEffect(() => {
     if (!me) return;
-    let done = false;
+    let done = false, cancelled = false;
+    at.current = Date.now();
     const c = supabase.channel("br-random", { config: { presence: { key: me } } });
     chRef.current = c;
     c.on("presence", { event: "sync" }, () => {
       if (done || matched.current) return;
       const st = c.presenceState() as Record<string, { at: number; vis: "private" | "public"; beat: string }[]>;
-      const q = Object.entries(st).map(([k, v]) => ({ k, ...v[0]! })).sort((x, y) => x.at - y.at || x.k.localeCompare(y.k));
-      const i = q.findIndex((x) => x.k === me); if (i < 0) return;
-      const j = i % 2 === 0 ? i + 1 : i - 1; const o = q[j]; if (!o) return;
+      const pair = randomPartner(Object.entries(st).map(([k, v]) => ({ k, ...v[0]! })), me);
+      if (!pair) return;
+      const { mine, other: o } = pair;
       done = true;
       matched.current = true;
-      const mine = q[i]!; const host = me < o.k; const h = host ? mine : o;
-      const room = `rnd-${[me, o.k].sort().join("-")}-${Math.min(mine.at, o.at)}`;
+      const host = me < o.k; const h = host ? mine : o;
+      const room = randomRoom(mine, o);
       setFound(o.k); s.toast("Freestyler found");
       enterTimer.current = window.setTimeout(() => {
         void c.untrack().finally(() => supabase.removeChannel(c));
+        if (cancelled) return;
         s.replace({ k: "call", cfg: { ...cfg, beat: beatById(h.beat), participants: [s.me.name, o.k], room, host, vis: h.vis } });
       }, 2000);
-    }).subscribe((x) => { if (x === "SUBSCRIBED" && !matched.current) void c.track({ at: at.current, vis: visRef.current, beat: cfg.beat.id }); });
-    return () => { done = true; void supabase.removeChannel(c); chRef.current = null; };
-  }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
+    }).subscribe((x) => {
+      if (cancelled || matched.current) return;
+      // A failed connection is shown as such; it is never replaced by a simulated participant.
+      if (searchFailed(x)) { setFailed(true); return; }
+      if (x !== "SUBSCRIBED") return;
+      setFailed(false);
+      void c.track({ at: at.current, vis: visRef.current, beat: cfg.beat.id }).then((r) => { if (r !== "ok" && !cancelled && !matched.current) setFailed(true); }, () => { if (!cancelled && !matched.current) setFailed(true); });
+    });
+    // Cancel/leave removes this searcher; nothing that answers later can open a room.
+    return () => { cancelled = true; done = true; clearTimeout(enterTimer.current); void supabase.removeChannel(c); chRef.current = null; };
+  }, [me, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickVis = (v: "private" | "public") => { setVis(v); void chRef.current?.track({ at: at.current, vis: v, beat: cfg.beat.id }); };
   const prof = found ? s.real(found)?.profile : null;
   return (
@@ -245,8 +258,9 @@ export function RandomScreen({ cfg }: { cfg: SessionCfg }) {
       </div>
       {!me ? <p className="flex flex-1 items-center text-center text-muted-foreground">Sign in to find a real freestyler.</p> : !found ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-8">
-          <LoaderLogo /><p className="text-lg">Searching for a freestyler…</p>
-          <span className="font-display text-sm tabular-nums text-muted-foreground">{fmt(secs)}</span>
+          <LoaderLogo />
+          {failed ? <div role="alert" className="max-w-xs text-center"><p className="text-lg">Couldn't start the search.</p><p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p><Button onClick={() => { setFailed(false); setSecs(0); setAttempt((n) => n + 1); }} className="mt-4 h-12 w-full rounded-full">Try again</Button></div>
+            : <><p role="status" className="text-lg">Searching for a freestyler…</p><span className="font-display text-sm tabular-nums text-muted-foreground">{fmt(secs)}</span></>}
           <Button variant="secondary" onClick={inviteSimon} className="h-12 w-full max-w-xs rounded-full"><UserPlus />Invite Simon</Button>
           {secs > 30 && <p className="max-w-xs text-center text-xs text-muted-foreground">Nobody else is searching right now. Keep this screen open — you'll be matched as soon as someone joins.</p>}
           <div className="w-full max-w-xs">
