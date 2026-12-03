@@ -358,7 +358,7 @@ export function SessionCard({ s: x }: { s: Session }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-surface p-2 pr-3">
-      <button onClick={() => s.push({ k: "session", s: x })} className="press relative">{author ? <Avatar name={author.display_name} photo={author.avatar_url} size={56} /> : <Cover index={beatIdx(b) + 3} title={b.title} size={56} />}<span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
+      <button onClick={() => s.push({ k: "session", s: x })} className="press relative">{x.cover ? <Avatar name={x.title} photo={x.cover} size={56} /> : author ? <Avatar name={author.display_name} photo={author.avatar_url} size={56} /> : <Cover index={beatIdx(b) + 3} title={b.title} size={56} />}<span className="absolute inset-0 grid place-items-center"><Play className="h-5 w-5" fill="currentColor" /></span></button>
       <button onClick={() => s.push({ k: "session", s: x })} className="min-w-0 flex-1 text-left">
         <p className="line-clamp-1 break-all font-semibold" title={x.title}>{x.title}</p>
         <p className="truncate text-xs text-muted-foreground">{x.visibility === "private" && <Lock className="mr-1 inline h-3 w-3 align-[-1px]" />}{author ? `@${author.username} · ` : ""}{isVideoMime(x.mime) ? "Video" : "Audio"}{x.participants.length > 1 ? ` · ${x.participants.join(", ")}` : ""} · {b.title}</p>

@@ -9,6 +9,7 @@ import { eligibleBeats, otherFreestylers, saveSelectedDrafts, type RecordingDraf
 import { SIMON_NAME } from "./simon";
 import { SoloSaveProgress } from "./solo-save-progress";
 import type { SavePhase } from "./solo-save";
+import { CoverPicker } from "./freestyle-cover-picker";
 
 export function SessionEnd({ sum }: { sum: Summary }) {
   const s = useStore();
@@ -78,7 +79,7 @@ export function SessionEnd({ sum }: { sum: Summary }) {
           const participantIds = [uid, ...draft.participants.map((n) => s.profiles.find((p) => p.username === n.replace(/^@/, ""))?.id).filter((id): id is string => !!id)];
           const au = { path, mime: result.mime, participantIds: [...new Set(participantIds)] };
           setPhase("finalizing");
-          const ok = await s.addSession({ id: draft.id, title: draft.name.trim() || `Recording ${draft.number}`, participants: draft.participants, beat: draft.beat, secs: result.secs, date: "Just now", visibility, audioPath: path }, au);
+          const ok = await s.addSession({ id: draft.id, title: draft.name.trim() || `Recording ${draft.number}`, participants: draft.participants, beat: draft.beat, secs: result.secs, date: "Just now", visibility, audioPath: path, cover: draft.cover ?? null }, au);
           if (!ok) throw new Error("save");
           sum.recordings.update(draft.id, { status: "saved", error: undefined });
         } catch (e) { sum.recordings.update(draft.id, { status: "ready", error: uploadErrorMessage(e) }); throw e; }
@@ -99,11 +100,11 @@ export function SessionEnd({ sum }: { sum: Summary }) {
     {others.length > 0 && <section className="mt-5"><h2 className="font-display text-lg font-bold">Rate the freestylers</h2>{others.map((n) => <div key={n} className="border-b border-border py-3"><div className="mb-2 flex items-center gap-2"><Avatar name={n} photo={photo(n)} size={32} /><span className="min-w-0 truncate text-sm font-semibold">@{n.replace(/^@/, "")}</span></div><Stars value={users[n] ?? 0} onChange={busy ? undefined : (value) => setUsers((r) => ({ ...r, [n]: value }))} size={28} /></div>)}</section>}
     {eligible.length > 0 && <section className="mt-5"><h2 className="font-display text-lg font-bold">Rate the beats</h2>{eligible.map((b) => <div key={b.id} className="border-b border-border py-3"><div className="mb-2 flex min-w-0 items-center gap-3"><Cover index={beatIdx(b)} title={b.title} src={b.cover ?? null} size={40} rounded="rounded-lg" /><div className="min-w-0"><p className="truncate text-sm font-semibold">{b.title}</p><p className="truncate text-xs text-muted-foreground">{b.producer}</p></div></div><Stars value={beats[b.id] ?? 0} onChange={busy ? undefined : (value) => setBeats((r) => ({ ...r, [b.id]: value }))} size={28} /></div>)}</section>}
     {drafts.length > 0 && <section className="mt-5" aria-label="Recordings"><h2 className="mb-2 font-display text-lg font-bold">Recordings</h2>
-      <div className="space-y-2">{drafts.map((d) => <div key={d.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2">
+      <div className="space-y-2">{drafts.map((d) => <div key={d.id} className="rounded-lg border border-border bg-surface px-3 py-2"><div className="flex min-w-0 items-center gap-2">
         <label className="grid shrink-0 place-items-center"><input type="checkbox" aria-label={`Select recording ${d.number}`} checked={selected.has(d.id)} disabled={busy || d.status === "saved"} onChange={(e) => setSelected((prev) => { const next = new Set(prev); if (e.target.checked) next.add(d.id); else next.delete(d.id); return next; })} className="h-5 w-5 accent-primary" /></label>
         <div className="min-w-0 flex-1"><input aria-label={`Recording ${d.number} name`} value={d.name} maxLength={120} disabled={busy || d.status === "saved"} onChange={(e) => sum.recordings.update(d.id, { name: e.target.value })} className="w-full min-w-0 bg-transparent py-1 text-base font-semibold outline-none focus:ring-1 focus:ring-primary" /><p className={`text-xs ${d.error ? "text-primary" : "text-muted-foreground"}`}>{d.status === "saved" ? "Saved" : d.status === "uploading" ? "Saving…" : d.error ?? (d.result ? fmt(d.result.secs) : "Preparing…")}</p></div>
         <Button variant="ghost" size="icon" disabled={!d.result || busy} aria-label={preview === d.id ? `Pause recording ${d.number}` : `Play recording ${d.number}`} onClick={() => void play(d)} className="h-10 w-10 shrink-0 rounded-full">{d.status === "saved" ? <Check className="h-4 w-4" /> : !d.result && d.status !== "error" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : preview === d.id ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Button>
-      </div>)}</div>
+      </div>{d.status !== "saved" && <div className="mt-2 border-t border-border pt-2"><CoverPicker cover={d.cover ?? null} onChange={(cover) => sum.recordings.update(d.id, { cover })} name={s.me.name} photo={s.me.photo} disabled={busy} label={`recording ${d.number}`} size={44} /></div>}</div>)}</div>
       <video ref={player} playsInline controls={!!preview} onEnded={() => setPreview(null)} className={preview && drafts.find((d) => d.id === preview)?.result?.mime.startsWith("video/") ? "mt-3 max-h-64 w-full rounded-lg bg-surface" : "hidden"} />
       {busy && phase && <div className="mt-4"><SoloSaveProgress phase={phase} /></div>}
     </section>}

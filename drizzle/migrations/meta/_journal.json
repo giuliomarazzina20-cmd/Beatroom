@@ -267,6 +267,13 @@
       "when": 1796121274457,
       "tag": "0037_protect_private_relationship_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796256396432,
+      "tag": "0038_freestyle_custom_cover",
+      "breakpoints": true
     }
   ]
 }

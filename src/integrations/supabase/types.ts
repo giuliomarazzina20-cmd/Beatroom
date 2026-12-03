@@ -813,6 +813,7 @@ export type Database = {
           audio_mime: string | null
           audio_path: string | null
           beat_key: string
+          cover_url: string | null
           created_at: string
           id: string
           participant_ids: string[]
@@ -827,6 +828,7 @@ export type Database = {
           audio_mime?: string | null
           audio_path?: string | null
           beat_key: string
+          cover_url?: string | null
           created_at?: string
           id: string
           participant_ids?: string[]
@@ -840,6 +842,7 @@ export type Database = {
           audio_mime?: string | null
           audio_path?: string | null
           beat_key?: string
+          cover_url?: string | null
           created_at?: string
           id?: string
           participant_ids?: string[]

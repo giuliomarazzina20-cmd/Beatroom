@@ -90,7 +90,7 @@ export function SharedPostCard({ postId }: { postId: string }) {
   const q = useQuery({
     queryKey: ["dm-post", s.uid, postId], refetchOnWindowFocus: true, staleTime: 15000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("freestyles").select("id,user_id,title,beat_key,audio_mime,visibility").eq("id", postId).maybeSingle();
+      const { data, error } = await supabase.from("freestyles").select("id,user_id,title,beat_key,audio_mime,visibility,cover_url").eq("id", postId).maybeSingle();
       if (error) throw error;
       if (!data || data.visibility !== "public") return null;
       const { data: a } = await supabase.from("profiles").select("username").eq("id", data.user_id).maybeSingle();
@@ -104,7 +104,7 @@ export function SharedPostCard({ postId }: { postId: string }) {
   return (
     <button onClick={() => { s.setPlaying(false); s.push({ k: "post-feed", author: p.user_id, postId: p.id }); }} aria-label={`Open post ${p.title}`}
       className="press mb-1 flex w-56 items-center gap-2.5 rounded-xl bg-background/30 p-2 text-left">
-      <span className="shrink-0 overflow-hidden rounded-lg"><Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? p.title} size={48} src={b?.cover ?? null} /></span>
+      <span className="shrink-0 overflow-hidden rounded-lg"><Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? p.title} size={48} src={p.cover_url ?? b?.cover ?? null} /></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{p.title}</span>
         <span className="flex items-center gap-1 truncate text-[11px] opacity-80">{vid ? <Video className="h-3 w-3" /> : <Mic className="h-3 w-3" />}{p.author ? `@${p.author}` : "Post"}</span>

@@ -92,7 +92,7 @@ export function HomeScreen() {
             <h2 className="mb-2 font-display text-lg font-bold">Activity</h2>
             {s.mySessions.slice(0, 3).map((x) => (
               <button key={x.id} onClick={() => s.push({ k: "session", s: x })} className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left hover:bg-surface-2">
-                <Cover index={beatIdx(beatById(x.beat)) + 3} title="" size={36} rounded="rounded-lg" />
+                <Cover index={beatIdx(beatById(x.beat)) + 3} title="" size={36} rounded="rounded-lg" src={x.cover ?? null} />
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{x.title}</p><p className="text-[11px] text-muted-foreground">{fmt(x.secs)} · {x.date}</p></div>
               </button>
             ))}

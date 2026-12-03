@@ -80,10 +80,10 @@ type Media = ReturnType<typeof useSessionMedia>;
 /** Video element or cover + wave for the current post. */
 export function SessionMediaVisual({ m, size = 260, className = "" }: { m: Media; size?: number; className?: string }) {
   const b = BEATS.find((b) => b.id === m.x.beat);
-  if (m.isVid) return <video {...m.media} onClick={m.toggle} className={`aspect-[9/16] max-h-[60dvh] w-auto max-w-full rounded-3xl bg-surface object-contain ${className}`} />;
+  if (m.isVid) return <video {...m.media} {...(m.x.cover ? { poster: m.x.cover } : {})} onClick={m.toggle} className={`aspect-[9/16] max-h-[60dvh] w-auto max-w-full rounded-3xl bg-surface object-contain ${className}`} />;
   return (
     <div className={`relative ${className}`}>
-      <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? m.x.title} size={size} rounded="rounded-3xl" big />
+      <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? m.x.title} size={size} rounded="rounded-3xl" big src={m.x.cover ?? null} />
       <div className="absolute inset-x-0 bottom-4 flex justify-center"><Wave playing={m.on} bars={24} tall={32} /></div>
     </div>
   );
@@ -127,7 +127,7 @@ function GridCell({ post, authorName, onOpen }: { post: Session; authorName: str
     <button onClick={onOpen} data-post-id={post.id} aria-label={postAriaLabel(post, authorName)}
       className="press relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-surface focus-visible:ring-2 focus-visible:ring-primary">
       <span className="absolute inset-0 [&>div]:h-full [&>div]:w-full [&>div]:rounded-none [&>div]:border-0">
-        <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? post.title} size="100%" src={b?.cover ?? null} />
+        <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? post.title} size="100%" src={post.cover ?? b?.cover ?? null} />
       </span>
       <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-background/70 backdrop-blur-sm">
         {vid ? <Video className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
@@ -196,7 +196,7 @@ function FeedItem({ post, active, onActivate }: { post: Session; active: boolean
       {active ? <ActivePostPlayer post={post} /> : (
         <button onClick={onActivate} aria-label={`Play ${post.title}`} className="press relative mt-3 block w-full overflow-hidden rounded-2xl border border-border focus-visible:ring-2 focus-visible:ring-primary">
           <span className="block aspect-square w-full [&>div]:h-full [&>div]:w-full [&>div]:rounded-none [&>div]:border-0">
-            <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? post.title} size="100%" src={b?.cover ?? null} />
+            <Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? post.title} size="100%" src={post.cover ?? b?.cover ?? null} />
           </span>
           <span className="absolute inset-0 grid place-items-center bg-background/30"><span className="grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground"><Play className="h-6 w-6 translate-x-0.5" fill="currentColor" /></span></span>
           <span className="absolute bottom-2 right-2 rounded-full bg-background/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm">{fmt(post.secs)}</span>

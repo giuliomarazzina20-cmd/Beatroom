@@ -4,6 +4,8 @@ export type RecordingDraft = {
   id: string; number: number; name: string; beat: string; participants: string[];
   status: "recording" | "processing" | "ready" | "error" | "uploading" | "saved";
   result?: RecResult; error?: string | undefined; path?: string;
+  /** Custom cover for this recording; null/absent = profile photo default. */
+  cover?: string | null;
 };
 
 /** Per-call external state survives unmount while MediaRecorder finishes its last chunk. */

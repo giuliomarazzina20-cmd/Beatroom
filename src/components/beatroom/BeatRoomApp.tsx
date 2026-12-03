@@ -1,3 +1,4 @@
+import { resolveCover } from "./freestyle-cover";
 import { WatchScreen } from "./screens-watch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, Library, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
@@ -562,7 +563,7 @@ export default function BeatRoomApp() {
           return data as FreestyleRecord | null;
         };
         const existing = await read();
-        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid] };
+        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid], cover_url: resolveCover(x.cover, existing?.cover_url) };
         const persisted = await persistFreestyle(record, { read, write: async (r) => {
           const { data, error } = await supabase.from("freestyles").upsert(r).select(FREESTYLE_COLUMNS).single();
           if (error) throw error;
