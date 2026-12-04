@@ -23,6 +23,8 @@ export type SoloTake = {
   selected?: boolean;
   /** Custom cover chosen for this take; null/absent = profile photo default. */
   cover?: string | null;
+  /** Start second (inside the saved, trimmed video) of the Home Freels loop; null/absent = cover image. */
+  previewStart?: number | null;
   status: "ready" | "failed";
   error: string | null;
   audio: { blob: Blob; mime: string; fileDuration: number | null; decodable: boolean } | null;
@@ -42,7 +44,7 @@ export type SoloTake = {
   voicePeaks: (number | null)[] | null;
   beatPeaks: number[] | null;
   /** Completed library save for this take; null while it lives only in the session. */
-  saved?: { path: string; visibility: "public" | "private"; key?: string; title?: string; cover?: string | null } | null;
+  saved?: { path: string; visibility: "public" | "private"; key?: string; title?: string; cover?: string | null; previewStart?: number | null } | null;
   /** Real per-take outcome of a Save/Save all run; null while never attempted. */
   saveState?: "pending" | "saving" | "saved" | "failed" | null;
   /** User-facing save failure message; technical detail stays in the console log. */

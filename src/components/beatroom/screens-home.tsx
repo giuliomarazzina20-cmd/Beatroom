@@ -1,5 +1,5 @@
 import { notifTarget, ago } from "./notifications";
-import { FreestylePosts } from "./screens-social";
+import { FreelsShowcase } from "./freels-home";
 import { useEffect, useRef, useState } from "react";
 import { badgeLabel, totalUnread, useDmUnread } from "./dm-unread";
 import { Bell, Eye, Heart, Send, Users, Clock, Radio, Shuffle } from "lucide-react";
@@ -13,7 +13,7 @@ import { Logo, Cover, Avatar, Wave, SectionTitle, Screen, Sheet, Chip, beatIdx, 
 
 const now = () => new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
-export function HomeScreen() {
+export function HomeScreen({ active = true }: { active?: boolean }) {
   const s = useStore();
   const unread = s.unread;
   const dmUnread = totalUnread(useDmUnread(s.uid).data);
@@ -62,8 +62,8 @@ export function HomeScreen() {
           <SectionTitle>For you</SectionTitle>
           <ul className="mb-7 grid grid-cols-1 gap-y-2 pl-5 pr-2 md:grid-cols-2 md:gap-x-6 md:pl-8 md:pr-6 lg:px-0">{BEATS.slice(0, 10).map((b) => <HomeBeatRow key={b.id} b={b} onInfo={(x) => setInfoId(x.id)} />)}</ul>
 
-          <SectionTitle>Freestyles</SectionTitle>
-          <div className="mb-7 px-4 md:px-8 lg:px-0"><FreestylePosts /></div>
+          <SectionTitle>Freels per te</SectionTitle>
+          <FreelsShowcase active={active} />
 
         </div>
 

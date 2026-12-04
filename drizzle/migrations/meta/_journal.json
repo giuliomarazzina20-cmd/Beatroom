@@ -274,6 +274,13 @@
       "when": 1796256396432,
       "tag": "0038_freestyle_custom_cover",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796409045160,
+      "tag": "0039_freestyle_preview_start",
+      "breakpoints": true
     }
   ]
 }

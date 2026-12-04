@@ -10,6 +10,8 @@ import { Logo, Cover, Wave, PlayBtn, Sheet, beatIdx } from "./ui";
 import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScreen, LiveScreen } from "./screens-home";
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { PostFeedScreen } from "./post-grid";
+import { FreelsScreen } from "./freels-player";
+import { resolvePreviewStart } from "./freels";
 import { RecScreen } from "./screens-rec";
 import { SoloRecordingScreen, SoloReviewScreen, SoloSessionScreen } from "./solo-recording-screen";
 import { SoloRecordProvider } from "./solo-record-state";
@@ -42,7 +44,7 @@ import { FREESTYLE_COLUMNS, persistFreestyle, toSession, type FreestyleRecord } 
 import { POST_QUERY, useQueryClient } from "./freestyle-posts";
 import { useAppSwipes } from "./app-swipes";
 
-const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review", "solo-session", "story-create"];
+const FULLSCREEN = ["preflight", "random", "waiting", "call", "end", "buddies", "live", "watch", "player", "solo-recording", "solo-review", "solo-session", "story-create", "freels"];
 
 const mmssT = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 /** In-flight follow/unfollow targets: one request per pair, so double taps and retries never duplicate a relation. */
@@ -563,7 +565,7 @@ export default function BeatRoomApp() {
           return data as FreestyleRecord | null;
         };
         const existing = await read();
-        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid], cover_url: resolveCover(x.cover, existing?.cover_url) };
+        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid], cover_url: resolveCover(x.cover, existing?.cover_url), preview_start: resolvePreviewStart(x.previewStart, existing?.preview_start) };
         const persisted = await persistFreestyle(record, { read, write: async (r) => {
           const { data, error } = await supabase.from("freestyles").upsert(r).select(FREESTYLE_COLUMNS).single();
           if (error) throw error;
@@ -617,6 +619,7 @@ export default function BeatRoomApp() {
       case "follows": return <FollowsScreen mode={s.mode} name={s.name} />;
       case "session": return <SessionPlayer s={s.s} />;
       case "post-feed": return <PostFeedScreen authorId={s.author} postId={s.postId} />;
+      case "freels": return <FreelsScreen startId={s.startId} active={active} />;
       case "solo-recording": return <SoloRecordingScreen />;
       case "solo-review": return <SoloReviewScreen />;
       case "solo-session": return <SoloSessionScreen active={active} />;
@@ -677,9 +680,9 @@ export default function BeatRoomApp() {
         <div className={`relative h-full min-w-0 flex-1 transition-opacity duration-300 ${splash === "on" ? "opacity-0" : "opacity-100"}`}>
           {hydrated && uid === null && <AuthScreen />}
           {hydrated && uid && needsProfile && <Onboarding uid={uid} onDone={(m) => { setMe(m); setNeedsProfile(false); refreshSocial(uid); }} />}
-          {me && <div data-swipe-back-scope data-swipe-tab-back={tab !== "rec" || P ? "" : undefined} data-swipe-back-selector={tab === "rec" && !P ? 'button[aria-label="Close recording flow"]' : undefined} className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
+          {me && <div data-swipe-back-scope data-swipe-tab-back={tab !== "rec" || P ? "" : undefined} data-swipe-back-selector={tab === "rec" && !P ? 'button[aria-label="Close recording flow"]' : undefined} data-tab-scroll className="no-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-44 safe-top lg:pb-28">
             <div className="mx-auto w-full max-w-[1320px]">
-              {tab === "home" && (P ? <ProducerHome /> : <HomeScreen />)}
+              {tab === "home" && (P ? <ProducerHome /> : <HomeScreen active={!top} />)}
               {tab === "rec" && (P ? <AnalyticsScreen /> : <RecScreen active={soloActive && !top} />)}
               {tab === "library" && <BeatLibrary />}
               {tab === "search" && <SearchScreen />}

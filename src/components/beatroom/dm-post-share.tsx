@@ -25,7 +25,7 @@ export function SharePostButton({ postId, big }: { postId: string; big?: boolean
   );
 }
 
-function SharePostSheet({ postId, onClose }: { postId: string; onClose: () => void }) {
+export function SharePostSheet({ postId, onClose }: { postId: string; onClose: () => void }) {
   const s = useStore(); const qc = useQueryClient(); const uid = s.uid ?? "";
   const [search, setSearch] = useState("");
   const [pick, setPick] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export function SharedPostCard({ postId }: { postId: string }) {
   if (!q.data) return <div className="mb-1 w-56 rounded-xl bg-background/30 p-3 text-xs font-semibold opacity-80">Post unavailable</div>;
   const p = q.data; const b = BEATS.find((x) => x.id === p.beat_key); const vid = isVideoMime(p.audio_mime);
   return (
-    <button onClick={() => { s.setPlaying(false); s.push({ k: "post-feed", author: p.user_id, postId: p.id }); }} aria-label={`Open post ${p.title}`}
+    <button onClick={() => { s.setPlaying(false); s.push(vid ? { k: "freels", startId: p.id } : { k: "post-feed", author: p.user_id, postId: p.id }); }} aria-label={`Open post ${p.title}`}
       className="press mb-1 flex w-56 items-center gap-2.5 rounded-xl bg-background/30 p-2 text-left">
       <span className="shrink-0 overflow-hidden rounded-lg"><Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? p.title} size={48} src={p.cover_url ?? b?.cover ?? null} /></span>
       <span className="min-w-0 flex-1">

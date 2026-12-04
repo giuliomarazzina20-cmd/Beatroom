@@ -64,17 +64,25 @@ async function sendLike(qc: QueryClient, id: string, toast: (m: string) => void)
   } finally { f.running = false; }
 }
 
-export function LikeButton({ id, big }: { id: string; big?: boolean | undefined }) {
+/** Optimistic like for one post: state plus the tap that flips it. Shared by every like control. */
+export function useLikeToggle(id: string) {
   const s = useStore(); const qc = useQueryClient(); const q = usePostStats(id);
   const st = q.data;
-  const tap = () => {
-    if (!st) return;
+  /** Returns the like state the tap asked for, or null when the post has no usable state yet. */
+  const tap = (): boolean | null => {
+    if (!st) return null;
     const want = !st.liked;
     qc.setQueryData(statsKey(id), applyLike(st, want));
     const f = likeFlight.get(id) ?? { desired: want, running: false };
     f.desired = want; likeFlight.set(id, f);
     void sendLike(qc, id, s.toast);
+    return want;
   };
+  return { q, st, tap };
+}
+
+export function LikeButton({ id, big }: { id: string; big?: boolean | undefined }) {
+  const { q, st, tap } = useLikeToggle(id);
   const sz = big ? "h-6 w-6" : "h-5 w-5";
   return (
     <button onClick={tap} disabled={!st} aria-label={st?.liked ? "Unlike" : "Like"} aria-pressed={!!st?.liked} className="press flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-semibold disabled:opacity-50">
@@ -117,6 +125,11 @@ const when = (iso: string) => {
 };
 
 function CommentsSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  return <Sheet onClose={onClose} title="Comments"><CommentsBody id={id} onClose={onClose} /></Sheet>;
+}
+
+/** Comment list + composer for one post. `fill` pins the composer to the bottom of a fixed-height panel. */
+export function CommentsBody({ id, onClose, fill = false }: { id: string; onClose: () => void; fill?: boolean }) {
   const s = useStore(); const qc = useQueryClient();
   const stats = usePostStats(id);
   const q = useInfiniteQuery({
@@ -169,7 +182,8 @@ function CommentsSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const openProfile = (username: string) => { onClose(); s.push({ k: "user", name: username }); };
 
   return (
-    <Sheet onClose={onClose} title="Comments">
+    <div className={fill ? "flex min-h-full flex-col" : ""}>
+      <div className={fill ? "flex-1" : ""}>
       {confirmDel && (
         <div role="dialog" aria-label="Delete comment" className="mb-4 rounded-2xl border border-border bg-background p-4">
           <p className="text-sm font-semibold">Delete this comment?</p>
@@ -199,6 +213,9 @@ function CommentsSheet({ id, onClose }: { id: string; onClose: () => void }) {
         </ul>
         {q.isFetchNextPageError && <div role="alert" className="pt-2"><p className="text-sm text-muted-foreground">Couldn't load more comments.</p><Button variant="ghost" onClick={() => void q.fetchNextPage()}>Retry</Button></div>}
         {q.hasNextPage && !q.isFetchNextPageError && <Button variant="outline" className="mt-3 w-full" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
+      </>}
+      </div>
+      {!unavailable && <>
         <div className="sticky bottom-0 -mx-5 mt-4 border-t border-border bg-surface px-5 pt-3">
           <div className="flex items-end gap-2">
             <textarea value={text} onChange={(e) => { setText(e.target.value); if (phase === "error") setPhase("idle"); }} maxLength={COMMENT_MAX} rows={1} placeholder="Add a comment…" aria-label="Comment"
@@ -211,6 +228,6 @@ function CommentsSheet({ id, onClose }: { id: string; onClose: () => void }) {
           {text.length > COMMENT_MAX - 100 && <p className="mt-1 text-right text-[11px] text-muted-foreground">{text.length}/{COMMENT_MAX}</p>}
         </div>
       </>}
-    </Sheet>
+    </div>
   );
 }

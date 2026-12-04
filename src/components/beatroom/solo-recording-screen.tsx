@@ -5,6 +5,7 @@ import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SoloNameField } from "./solo-name-field";
 import { CoverPicker } from "./freestyle-cover-picker";
+import { FreelPreviewPicker } from "./freel-preview-picker";
 import { SoloSaveProgress } from "./solo-save-progress";
 import { uploadErrorMessage } from "./recorder";
 import { clampEdit, defaultEdit, editPlan, exportKey, parseTimingInput, reviewGains, TIMING_LIMIT_MS, TIMING_STEP_MS, type SoloEdit } from "./solo-export";
@@ -217,7 +218,7 @@ export function SoloReviewScreen() {
   useEffect(() => { if (!take?.video) { setVideoUrl(null); return; } const url = URL.createObjectURL(take.video.blob); setVideoUrl(url); return () => URL.revokeObjectURL(url); }, [take?.video?.blob]);
   const key = take ? snapshotTake({ ...take, edit }).key : "";
   const busy = op !== "idle";
-  const savedCurrent = !!saved && saved.key === key && take?.saved?.title === take?.name?.trim() && (take?.saved?.cover ?? null) === (take?.cover ?? null);
+  const savedCurrent = !!saved && saved.key === key && take?.saved?.title === take?.name?.trim() && (take?.saved?.cover ?? null) === (take?.cover ?? null) && (take?.saved?.previewStart ?? null) === (take?.video ? take?.previewStart ?? null : null);
   const nameError = freestyleNameError(take?.name ?? "");
   const beatSec = take && take.bpm > 0 ? 60 / take.bpm : 1;
   useEffect(() => { setEditState({ ...(take?.edit ?? defaultEdit(length)) }); setSaved(take?.saved?.key ? { ...take.saved, key: take.saved.key } : null); setTimingInput(String(take?.edit?.timingMs ?? 0)); setFileKey(null); setFileDur(null); setOpError(null); }, [takeId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -309,11 +310,12 @@ export function SoloReviewScreen() {
   const persist = async (f: SoloFile, visibility: "public" | "private", title: string) => {
     if (!take) throw new Error("render:No take.");
     const cover = take.cover ?? null;
+    const previewStart = take.video ? take.previewStart ?? null : null;
     const uid = s.uid; if (!uid) throw new Error("auth:not signed in");
-    const out = await persistSoloFile({ uid, addSession: s.addSession }, take, f, visibility, title, (p) => { if (mounted.current) { setPhase(p); setPhaseProgress(undefined); } }, cover);
+    const out = await persistSoloFile({ uid, addSession: s.addSession }, take, f, visibility, title, (p) => { if (mounted.current) { setPhase(p); setPhaseProgress(undefined); } }, cover, previewStart);
     const next = { key: f.key, visibility, path: out.path }; if (mounted.current) setSaved(next);
     // The save reference belongs to this take only; the rest of the session is untouched.
-    patchTake(take.id, { name: title.trim(), saved: { path: out.path, visibility, key: f.key, title: title.trim(), cover }, saveState: "saved", saveError: null });
+    patchTake(take.id, { name: title.trim(), saved: { path: out.path, visibility, key: f.key, title: title.trim(), cover, previewStart }, saveState: "saved", saveError: null });
     return next;
   };
   const describe = (e: unknown) => {
@@ -419,7 +421,7 @@ export function SoloReviewScreen() {
               <Slider thumbLabel={`${k === "voice" ? "Voice" : "Beat"} volume`} className="h-8" min={0} max={1} step={.01} value={[edit[k]]} disabled={load !== "ready" || busy} onValueChange={([v]) => setEdit({ [k]: v ?? 0 })} /></div>)}
             {!hp && <p className="text-xs leading-relaxed text-muted-foreground">Recorded through the phone speaker: your microphone may still have picked up a little of the beat.</p>}
           </div>
-          {take && <div className="mt-4 rounded-2xl border border-border bg-surface p-3"><CoverPicker cover={take.cover ?? null} onChange={(cover) => patchTake(take.id, { cover })} name={s.me.name} photo={s.me.photo} disabled={busy} /></div>}
+          {take && <div className="mt-4 rounded-2xl border border-border bg-surface p-3"><CoverPicker cover={take.cover ?? null} onChange={(cover) => patchTake(take.id, { cover })} name={s.me.name} photo={s.me.photo} disabled={busy} />{take.video && <div className="mt-3 border-t border-border pt-3"><FreelPreviewPicker blob={take.video.blob} mirrored={take.video.mirrored === true} offset={edit.trimStart + reviewPreroll(take).value} duration={Math.max(0, edit.trimEnd - edit.trimStart)} cover={take.cover ?? null} value={take.previewStart ?? null} onChange={(previewStart) => patchTake(take.id, { previewStart })} disabled={busy} /></div>}</div>}
           <div className="mt-4">{busy && phase ? <SoloSaveProgress phase={phase} progress={phaseProgress} /> : <p role="status" className="text-center text-xs leading-relaxed text-muted-foreground">{status}</p>}</div>
           {savedCurrent && saved?.visibility === "public" && <Button variant="outline" className="mt-4 h-12 w-full rounded-full" onClick={() => { stop(); const post = s.mySessions.find((x) => x.id === take?.id); if (post) s.push({ k: "session", s: post }); }}><Play className="h-4 w-4" />View post</Button>}
           {savedCurrent && <Button variant="outline" className="mt-4 h-12 w-full rounded-full border-border font-display text-sm font-bold" onClick={askHome}><Home className="h-4 w-4" /> Back to Home</Button>}
@@ -483,7 +485,7 @@ export function SoloSessionScreen({ active = true }: { active?: boolean }) {
     const result = await runSaveQueue(items, (item, onPhase) => saveSoloTake({ engine, uid, addSession: s.addSession }, item.take, item.snap, "private", onPhase), (ev) => {
       if (ev.type === "phase") { patchTake(ev.takeId, { saveState: "saving" }); setRun((r) => (r ? { ...r, current: nameOf(ev.takeId), phase: ev.phase, progress: ev.progress } : r)); }
       if (ev.type === "saved") {
-        patchTake(ev.takeId, { saveState: "saved", saveError: null, saved: { path: ev.path, visibility: items.find((i) => i.take.id === ev.takeId)?.take.saved?.visibility === "public" ? "public" : "private", key: ev.key, title: nameOf(ev.takeId), cover: items.find((i) => i.take.id === ev.takeId)?.snap.cover ?? null } });
+        patchTake(ev.takeId, { saveState: "saved", saveError: null, saved: { path: ev.path, visibility: items.find((i) => i.take.id === ev.takeId)?.take.saved?.visibility === "public" ? "public" : "private", key: ev.key, title: nameOf(ev.takeId), cover: items.find((i) => i.take.id === ev.takeId)?.snap.cover ?? null, previewStart: items.find((i) => i.take.id === ev.takeId)?.snap.previewStart ?? null } });
         setRun((r) => (r ? { ...r, done: r.done + 1 } : r));
       }
       if (ev.type === "failed") { patchTake(ev.takeId, { saveState: "failed", saveError: ev.message }); setRun((r) => (r ? { ...r, done: r.done + 1 } : r)); }

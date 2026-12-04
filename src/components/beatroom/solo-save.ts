@@ -1,5 +1,6 @@
+import { clampPreviewStart } from "./freels";
 import { supabase } from "@/integrations/supabase/client";
-import { REC_BUCKET, uploadRecording } from "./recorder";
+import { REC_BUCKET, isVideoMime, uploadRecording } from "./recorder";
 import { renderSoloVideo } from "./solo-video";
 import { encodeMp3 } from "./recording-export";
 import { bufferRms, clampEdit, defaultEdit, exportKey, MIX_VERSION, renderSoloMix, reviewGains, verifyEncoded, versionTag, type SoloEdit } from "./solo-export";
@@ -21,7 +22,7 @@ export type SoloFile = { key: string; blob: Blob; duration: number; mime: string
  * Frozen copy of everything one save needs. Late edits, renames or callbacks can never
  * change an in-flight save: the snapshot is taken when the operation starts.
  */
-export type SaveSnapshot = { takeId: string; name: string; /** Metadata only, like the name: never part of the media key. */ cover: string | null; edit: SoloEdit; key: string; headphones: boolean; preroll: number; video: boolean; videoMirrored: boolean; audioBlob: Blob | null; videoBlob: Blob | null; beat: SoloTake["beat"] };
+export type SaveSnapshot = { takeId: string; name: string; /** Metadata only, like the name: never part of the media key. */ cover: string | null; /** Metadata only: start of the Home Freels loop, null = cover image. */ previewStart: number | null; edit: SoloEdit; key: string; headphones: boolean; preroll: number; video: boolean; videoMirrored: boolean; audioBlob: Blob | null; videoBlob: Blob | null; beat: SoloTake["beat"] };
 const sourceIds = new WeakMap<Blob, number>();
 let sourceId = 0;
 function blobVersion(blob: Blob | null | undefined) {
@@ -36,7 +37,7 @@ export function snapshotTake(take: SoloTake): SaveSnapshot {
   const preroll = reviewPreroll(take).value;
   const videoMirrored = take.video?.mirrored === true;
   const key = [exportKey(take.id, take.beat.id, edit, headphones, preroll), take.beat.audioPath, blobVersion(take.audio?.blob), blobVersion(take.video?.blob), "mp3-192-video-avc-aac-or-vp8-opus-v1", ...(videoMirrored ? ["mirrored-frames-v1"] : [])].join(":");
-  return Object.freeze({ takeId: take.id, name: (take.name ?? "").trim(), cover: take.cover ?? null, edit: Object.freeze(edit), key, headphones, preroll, video: !!take.video, videoMirrored, audioBlob: take.audio?.blob ?? null, videoBlob: take.video?.blob ?? null, beat: Object.freeze({ ...take.beat }) });
+  return Object.freeze({ takeId: take.id, name: (take.name ?? "").trim(), cover: take.cover ?? null, previewStart: take.video ? take.previewStart ?? null : null, edit: Object.freeze(edit), key, headphones, preroll, video: !!take.video, videoMirrored, audioBlob: take.audio?.blob ?? null, videoBlob: take.video?.blob ?? null, beat: Object.freeze({ ...take.beat }) });
 }
 
 /** One cached render + one authorized upload per take version; a name-only change reuses both. */
@@ -90,10 +91,10 @@ export function prepareSoloFile(engine: SoloAudioEngine, take: SoloTake, snap: S
  });
 }
 
-type AddSession = (s: { id: string; title: string; participants: string[]; beat: string; secs: number; date: string; visibility: "public" | "private"; audioPath: string | null; cover: string | null }, audio: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
+type AddSession = (s: { id: string; title: string; participants: string[]; beat: string; secs: number; date: string; visibility: "public" | "private"; audioPath: string | null; cover: string | null; previewStart: number | null }, audio: { path: string; mime: string; participantIds: string[] }) => Promise<boolean>;
 
 /** Upload (once per version) then upsert the take's single library row; retries resume where they failed. */
-export async function persistSoloFile(deps: { uid: string; addSession: AddSession }, take: SoloTake, file: SoloFile, visibility: "public" | "private", title: string, onPhase?: (p: SavePhase) => void, cover: string | null = null): Promise<{ key: string; path: string }> {
+export async function persistSoloFile(deps: { uid: string; addSession: AddSession }, take: SoloTake, file: SoloFile, visibility: "public" | "private", title: string, onPhase?: (p: SavePhase) => void, cover: string | null = null, previewStart: number | null = null): Promise<{ key: string; path: string }> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("network:offline");
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("auth:not signed in");
@@ -110,7 +111,7 @@ export async function persistSoloFile(deps: { uid: string; addSession: AddSessio
   onPhase?.("finalizing");
   const recordAt = performance.now();
   const effectiveVisibility = take.saved?.visibility === "public" ? "public" : visibility;
-  const ok = await deps.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(file.duration)), date: "Just now", visibility: effectiveVisibility, audioPath: path, cover }, { path, mime: file.mime, participantIds: [deps.uid] });
+  const ok = await deps.addSession({ id: take.id, title: title.trim(), participants: [], beat: take.beat.id, secs: Math.max(1, Math.round(file.duration)), date: "Just now", visibility: effectiveVisibility, audioPath: path, cover, previewStart: isVideoMime(file.mime) ? clampPreviewStart(previewStart, file.duration) : null }, { path, mime: file.mime, participantIds: [deps.uid] });
   if (!ok) throw new Error("record:save failed");
   console.debug("[solo-export] persisted", { uploadAndVerifyMs: uploadMs, recordMs: performance.now() - recordAt, bytes: file.blob.size });
   const previous = take.saved?.path;
@@ -123,7 +124,7 @@ export async function saveSoloTake(deps: { engine: SoloAudioEngine; uid: string;
   const t0 = performance.now();
   const file = await prepareSoloFile(deps.engine, take, snap, onPhase);
   const t1 = performance.now();
-  const out = await persistSoloFile(deps, take, file, visibility, snap.name, onPhase, snap.cover);
+  const out = await persistSoloFile(deps, take, file, visibility, snap.name, onPhase, snap.cover, snap.previewStart);
   // Free decoded review buffers; the original blobs and edits stay on the take.
   deps.engine.discardReview();
   console.debug("[solo-save] take", take.id, { prepare: `${((t1 - t0) / 1000).toFixed(1)}s`, uploadAndRecord: `${((performance.now() - t1) / 1000).toFixed(1)}s`, duration: `${file.duration.toFixed(1)}s` });

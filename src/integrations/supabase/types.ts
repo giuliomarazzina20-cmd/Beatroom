@@ -818,6 +818,7 @@ export type Database = {
           id: string
           participant_ids: string[]
           participants: string[]
+          preview_start: number | null
           secs: number
           title: string
           user_id: string
@@ -833,6 +834,7 @@ export type Database = {
           id: string
           participant_ids?: string[]
           participants?: string[]
+          preview_start?: number | null
           secs?: number
           title: string
           user_id: string
@@ -847,6 +849,7 @@ export type Database = {
           id?: string
           participant_ids?: string[]
           participants?: string[]
+          preview_start?: number | null
           secs?: number
           title?: string
           user_id?: string

@@ -6,6 +6,8 @@ export type RecordingDraft = {
   result?: RecResult; error?: string | undefined; path?: string;
   /** Custom cover for this recording; null/absent = profile photo default. */
   cover?: string | null;
+  /** Start second of the Home Freels loop for a video recording; null/absent = cover image. */
+  previewStart?: number | null;
 };
 
 /** Per-call external state survives unmount while MediaRecorder finishes its last chunk. */

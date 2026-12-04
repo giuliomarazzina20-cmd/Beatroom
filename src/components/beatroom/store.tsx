@@ -40,6 +40,7 @@ export type Scr =
   | { k: "follows"; mode: "followers" | "following" | "buddies" | "mutual"; name?: string }
   | { k: "session"; s: Session }
   | { k: "post-feed"; author: string; postId: string }
+  | { k: "freels"; startId: string }
   | { k: "solo-recording" }
   | { k: "solo-review" }
   | { k: "solo-session" }
