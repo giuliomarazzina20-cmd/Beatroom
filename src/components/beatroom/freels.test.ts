@@ -83,6 +83,11 @@ describe("Freel caption and hashtags", () => {
 });
 
 describe("Freel thumbnail", () => {
+  it("keeps the exact selected still frame instead of the generated thumbnail or a loop", () => {
+    const previewStart = resolvePreviewStart(null, 12);
+    expect(previewStart).toBeNull();
+    expect(freelThumb({ cover: "SELECTED_FRAME@7", thumb: "DEFAULT_FRAME@0", previewStart })).toBe("SELECTED_FRAME@7");
+  });
   it("uses the author's image, or the first frame of the chosen interval for a video preview", () => {
     expect(freelThumb({ cover: "IMG", thumb: "FRAME", previewStart: null })).toBe("IMG");
     expect(freelThumb({ cover: "IMG", thumb: "FRAME@18", previewStart: 18 })).toBe("FRAME@18");
