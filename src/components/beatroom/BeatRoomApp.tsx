@@ -1,4 +1,4 @@
-import { resolveCover } from "./freestyle-cover";
+import { resolveCover, validCover } from "./freestyle-cover";
 import { WatchScreen } from "./screens-watch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Home, Library, Search, User, X, Link2, Mail, MessageCircle, Send, Instagram, Copy, Smartphone } from "lucide-react";
@@ -11,7 +11,8 @@ import { HomeScreen, GenreScreen, PlaylistScreen, NotificationsScreen, LivesScre
 import { SearchScreen, ProfileScreen, UserProfile, ProducerProfile, FollowsScreen, EditProfile, SessionPlayer } from "./screens-social";
 import { PostFeedScreen } from "./post-grid";
 import { FreelsScreen } from "./freels-player";
-import { resolvePreviewStart } from "./freels";
+import { captionHashtags, cleanCaption, resolvePreviewStart } from "./freels";
+import { parseWordCues } from "./word-prompt";
 import { RecScreen } from "./screens-rec";
 import { SoloRecordingScreen, SoloReviewScreen, SoloSessionScreen } from "./solo-recording-screen";
 import { SoloRecordProvider } from "./solo-record-state";
@@ -565,7 +566,9 @@ export default function BeatRoomApp() {
           return data as FreestyleRecord | null;
         };
         const existing = await read();
-        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid], cover_url: resolveCover(x.cover, existing?.cover_url), preview_start: resolvePreviewStart(x.previewStart, existing?.preview_start) };
+        // An unspecified caption, thumbnail or word list keeps what is stored; an explicit one replaces it.
+        const caption = x.caption === undefined ? existing?.caption ?? "" : cleanCaption(x.caption);
+        const record: FreestyleRecord = { id: x.id, user_id: uid, title: x.title.trim(), participants: x.participants, beat_key: x.beat, secs: x.secs, visibility: x.visibility ?? "private", audio_path: au?.path ?? x.audioPath ?? existing?.audio_path ?? null, audio_mime: au?.mime ?? x.mime ?? existing?.audio_mime ?? null, participant_ids: au?.participantIds ?? x.participantIds ?? existing?.participant_ids ?? [uid], cover_url: resolveCover(x.cover, existing?.cover_url), preview_start: resolvePreviewStart(x.previewStart, existing?.preview_start), caption, hashtags: captionHashtags(caption), thumb_url: x.thumb === undefined ? existing?.thumb_url ?? null : validCover(x.thumb) ? x.thumb : null, word_cues: x.words === undefined ? parseWordCues(existing?.word_cues) : x.words?.length ? x.words : null };
         const persisted = await persistFreestyle(record, { read, write: async (r) => {
           const { data, error } = await supabase.from("freestyles").upsert(r).select(FREESTYLE_COLUMNS).single();
           if (error) throw error;

@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { BEATS, fmt, type Session } from "./data";
 import { FREESTYLE_COLUMNS, toSession, type FreestyleRecord } from "./freestyle-record";
 import { useFreestylePosts } from "./freestyle-posts";
+import { freelThumb } from "./freels";
+import { useThumbBackfill } from "./freel-thumb";
 import { isVideoMime, recordingUrl } from "./recorder";
 import { RecordingDownload } from "./recording-download";
 import { useStore } from "./store";
@@ -137,19 +139,44 @@ function GridCell({ post, authorName, onOpen }: { post: Session; authorName: str
   );
 }
 
+/** One vertical cell of a profile's Freels: a still image only (the same one the Home card shows), no media loaded. */
+function FreelCell({ post, authorName, onOpen }: { post: Session; authorName: string; onOpen: () => void }) {
+  const b = BEATS.find((b) => b.id === post.beat);
+  const thumb = freelThumb(post);
+  return (
+    <button onClick={onOpen} data-post-id={post.id} data-freel-cell aria-label={postAriaLabel(post, authorName)}
+      className="press relative aspect-[9/16] w-full overflow-hidden rounded-md bg-surface focus-visible:ring-2 focus-visible:ring-primary">
+      {thumb ? <img src={thumb} alt="" draggable={false} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+        : <span className="absolute inset-0 [&>div]:h-full [&>div]:w-full [&>div]:rounded-none [&>div]:border-0"><Cover index={b ? beatIdx(b) + 3 : 0} title={b?.title ?? post.title} size="100%" src={b?.cover ?? null} /></span>}
+    </button>
+  );
+}
+
 /** Three-column grid of a profile's public posts, newest first. Opens the vertical feed on the tapped post. */
 export function PostGrid({ authorId, authorName }: { authorId: string; authorName: string }) {
   const s = useStore();
   const q = useFreestylePosts(s.uid, authorId);
   const posts = [...new Map((q.data?.pages.flat() ?? []).map((x) => [x.id, x])).values()];
+  const freels = posts.filter((x) => isVideoMime(x.mime) && !!x.audioPath), audio = posts.filter((x) => !freels.includes(x));
+  useThumbBackfill(freels, s.uid);
   return (
     <div data-post-grid>
       {q.isPending && <div role="status" aria-label="Loading posts" className="grid grid-cols-3 gap-1 sm:gap-1.5">{Array.from({ length: 6 }).map((_, i) => <span key={i} className="aspect-square animate-pulse rounded-lg bg-surface" />)}</div>}
       {q.isError && <div role="alert"><p className="text-sm text-muted-foreground">Couldn't load posts.</p><Button variant="ghost" onClick={() => void q.refetch()}>Try again</Button></div>}
       {!q.isPending && !q.isError && !posts.length && <p className="py-6 text-sm text-muted-foreground">No posts yet.</p>}
-      {posts.length > 0 && <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
-        {posts.map((x) => <GridCell key={x.id} post={x} authorName={authorName} onOpen={() => s.push({ k: "post-feed", author: authorId, postId: x.id })} />)}
-      </div>}
+      {/* Freels: three equal vertical cells per row; a short last row keeps the same cell width. Tap opens the full-screen player. */}
+      {freels.length > 0 && <section aria-label="Freels" data-freel-grid>
+        {audio.length > 0 && <h3 className="pb-2 text-sm font-semibold text-muted-foreground">Freels</h3>}
+        <div className="grid grid-cols-3 gap-1">
+          {freels.map((x) => <FreelCell key={x.id} post={x} authorName={authorName} onOpen={() => { s.setPlaying(false); s.push({ k: "freels", startId: x.id }); }} />)}
+        </div>
+      </section>}
+      {audio.length > 0 && <section aria-label="Audio posts" className={freels.length ? "pt-5" : ""}>
+        {freels.length > 0 && <h3 className="pb-2 text-sm font-semibold text-muted-foreground">Audio</h3>}
+        <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
+          {audio.map((x) => <GridCell key={x.id} post={x} authorName={authorName} onOpen={() => s.push({ k: "post-feed", author: authorId, postId: x.id })} />)}
+        </div>
+      </section>}
       {q.hasNextPage && <div className="pt-3"><Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Load more"}</Button></div>}
     </div>
   );

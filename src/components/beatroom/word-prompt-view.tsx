@@ -5,9 +5,10 @@ import { callWordCenter, clampWordCenter, isWordDrag, WORD_FLIP_MS, type Point, 
  * Current freestyle word over the video. Two layers: the outer one owns position and dragging and is never remounted;
  * the inner one rolls the text, so a word change cannot interrupt a drag. Mount it inside the full video area.
  * `anchor="stop"` rests 16px above Solo's Stop button; `anchor="video"` rests at 67% of the video height.
+ * `lockedAt` is the published Freel: same roll animation, one fixed place for every viewer.
  * The chosen position lives only in this mounted screen: it is local to the device and resets with a new session.
  */
-export function WordPrompt({ word, anchor }: { word: string; anchor: "stop" | "video" }) {
+export function WordPrompt({ word, anchor, lockedAt }: { word: string; anchor: "stop" | "video"; /** Published playback: fixed at this share of the area height, not draggable, taps fall through. */ lockedAt?: number }) {
   const box = useRef<HTMLDivElement | null>(null);
   const [moved, setMoved] = useState<Point | null>(null);
   const [area, setArea] = useState<Size | null>(null), [size, setSize] = useState<Size | null>(null);
@@ -54,6 +55,13 @@ export function WordPrompt({ word, anchor }: { word: string; anchor: "stop" | "v
   const style = at ? { left: at.x, top: at.y, transform: "translate(-50%, -50%)" }
     : anchor === "video" ? { left: "50%", top: "67%", transform: "translate(-50%, -50%)" }
     : { left: "50%", bottom: "calc(env(safe-area-inset-bottom) + 112px)", transform: "translateX(-50%)" };
+  if (lockedAt !== undefined) return <div ref={box} data-word-prompt data-locked="" style={{ left: "50%", top: `${lockedAt * 100}%`, transform: "translate(-50%, -50%)" }}
+    className="word-prompt pointer-events-none absolute z-[1] w-max max-w-[calc(100%-16px)] select-none">
+    <div className="word-prompt-clip">
+      {shown.prev && <span key={`out-${shown.prev}`} aria-hidden className="word-prompt-text word-prompt-out">{shown.prev}</span>}
+      <span key={shown.word} data-word className={`word-prompt-text ${shown.prev ? "word-prompt-in" : ""}`}>{shown.word}</span>
+    </div>
+  </div>;
   return <div ref={box} data-word-prompt data-nogesture data-moved={moved ? "" : undefined} style={style}
     className="word-prompt absolute z-[1] w-max max-w-[calc(100%-16px)] cursor-grab touch-none select-none active:cursor-grabbing"
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}

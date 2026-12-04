@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Users, Shuffle, Mic, X, Search, SwitchCamera, Music2, LogOut, ShieldCheck, Check, UserPlus, Play, Pause, Volume2, Globe, Lock, Eye, SkipForward, Hand, ListMusic, Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomBeats, BEATS, GENRES, fmt, turnSecs, durSecs, beatById, isDbBeat, type Beat } from "./data";
@@ -20,7 +20,7 @@ import { SessionRecordings, playbackDelta } from "./session-recordings";
 import { SessionEnd } from "./session-end";
 import { CallDeviceIcon } from "./call-device-icon";
 import { WordPrompt, useTickedValue } from "./word-prompt-view";
-import { callWord, wordGroupAt } from "./word-prompt";
+import { addWordCue, callWord, wordGroupAt, type WordCue } from "./word-prompt";
 
 const LS = { perm: "br_perm_ok" };
 /** Participant photo by identity: index 0 is always me; everyone else resolves their own real profile. */
@@ -471,6 +471,16 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
   const tilesRef = useRef<() => Tile[]>(() => []);
   tilesRef.current = () => ps.map((n, i) => i === 0 ? { stream: cam.stream, name: n } : { stream: rtc.peers[n]?.cam ? rtc.peers[n]?.video ?? null : null, name: n });
   const recSt = useRef(rec); recSt.current = rec;
+  // Words really shown during the active recording, timed from its start, so the published Freel replays them.
+  const wordNow = useRef("");
+  const wordLog = useRef<{ id: string; t0: number; cues: WordCue[] } | null>(null);
+  const noteWord = useCallback((w: string) => {
+    wordNow.current = w;
+    const log = wordLog.current;
+    if (!log || activeDraft.current !== log.id) return;
+    const next = addWordCue(log.cues, (performance.now() - log.t0) / 1000, w);
+    if (next !== log.cues) { log.cues = next; recordings.update(log.id, { words: next }); }
+  }, [recordings]);
   const askT = useRef<number | undefined>(undefined);
   const beginRec = async () => {
     if (recWork.current) return recWork.current;
@@ -484,6 +494,8 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
         catch (e) { recordings.update(draft.id, { status: "error", error: e instanceof Error ? e.message : "Recording couldn't start." }); activeDraft.current = null; throw e; }
         if (!recAlive.current || endingRef.current) { void recordings.finalize(draft.id, recording.stop()); activeDraft.current = null; return; }
         recRef.current = recording; recSt.current = "on"; setRec("on"); rtc.sendCtl({ t: "rec-on" });
+        wordLog.current = { id: draft.id, t0: performance.now(), cues: addWordCue([], 0, wordNow.current) };
+        recordings.update(draft.id, { words: wordLog.current.cues });
         s.toast(`Recording ${draft.number} started`);
       } catch (e) { console.error("[rec]", e); if (recAlive.current) { setRec("off"); s.toast(e instanceof Error ? e.message : "Recording couldn't start"); } }
     })();
@@ -796,7 +808,7 @@ export function CallScreen({ cfg }: { cfg: SessionCfg }) {
             })}
           </div>
         )}
-        <CallWord beatId={beat.id} bpm={beat.bpm} seconds={() => realBeat ? (s.current?.id === beat.id ? s.beatEl()?.currentTime ?? 0 : 0) : beatPos.current} />
+        <CallWord beatId={beat.id} bpm={beat.bpm} onWord={noteWord} seconds={() => realBeat ? (s.current?.id === beat.id ? s.beatEl()?.currentTime ?? 0 : 0) : beatPos.current} />
       </div>
       {pipName && (
         <Pip onTap={() => { if (remotes.length === 1) setFocus((f) => (f === meName ? null : meName)); }}
@@ -1051,7 +1063,9 @@ function BeatRowSelect({ b, on, onClick }: { b: Beat; on: boolean; onClick: () =
 }
 
 /** Word over the call video: every 4 bars of the shared beat, the same word for every participant; its position is local. */
-const CallWord = memo(function CallWord({ beatId, bpm, seconds }: { beatId: string; bpm: number; seconds: () => number }) {
+const CallWord = memo(function CallWord({ beatId, bpm, seconds, onWord }: { beatId: string; bpm: number; seconds: () => number; onWord?: (word: string) => void }) {
   const group = useTickedValue(() => wordGroupAt(seconds(), bpm));
-  return <WordPrompt word={callWord(beatId, group)} anchor="video" />;
+  const word = callWord(beatId, group);
+  useEffect(() => { onWord?.(word); }, [word, onWord]);
+  return <WordPrompt word={word} anchor="video" />;
 });

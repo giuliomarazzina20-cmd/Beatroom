@@ -698,6 +698,46 @@ export type Database = {
           },
         ]
       }
+      freel_events: {
+        Row: {
+          actor_id: string
+          created_at: string
+          freestyle_id: string
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          created_at?: string
+          freestyle_id: string
+          id?: string
+          kind: string
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          freestyle_id?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freel_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freel_events_freestyle_id_fkey"
+            columns: ["freestyle_id"]
+            isOneToOne: false
+            referencedRelation: "freestyles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       freestyle_comments: {
         Row: {
           body: string
@@ -813,47 +853,59 @@ export type Database = {
           audio_mime: string | null
           audio_path: string | null
           beat_key: string
+          caption: string
           cover_url: string | null
           created_at: string
+          hashtags: string[]
           id: string
           participant_ids: string[]
           participants: string[]
           preview_start: number | null
           secs: number
+          thumb_url: string | null
           title: string
           user_id: string
           visibility: string
+          word_cues: Json | null
         }
         ComputedFields: never
         Insert: {
           audio_mime?: string | null
           audio_path?: string | null
           beat_key: string
+          caption?: string
           cover_url?: string | null
           created_at?: string
+          hashtags?: string[]
           id: string
           participant_ids?: string[]
           participants?: string[]
           preview_start?: number | null
           secs?: number
+          thumb_url?: string | null
           title: string
           user_id: string
           visibility?: string
+          word_cues?: Json | null
         }
         Update: {
           audio_mime?: string | null
           audio_path?: string | null
           beat_key?: string
+          caption?: string
           cover_url?: string | null
           created_at?: string
+          hashtags?: string[]
           id?: string
           participant_ids?: string[]
           participants?: string[]
           preview_start?: number | null
           secs?: number
+          thumb_url?: string | null
           title?: string
           user_id?: string
           visibility?: string
+          word_cues?: Json | null
         }
         Relationships: [
           {
@@ -1482,6 +1534,17 @@ export type Database = {
           total: number
         }[]
       }
+      freel_author_stats: {
+        Args: { _id: string }
+        Returns: {
+          buddy_sends: number
+          comment_opens: number
+          likes: number
+          swipes: number
+          viewers: number
+          views: number
+        }[]
+      }
       freestyle_stats: {
         Args: { _ids: string[] }
         Returns: {
@@ -1625,6 +1688,10 @@ export type Database = {
       }
       record_beat_play: { Args: { _beat: string }; Returns: undefined }
       record_beat_use: { Args: { _beat: string }; Returns: undefined }
+      record_freel_event: {
+        Args: { _id: string; _kind: string }
+        Returns: boolean
+      }
       record_story_view: { Args: { _id: string }; Returns: string }
       register_push: {
         Args: {

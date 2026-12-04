@@ -65,7 +65,7 @@ async function sendLike(qc: QueryClient, id: string, toast: (m: string) => void)
 }
 
 /** Optimistic like for one post: state plus the tap that flips it. Shared by every like control. */
-export function useLikeToggle(id: string) {
+export function useLikeToggle(id: string, onSettled?: (liked: boolean) => void) {
   const s = useStore(); const qc = useQueryClient(); const q = usePostStats(id);
   const st = q.data;
   /** Returns the like state the tap asked for, or null when the post has no usable state yet. */
@@ -75,7 +75,8 @@ export function useLikeToggle(id: string) {
     qc.setQueryData(statsKey(id), applyLike(st, want));
     const f = likeFlight.get(id) ?? { desired: want, running: false };
     f.desired = want; likeFlight.set(id, f);
-    void sendLike(qc, id, s.toast);
+    // Reported only by the request that really settled the latest choice.
+    void sendLike(qc, id, s.toast).then(() => { if (!f.running && f.desired === want) onSettled?.(want); });
     return want;
   };
   return { q, st, tap };

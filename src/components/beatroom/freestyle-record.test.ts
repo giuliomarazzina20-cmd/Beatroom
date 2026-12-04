@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { persistFreestyle, toSession, type FreestyleRecord } from "./freestyle-record";
-const row: FreestyleRecord = { id: "take-1", user_id: "author", title: "First", participants: ["author", "friend"], participant_ids: ["author", "friend-id"], beat_key: "db:beat", secs: 15, visibility: "private", cover_url: null, preview_start: null, audio_path: "author/final.mp3", audio_mime: "audio/mpeg" };
+const row: FreestyleRecord = { id: "take-1", user_id: "author", title: "First", participants: ["author", "friend"], participant_ids: ["author", "friend-id"], beat_key: "db:beat", secs: 15, visibility: "private", cover_url: null, preview_start: null, caption: "", hashtags: [], thumb_url: null, word_cues: null, audio_path: "author/final.mp3", audio_mime: "audio/mpeg" };
 describe("Freestyle persistence", () => {
   it("Save is private and does not change an already public post to private", async () => {
     let stored: FreestyleRecord | null = null;

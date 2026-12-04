@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "events": {
+    "project.freel_comments_opened": {
+      "event_schema_version": 1,
+      "description": "The viewer opened the comments panel of a Freel.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "project.freel_liked": {
+      "event_schema_version": 1,
+      "description": "The viewer gave a heart to a Freel in the full-screen player.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "project.freel_sent_to_buddy": {
+      "event_schema_version": 1,
+      "description": "A Freel was sent to a Buddy in Beatroom Messages and the server confirmed the message.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "project.freel_swiped": {
+      "event_schema_version": 1,
+      "description": "The viewer moved from one Freel to the next or previous one in the full-screen player.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "next",
+              "previous"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "type": "object"
+      }
+    },
+    "project.freel_viewed": {
+      "event_schema_version": 1,
+      "description": "A Freel started playing in the full-screen player.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    }
+  }
+}

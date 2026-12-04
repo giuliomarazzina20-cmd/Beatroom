@@ -52,3 +52,70 @@ export function orderFreels<T extends { id: string }>(feed: T[], pinned: T | nul
   for (const x of pinned ? [pinned, ...feed] : feed) { if (!seen.has(x.id)) { seen.add(x.id); out.push(x); } }
   return out;
 }
+
+/** Optional caption written by the author before posting; hashtags are written inside it. */
+export const CAPTION_MAX = 300;
+export const HASHTAG_MAX = 20;
+const TAG = /#([\p{L}\p{N}_]{1,50})/gu;
+/** What a save stores: trimmed, no runs of blank lines, never longer than the limit. */
+export function cleanCaption(text: string | null | undefined): string {
+  return [...(text ?? "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim()].slice(0, CAPTION_MAX).join("").trim();
+}
+/** Hashtags of a caption without "#", in writing order, each once whatever its capitals. */
+export function captionHashtags(caption: string): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const m of caption.matchAll(TAG)) {
+    const tag = m[1] ?? "", key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key); out.push(tag);
+    if (out.length === HASHTAG_MAX) break;
+  }
+  return out;
+}
+/** Caption split into plain text and hashtags, for display. */
+export function captionParts(caption: string): { text: string; tag: boolean }[] {
+  const out: { text: string; tag: boolean }[] = [];
+  let at = 0;
+  for (const m of caption.matchAll(TAG)) {
+    const i = m.index ?? 0;
+    if (i > at) out.push({ text: caption.slice(at, i), tag: false });
+    out.push({ text: m[0], tag: true }); at = i + m[0].length;
+  }
+  if (at < caption.length) out.push({ text: caption.slice(at), tag: false });
+  return out;
+}
+
+/**
+ * The one still image of a Freel, shared by the Home card and the profile grid: with a video preview it is the
+ * first frame of the chosen interval, otherwise the author's cover, then the saved frame of the video.
+ */
+export function freelThumb(post: { cover?: string | null; thumb?: string | null; previewStart?: number | null }): string | null {
+  const loop = post.previewStart !== null && post.previewStart !== undefined;
+  return (loop ? post.thumb ?? post.cover : post.cover ?? post.thumb) ?? null;
+}
+
+export type Box = { x: number; y: number; w: number; h: number };
+/** Where the video picture sits inside its container: the whole container when it fills it, the letterboxed picture otherwise. */
+export function videoBox(container: { w: number; h: number }, video: { w: number; h: number }, fit: "cover" | "contain"): Box {
+  if (fit === "cover" || !(video.w > 0 && video.h > 0) || !(container.w > 0 && container.h > 0)) return { x: 0, y: 0, w: container.w, h: container.h };
+  const scale = Math.min(container.w / video.w, container.h / video.h);
+  const w = video.w * scale, h = video.h * scale;
+  return { x: (container.w - w) / 2, y: (container.h - h) / 2, w, h };
+}
+/** Share of the video height around each dividing line where a tap only pauses or resumes. */
+export const TAP_BAND = 0.2;
+/** Frames stacked in a saved video: one per participant of a call (the recorder draws up to three), one for a solo take. */
+export const freelFrames = (participants: number) => Math.min(3, Math.max(1, Math.floor(participants) || 1));
+/**
+ * What a tap at height y (0 = top of the picture, 1 = bottom) means. Around a line between two freestylers,
+ * and anywhere on a single-person video, it toggles playback; elsewhere it selects the freestyler in that frame.
+ */
+export function tapZone(y: number, frames: number): { kind: "toggle" } | { kind: "frame"; index: number } {
+  const n = freelFrames(frames);
+  if (n === 1) return { kind: "toggle" };
+  const at = Math.min(1, Math.max(0, y));
+  for (let k = 1; k < n; k++) if (Math.abs(at - k / n) <= TAP_BAND / 2 + 1e-9) return { kind: "toggle" };
+  return { kind: "frame", index: Math.min(n - 1, Math.floor(at * n)) };
+}
+/** Height (0–1 of the picture) where the words of a published Freel sit: the line between two freestylers; fixed for every viewer. */
+export const wordLine = (frames: number) => { const n = freelFrames(frames); return n === 1 ? 0.67 : n === 2 ? 0.5 : 2 / 3; };

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as RPointerEvent, type WheelEvent as RWheelEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Heart, Home, MessageCircle, Play, Send, VolumeX } from "lucide-react";
+import { BarChart3, Heart, Home, MessageCircle, Play, Send, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BEATS, type Session } from "./data";
 import { SharePostSheet } from "./dm-post-share";
 import { useFreel, useFreels } from "./freels-data";
-import { orderFreels, settlePage } from "./freels";
+import { captionParts, freelFrames, orderFreels, settlePage, tapZone, videoBox, wordLine } from "./freels";
+import { recordFreelEvent, useFreelAuthorStats } from "./freel-events";
 import { CommentsBody, primePostStats, useLikeToggle } from "./post-interactions";
 import { useSessionMedia } from "./post-grid";
 import { frameFit } from "./solo-video";
 import { useStore } from "./store";
-import { Avatar, Cover, beatIdx } from "./ui";
+import { Cover, Sheet, beatIdx } from "./ui";
+import { wordAt } from "./word-prompt";
+import { WordPrompt } from "./word-prompt-view";
 
 const EASE = "cubic-bezier(.22,.8,.3,1)";
 const PAGE_MS = 260;
@@ -39,16 +42,18 @@ function useTap(fn: () => void) {
   };
 }
 
-/** Heart, comments, send: icons only, 48px targets. */
-function FreelActions({ id, onComments, onShare }: { id: string; onComments: () => void; onShare: () => void }) {
-  const { st, tap } = useLikeToggle(id);
+/** Heart, comments, send: icons only, 48px targets. The author also gets the statistics of their own Freel. */
+function FreelActions({ id, mine, onComments, onShare, onStats }: { id: string; mine: boolean; onComments: () => void; onShare: () => void; onStats: () => void }) {
+  // The heart is counted for the author once the server has really stored it.
+  const { st, tap } = useLikeToggle(id, (liked) => { if (liked) recordFreelEvent(id, "like"); });
   const heart = useRef<SVGSVGElement>(null);
   const like = () => {
     const want = tap();
+    if (want) window.__lovableEvents?.track?.("project.freel_liked");
     if (want && !reducedMotion()) heart.current?.animate([{ transform: "scale(1)" }, { transform: "scale(1.28)" }, { transform: "scale(1)" }], { duration: 240, easing: "ease-out" });
   };
   const gone = st === null;
-  const likeTap = useTap(like), commentsTap = useTap(onComments), shareTap = useTap(onShare);
+  const likeTap = useTap(like), commentsTap = useTap(onComments), shareTap = useTap(onShare), statsTap = useTap(onStats);
   const btn = "press grid h-12 w-12 place-items-center rounded-full disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring";
   const icon = "h-8 w-8 drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]";
   return (
@@ -56,70 +61,154 @@ function FreelActions({ id, onComments, onShare }: { id: string; onComments: () 
       <button {...likeTap} disabled={!st} aria-label={st?.liked ? "Unlike" : "Like"} aria-pressed={!!st?.liked} className={btn}><Heart ref={heart} className={`${icon} ${st?.liked ? "text-primary" : "text-foreground"}`} fill={st?.liked ? "currentColor" : "none"} /></button>
       <button {...commentsTap} disabled={gone} aria-label="Comments" className={btn}><MessageCircle className={`${icon} -scale-x-100 text-foreground`} /></button>
       <button {...shareTap} disabled={gone} aria-label="Send in Beatroom Messages" className={btn}><Send className={`${icon} text-foreground`} /></button>
+      {mine && <button {...statsTap} aria-label="Statistics" className={btn}><BarChart3 className={`${icon} text-foreground`} /></button>}
     </div>
   );
 }
 
-type Tap = MutableRefObject<(() => void) | null>;
+/** Totals of the author's own Freel. The server refuses anyone else, so the button is only an entry point. */
+function FreelStatsSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const q = useFreelAuthorStats(id, true);
+  const rows: [string, number | undefined][] = [["Views", q.data?.views], ["People who watched", q.data?.viewers], ["Swipes to another Freel", q.data?.swipes], ["Hearts", q.data?.likes], ["Comments opened", q.data?.commentOpens], ["Sent to Buddies", q.data?.buddySends]];
+  return (
+    <Sheet onClose={onClose} title="Statistics">
+      <p className="mb-3 text-xs text-muted-foreground">Only you can see these numbers. They count what other people do on this Freel.</p>
+      {q.isError ? <div role="alert"><p className="text-sm text-muted-foreground">Couldn't load the statistics.</p><Button variant="ghost" onClick={() => void q.refetch()}>Try again</Button></div>
+        : <dl data-freel-stats className="divide-y divide-border">{rows.map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 py-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="font-display text-lg font-bold tabular-nums">{value ?? "…"}</dd></div>)}</dl>}
+    </Sheet>
+  );
+}
 
-/** One Freel. Neighbours stay mounted (and preloaded) but only the active one ever plays. */
-function FreelSlide({ post, active, tap, onComments, onShare }: { post: Session; active: boolean; tap: Tap; onComments: () => void; onShare: () => void }) {
+/** Beat name next to its fixed cover: still when it fits; otherwise only the text scrolls — start, short wait, to the last word, short pause, again. */
+function BeatName({ title }: { title: string }) {
+  const area = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const container = area.current, label = text.current;
+    if (!container || !label) return;
+    let animation: Animation | undefined;
+    const measure = () => {
+      animation?.cancel(); animation = undefined;
+      const distance = label.scrollWidth - container.clientWidth;
+      if (reducedMotion() || container.clientWidth === 0 || distance <= 1) return;
+      const travel = Math.max(2500, distance / 28 * 1000), wait = 1200, pause = 900, duration = wait + travel + pause;
+      animation = label.animate([
+        { transform: "translateX(0)", offset: 0 },
+        { transform: "translateX(0)", offset: wait / duration },
+        { transform: `translateX(-${distance}px)`, offset: (wait + travel) / duration },
+        { transform: `translateX(-${distance}px)`, offset: 1 },
+      ], { duration, iterations: Infinity, easing: "linear" });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(container); observer.observe(label);
+    measure();
+    return () => { observer.disconnect(); animation?.cancel(); };
+  }, [title]);
+  return <span ref={area} data-freel-beat-name className="block min-w-0 overflow-hidden text-[13px] font-semibold drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]"><span ref={text} className="block w-max whitespace-nowrap">{title}</span></span>;
+}
+
+type Tap = MutableRefObject<((at: { x: number; y: number }) => void) | null>;
+
+/**
+ * One Freel. Neighbours stay mounted (and preloaded) but only the current one of the visible screen ever plays.
+ * `current` = this is the Freel on screen; `screenOn` = the player is the top screen. A covered player (a profile
+ * opened from a tag) only pauses: frame, pause state and position are kept for the way back.
+ */
+function FreelSlide({ post, current, screenOn, tap, onComments, onShare, onStats }: { post: Session; current: boolean; screenOn: boolean; tap: Tap; onComments: () => void; onShare: () => void; onStats: () => void }) {
   const s = useStore();
   const m = useSessionMedia(post);
   const x = m.x;
+  const active = current && screenOn;
+  const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<"cover" | "contain">("cover");
+  const [picture, setPicture] = useState({ w: 0, h: 0 });
+  const [area, setArea] = useState({ w: 0, h: 0 });
   const [silent, setSilent] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPausedState] = useState(false);
+  const pausedRef = useRef(false);
+  const setPaused = (v: boolean) => { pausedRef.current = v; setPausedState(v); };
+  /** Index of the frame whose @username tag is shown; only while paused. */
+  const [tag, setTag] = useState<number | null>(null);
+  const [more, setMore] = useState(false);
+  const viewed = useRef(false);
   const ready = m.st === "ready";
   useEffect(() => {
+    const el = box.current; if (!el) return;
+    const read = () => setArea((a) => a.w === el.clientWidth && a.h === el.clientHeight ? a : { w: el.clientWidth, h: el.clientHeight });
+    const ro = new ResizeObserver(read); ro.observe(el); read();
+    return () => ro.disconnect();
+  }, []);
+  const view = () => {
+    if (viewed.current) return; viewed.current = true;
+    recordFreelEvent(post.id, "view");
+    window.__lovableEvents?.track?.("project.freel_viewed");
+  };
+  useEffect(() => {
     const v = m.ref.current; if (!v) return;
-    if (!active) { v.pause(); if (ready) { try { v.currentTime = 0; } catch { /* not seekable */ } } setPaused(false); return; }
-    if (!ready) return;
+    if (!current) { v.pause(); if (ready) { try { v.currentTime = 0; } catch { /* not seekable */ } } setPaused(false); setTag(null); setMore(false); viewed.current = false; return; }
+    if (!screenOn) { v.pause(); return; }
+    // Back from a profile opened on a paused Freel: same frame, still paused.
+    if (!ready || pausedRef.current) return;
     v.muted = false; setSilent(false);
     // Browsers that refuse sound without a fresh tap still show the video; one tap turns the sound on.
-    void v.play().catch(() => { v.muted = true; setSilent(true); void v.play().catch(() => setPaused(true)); });
-  }, [active, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    void v.play().then(view).catch(() => { v.muted = true; setSilent(true); void v.play().then(view).catch(() => setPaused(true)); });
+  }, [current, screenOn, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const author = x.ownerId === s.uid ? s.me.username : s.profiles.find((p) => p.id === x.ownerId)?.username;
+  // The recorder stacks the participants top to bottom in this order; a solo take is one frame of its author.
+  const frames = freelFrames(x.participants.length);
+  const names = frames === 1 ? [author] : x.participants.slice(0, frames).map((n) => n.replace(/^@/, ""));
+  const vb = videoBox(area, picture, fit);
   useEffect(() => {
     if (!active) return;
-    tap.current = () => {
-      const v = m.ref.current; if (!v || !ready) return;
-      if (v.muted) { v.muted = false; setSilent(false); if (v.paused) { void v.play().catch(() => {}); setPaused(false); } return; }
-      if (v.paused) { void v.play().catch(() => {}); setPaused(false); } else { v.pause(); setPaused(true); }
+    tap.current = (at) => {
+      const v = m.ref.current, el = box.current; if (!v || !ready || !el) return;
+      if (v.muted) { v.muted = false; setSilent(false); if (v.paused) { void v.play().catch(() => {}); setPaused(false); setTag(null); } return; }
+      const r = el.getBoundingClientRect();
+      const zone = vb.h > 0 ? tapZone((at.y - r.top - vb.y) / vb.h, frames) : { kind: "toggle" as const };
+      if (zone.kind === "frame") { v.pause(); setPaused(true); setTag(zone.index); return; }
+      if (v.paused) { void v.play().catch(() => {}); setPaused(false); setTag(null); }
+      else { v.pause(); setPaused(true); setTag(frames === 1 ? 0 : null); }
     };
     return () => { tap.current = null; };
-  }, [active, ready, tap]); // eslint-disable-line react-hooks/exhaustive-deps
-  const author = x.ownerId === s.uid ? { username: s.me.username, display_name: s.me.name, avatar_url: s.me.photo } : s.profiles.find((p) => p.id === x.ownerId);
+  }, [active, ready, tap, frames, vb.y, vb.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const beat = BEATS.find((b) => b.id === x.beat);
-  const openAuthor = () => { if (!author) return; s.push(author.username !== s.me.username && s.real(author.username)?.profile.role === "producer" ? { k: "producer", name: author.username } : { k: "user", name: author.username }); };
+  const tagName = tag !== null && paused ? names[tag] : undefined;
+  const openTagged = () => { if (!tagName) return; s.push(tagName !== s.me.username && s.real(tagName)?.profile.role === "producer" ? { k: "producer", name: tagName } : { k: "user", name: tagName }); };
   const failed = m.st === "error" || m.st === "none";
-  const authorTap = useTap(openAuthor);
+  const tagTap = useTap(openTagged), moreTap = useTap(() => setMore((v) => !v));
+  const caption = (x.caption ?? "").trim();
+  const word = current ? wordAt(x.words, m.shown) : null;
   return (
-    <div data-freel={post.id} data-active={active} className="absolute inset-0 overflow-hidden bg-background">
-      <video {...m.media} loop {...(x.cover ? { poster: x.cover } : {})} aria-label={`Freel ${x.title}`}
-        onLoadedMetadata={(e) => { m.media.onLoadedMetadata(e); setFit(frameFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight)); }}
+    <div ref={box} data-freel={post.id} data-active={active} data-paused={paused} className="absolute inset-0 overflow-hidden bg-background">
+      <video {...m.media} loop {...(x.thumb ?? x.cover ? { poster: (x.thumb ?? x.cover) as string } : {})} aria-label={`Freel ${x.title}`}
+        onLoadedMetadata={(e) => { m.media.onLoadedMetadata(e); const v = e.currentTarget; setPicture({ w: v.videoWidth, h: v.videoHeight }); setFit(frameFit(v.videoWidth, v.videoHeight)); }}
         className={`pointer-events-none absolute inset-0 h-full w-full ${fit === "contain" ? "object-contain" : "object-cover"}`} />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-linear-to-b from-background/55 to-transparent" />
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-linear-to-t from-background/85 via-background/35 to-transparent" />
-      {active && paused && !failed && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid h-20 w-20 place-items-center rounded-full bg-background/45 backdrop-blur-sm"><Play className="h-9 w-9 translate-x-0.5 text-foreground" fill="currentColor" /></span></div>}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[26%] bg-linear-to-t from-background/80 via-background/30 to-transparent" />
+      {/* Words shown while recording, at the same video times; one fixed place for every viewer, never draggable. */}
+      {word && !failed && <div className="pointer-events-none absolute" style={{ left: vb.x, top: vb.y, width: vb.w, height: vb.h }}><WordPrompt word={word} anchor="video" lockedAt={wordLine(frames)} /></div>}
+      {active && paused && !failed && <div aria-hidden className={`pointer-events-none absolute inset-0 grid place-items-center ${word ? "translate-y-24" : ""}`}><span className="grid h-20 w-20 place-items-center rounded-full bg-background/45 backdrop-blur-sm"><Play className="h-9 w-9 translate-x-0.5 text-foreground" fill="currentColor" /></span></div>}
       {active && silent && !paused && <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top,0px)+64px)] flex justify-center"><span className="flex items-center gap-1.5 rounded-full bg-background/60 px-3 py-1.5 text-xs font-semibold backdrop-blur-sm"><VolumeX className="h-4 w-4" />Tap for sound</span></div>}
+      {tagName && !failed && <button {...tagTap} data-freel-tag={tag} aria-label={`Open profile of @${tagName}`}
+        style={{ left: vb.x + 14, top: tag === 0 ? `max(calc(env(safe-area-inset-top, 0px) + 60px), ${vb.y + 12}px)` : vb.y + (vb.h * (tag ?? 0)) / frames + 14 }}
+        className="press absolute z-[2] max-w-[70%] truncate rounded-full bg-background/70 px-3.5 py-2 text-sm font-bold backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-ring">@{tagName}</button>}
       {failed && <div role="alert" className="absolute inset-0 grid place-items-center px-8 text-center"><div><p className="text-sm text-muted-foreground">This Freel is unavailable or couldn't be loaded.</p><Button variant="outline" className="mt-3" onClick={m.retry}>Try again</Button></div></div>}
-      <div className="absolute inset-x-0 bottom-0 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+14px)]">
+      <div className="absolute inset-x-0 bottom-0 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+6px)]">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-          <div className="min-w-0 pb-1">
-            <button {...authorTap} disabled={!author} className="press flex max-w-full min-w-0 items-center gap-2.5 text-left">
-              <Avatar name={author?.display_name ?? "?"} photo={author?.avatar_url ?? null} size={36} />
-              <span className="min-w-0 truncate text-[15px] font-bold drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]">@{author?.username ?? "user"}</span>
-            </button>
-            {x.title.trim() && <p className="mt-1.5 line-clamp-2 break-words pl-[46px] text-sm text-foreground/90 drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)] [overflow-wrap:anywhere]">{x.title}</p>}
-            {beat && <div className="mt-3 flex min-w-0 items-center gap-2.5">
-              <span className="grid w-9 shrink-0 place-items-center"><Cover index={beatIdx(beat)} title={beat.title} size={30} rounded="rounded-md" src={beat.cover ?? null} /></span>
-              <span className="min-w-0 truncate text-sm font-bold drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]">{beat.title}</span>
-            </div>}
+          <div className="min-w-0">
+            {caption && <button {...moreTap} data-freel-caption aria-expanded={more} aria-label={more ? "Show less of the caption" : "Show the whole caption"}
+              className={`w-full text-left text-sm leading-snug text-foreground/95 drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)] [overflow-wrap:anywhere] whitespace-pre-line ${more ? "no-scrollbar block max-h-[38dvh] overflow-y-auto" : "line-clamp-2"}`}>
+              {captionParts(caption).map((part, i) => part.tag ? <span key={i} className="font-bold">{part.text}</span> : part.text)}
+            </button>}
           </div>
-          <FreelActions id={post.id} onComments={onComments} onShare={onShare} />
+          <FreelActions id={post.id} mine={!!s.uid && x.ownerId === s.uid} onComments={onComments} onShare={onShare} onStats={onStats} />
         </div>
-        <div role="progressbar" aria-label="Video progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(active ? m.pct : 0)} className="mt-3 h-0.5 w-full overflow-hidden rounded-full bg-foreground/25">
-          <div data-freel-progress className="h-full rounded-full bg-foreground" style={{ width: `${active ? m.pct : 0}%` }} />
+        {beat && <div className="mt-2 flex justify-center"><div data-freel-beat className="flex min-w-0 max-w-full items-center gap-2">
+          <span className="shrink-0"><Cover index={beatIdx(beat)} title={beat.title} size={22} rounded="rounded-[5px]" src={beat.cover ?? null} /></span>
+          <BeatName key={`${post.id}:${current}`} title={beat.title} />
+        </div></div>}
+        <div role="progressbar" aria-label="Video progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(current ? m.pct : 0)} className="mt-2 h-0.5 w-full overflow-hidden rounded-full bg-foreground/25">
+          <div data-freel-progress className="h-full rounded-full bg-foreground" style={{ width: `${current ? m.pct : 0}%` }} />
         </div>
       </div>
     </div>
@@ -150,7 +239,7 @@ export function FreelsScreen({ startId, active }: { startId: string; active: boo
   useEffect(() => { if (list.length && index >= list.length - 3 && q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage(); }, [index, list.length, q.hasNextPage, q.isFetchingNextPage, q.fetchNextPage]);
 
   const root = useRef<HTMLDivElement>(null);
-  const tap = useRef<(() => void) | null>(null);
+  const tap: Tap = useRef(null);
   const [offset, setOffset] = useState(0);
   const [moving, setMoving] = useState(false);
   const settle = useRef<{ dir: -1 | 0 | 1; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -159,13 +248,26 @@ export function FreelsScreen({ startId, active }: { startId: string; active: boo
   const [panelShown, setPanelShown] = useState(false);
   const [panelDrag, setPanelDrag] = useState<number | null>(null);
   const [share, setShare] = useState(false);
+  const [stats, setStats] = useState(false);
+  // Sheets open on pointer-up; the click the browser sends right after would land on the sheet's backdrop and close it.
+  const sheetAt = useRef(0);
+  const openSheet = (set: (v: boolean) => void) => { sheetAt.current = performance.now(); set(true); };
+  const closeSheet = (set: (v: boolean) => void) => { if (performance.now() - sheetAt.current > 450) set(false); };
   const panel = useRef<HTMLDivElement>(null);
   const height = () => root.current?.clientHeight || 1;
 
   const finish = useCallback(() => {
     const st = settle.current; if (!st) return;
     clearTimeout(st.timer); settle.current = null;
-    if (st.dir !== 0) { const next = list[index + st.dir]; if (next) setCurId(next.id); }
+    if (st.dir !== 0) {
+      const next = list[index + st.dir], left = list[index];
+      if (next) {
+        // Leaving a Freel for the next or previous one is a swipe on the Freel that was left.
+        if (left) recordFreelEvent(left.id, "swipe");
+        window.__lovableEvents?.track?.("project.freel_swiped", { direction: st.dir === 1 ? "next" : "previous" });
+        setCurId(next.id);
+      }
+    }
     setMoving(false); setOffset(0);
   }, [list, index]);
   const finishRef = useRef(finish); finishRef.current = finish;
@@ -177,7 +279,11 @@ export function FreelsScreen({ startId, active }: { startId: string; active: boo
   };
   useEffect(() => () => { if (settle.current) clearTimeout(settle.current.timer); }, []);
 
-  const openComments = () => { setPanelShown(true); setComments(true); };
+  const openComments = () => {
+    setPanelShown(true); setComments(true);
+    const on = list[index]; if (on) recordFreelEvent(on.id, "comments_open");
+    window.__lovableEvents?.track?.("project.freel_comments_opened");
+  };
   const closeComments = () => { setComments(false); setPanelDrag(null); };
   useEffect(() => { if (comments || !panelShown) return; const t = setTimeout(() => setPanelShown(false), PANEL_MS); return () => clearTimeout(t); }, [comments, panelShown]);
 
@@ -201,7 +307,7 @@ export function FreelsScreen({ startId, active }: { startId: string; active: boo
     const g = drag.current; if (!g || g.id !== e.pointerId) return;
     drag.current = null;
     // With comments open a tap on the video closes them; no gesture on the video changes Freel.
-    if (!g.axis) { if (e.type === "pointerup") { if (comments) closeComments(); else tap.current?.(); } return; }
+    if (!g.axis) { if (e.type === "pointerup") { if (comments) closeComments(); else tap.current?.({ x: e.clientX, y: e.clientY }); } return; }
     if (g.axis !== "y" || comments) return;
     go(e.type === "pointerup" ? settlePage(e.clientY - g.y, g.v, height(), hasPrev, hasNext) : 0);
   };
@@ -257,7 +363,7 @@ export function FreelsScreen({ startId, active }: { startId: string; active: boo
             {around.map((x) => {
               const rel = list.indexOf(x) - index;
               return <div key={x.id} className="absolute inset-0" style={{ transform: `translate3d(0, ${rel * 100}%, 0)` }} aria-hidden={rel !== 0} {...(rel !== 0 ? { inert: true } : {})}>
-                <FreelSlide post={x} active={active && rel === 0} tap={tap} onComments={openComments} onShare={() => setShare(true)} />
+                <FreelSlide post={x} current={rel === 0} screenOn={active} tap={tap} onComments={openComments} onShare={() => openSheet(setShare)} onStats={() => openSheet(setStats)} />
               </div>;
             })}
           </div>
@@ -282,7 +388,12 @@ export function FreelsScreen({ startId, active }: { startId: string; active: boo
           </div>
         </div>
       </div>
-      {share && cur && <SharePostSheet postId={cur.id} onClose={() => setShare(false)} />}
+      {share && cur && <SharePostSheet postId={cur.id} onClose={() => closeSheet(setShare)} onSent={() => {
+        // Counted for the author only after the server confirmed the message to the Buddy.
+        recordFreelEvent(cur.id, "buddy_send");
+        window.__lovableEvents?.track?.("project.freel_sent_to_buddy");
+      }} />}
+      {stats && cur && <FreelStatsSheet id={cur.id} onClose={() => closeSheet(setStats)} />}
     </div>
   );
 }

@@ -174,9 +174,7 @@ function compositor(tiles: () => Tile[]) {
         g.fillStyle = "#fff"; g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
         g.fillText((t.name.replace("@", "")[0] ?? "?").toUpperCase(), W / 2, y + h / 2 - 20);
       }
-      g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(16, y + h - 64, Math.min(W - 32, 30 + t.name.length * 22), 44);
-      g.fillStyle = "#fff"; g.font = "600 28px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
-      g.fillText(t.name.startsWith("@") ? t.name : `@${t.name}`, 30, y + h - 42);
+      // No name label in the picture: published Freels reveal @username on tap, from the frame order.
       if (i > 0) { g.fillStyle = "#000"; g.fillRect(0, y - 2, W, 4); }
     });
   };

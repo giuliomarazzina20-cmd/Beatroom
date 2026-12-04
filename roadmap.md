@@ -1,3 +1,14 @@
+# Freels — correzioni, didascalie e statistiche (4 dicembre)
+- [x] Miniatura leggera per ogni Freel (copertina, o primo fotogramma dell'intervallo scelto) che arriva con la card; le prime due subito, il video la sostituisce solo a fotogramma pronto; recupero automatico per i Freels già pubblicati quando li apre l'autore.
+- [x] Profilo: Freels in tre colonne verticali con la stessa miniatura; tap apre il player su quel Freel.
+- [x] Didascalia facoltativa "Aggiungi una didascalia…" con hashtag scritti nel testo, in Review solo e a fine chiamata; mostrata nel player su due righe.
+- [x] Player: niente avatar/username/tag all'apertura; didascalia, beat centrato con titolo scorrevole, barra sottile in basso.
+- [x] Parole random salvate con la registrazione e riproposte ai tempi del video, fisse sulla linea del duet; le nuove registrazioni non disegnano più i nomi nel video.
+- [x] Tap sul duet (0–40 / 40–60 / 60–100%), tag @username, profilo e ritorno sullo stesso fotogramma in pausa.
+- [x] Statistiche solo per l'autore, sul Freel nel player: visualizzazioni, persone, swipe, cuori, commenti aperti, invii ai Buddy; le azioni dell'autore non contano, cuori e invii contati solo se reali.
+- [x] Provato a 390×844 con il tuo account sul duet reale "Recording 1": miniatura recuperata e salvata, card Home, tre zone di tap, tag, profilo di @giuliets_17 e ritorno in pausa sullo stesso punto, swipe verticale senza tag, statistiche, griglia profilo 117×207. Didascalia lunga e parole simulate solo nella risposta del browser, senza modificare dati. Salvataggio reale di un video solo privato con didascalia, hashtag, miniatura e parole scritti nel database; poi eliminato. Regole del server provate con una visualizzazione di prova poi rimossa. 329 test superati.
+- [ ] Da provare con un secondo account o un telefono: conteggi reali da un altro utente nel player, parole registrate in una chiamata vera a due, nuova registrazione di chiamata senza nomi nel video, swipe dal bordo su iPhone, didascalia a fine chiamata.
+
 # Freels — vetrina Home e player verticale
 - [x] Home "Freels per te" (max 10, una card intera + metà della successiva a 320/390/430 px), anteprima scelta dall'autore (immagine o loop muto di 10 s), player a schermo intero con paging uno alla volta, like, commenti con pannello che solleva il video, invio nei messaggi, icona Home.
 - [x] Provato con il tuo account a 390×844 con touch reali: 4ª card in loop → 4° Freel dall'inizio → 5° → commenti aperti/scorsi/chiusi → 6° → like (rimesso com'era) → invio aperto/chiuso → Home con Stories e senza audio; 10ª card resta in Home, ulteriore swipe apre l'11°. Scelta anteprima in Review: loop muto di 10 s, salvataggio privato reale con inizio 2 s scritto nel database, freestyle di prova eliminato. Poiché non esistono Freels pubblici, la lista è stata simulata nel browser con i tuoi freestyle privati e video di prova, senza modificare dati.

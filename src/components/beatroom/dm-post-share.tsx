@@ -25,7 +25,7 @@ export function SharePostButton({ postId, big }: { postId: string; big?: boolean
   );
 }
 
-export function SharePostSheet({ postId, onClose }: { postId: string; onClose: () => void }) {
+export function SharePostSheet({ postId, onClose, onSent }: { postId: string; onClose: () => void; /** Called once the server confirmed the message. */ onSent?: () => void }) {
   const s = useStore(); const qc = useQueryClient(); const uid = s.uid ?? "";
   const [search, setSearch] = useState("");
   const [pick, setPick] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function SharePostSheet({ postId, onClose }: { postId: string; onClose: (
       if (error?.code === "42501" || error?.code === "P0002") { setErr("This buddy can't receive this post anymore."); key.current = null; setPick(null); void q.refetch(); }
       return;
     }
-    key.current = null; setStatus("sent");
+    key.current = null; setStatus("sent"); onSent?.();
     void qc.invalidateQueries({ queryKey: ["dm-inbox", uid] });
   };
   return (

@@ -1,4 +1,5 @@
 import type { RecResult } from "./recorder";
+import type { WordCue } from "./word-prompt";
 
 export type RecordingDraft = {
   id: string; number: number; name: string; beat: string; participants: string[];
@@ -8,6 +9,10 @@ export type RecordingDraft = {
   cover?: string | null;
   /** Start second of the Home Freels loop for a video recording; null/absent = cover image. */
   previewStart?: number | null;
+  /** Optional caption written before posting. */
+  caption?: string;
+  /** Words shown during this recording, timed from its start. */
+  words?: WordCue[];
 };
 
 /** Per-call external state survives unmount while MediaRecorder finishes its last chunk. */

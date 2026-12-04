@@ -65,3 +65,51 @@ describe("Freels player", () => {
     expect(orderFreels(feed, { id: "b" }).map((x) => x.id)).toEqual(["b", "a", "c"]);
   });
 });
+
+import { CAPTION_MAX, captionHashtags, captionParts, cleanCaption, freelFrames, freelThumb, tapZone, videoBox, wordLine } from "./freels";
+
+describe("Freel caption and hashtags", () => {
+  it("is optional: an empty caption stays empty and stores no hashtags", () => {
+    expect(cleanCaption("   ")).toBe(""); expect(cleanCaption(undefined)).toBe(""); expect(captionHashtags("")).toEqual([]);
+  });
+  it("keeps the text, limited to the maximum length", () => {
+    expect(cleanCaption("  Primo take\n\n\n\ncon #Trap  ")).toBe("Primo take\n\ncon #Trap");
+    expect([...cleanCaption("a".repeat(CAPTION_MAX + 40))].length).toBe(CAPTION_MAX);
+  });
+  it("reads the hashtags written in the caption, each once", () => {
+    expect(captionHashtags("Notte a #Milano con #freestyle e #milano, #città_vecchia!")).toEqual(["Milano", "freestyle", "città_vecchia"]);
+    expect(captionParts("ciao #rap ok")).toEqual([{ text: "ciao ", tag: false }, { text: "#rap", tag: true }, { text: " ok", tag: false }]);
+  });
+});
+
+describe("Freel thumbnail", () => {
+  it("uses the author's image, or the first frame of the chosen interval for a video preview", () => {
+    expect(freelThumb({ cover: "IMG", thumb: "FRAME", previewStart: null })).toBe("IMG");
+    expect(freelThumb({ cover: "IMG", thumb: "FRAME@18", previewStart: 18 })).toBe("FRAME@18");
+    expect(freelThumb({ cover: null, thumb: "FRAME", previewStart: null })).toBe("FRAME");
+    expect(freelThumb({ cover: "IMG", thumb: null, previewStart: 18 })).toBe("IMG");
+    expect(freelThumb({})).toBeNull();
+  });
+});
+
+describe("Freel duet taps", () => {
+  it("splits a duet into top 0–40%, centre 40–60% and bottom 60–100%", () => {
+    expect(tapZone(0, 2)).toEqual({ kind: "frame", index: 0 });
+    expect(tapZone(0.39, 2)).toEqual({ kind: "frame", index: 0 });
+    expect(tapZone(0.4, 2)).toEqual({ kind: "toggle" });
+    expect(tapZone(0.5, 2)).toEqual({ kind: "toggle" });
+    expect(tapZone(0.6, 2)).toEqual({ kind: "toggle" });
+    expect(tapZone(0.61, 2)).toEqual({ kind: "frame", index: 1 });
+    expect(tapZone(1, 2)).toEqual({ kind: "frame", index: 1 });
+  });
+  it("only pauses or resumes on a single-person video", () => {
+    expect(tapZone(0.1, 1)).toEqual({ kind: "toggle" }); expect(tapZone(0.9, 1)).toEqual({ kind: "toggle" });
+    expect(freelFrames(0)).toBe(1); expect(freelFrames(2)).toBe(2); expect(freelFrames(5)).toBe(3);
+  });
+  it("measures zones on the real picture and centres the words on the dividing line", () => {
+    expect(videoBox({ w: 400, h: 800 }, { w: 720, h: 1280 }, "cover")).toEqual({ x: 0, y: 0, w: 400, h: 800 });
+    const box = videoBox({ w: 400, h: 800 }, { w: 1280, h: 720 }, "contain");
+    expect(box.w).toBe(400); expect(box.h).toBeCloseTo(225); expect(box.y).toBeCloseTo(287.5);
+    expect(wordLine(2)).toBe(0.5);
+  });
+});
